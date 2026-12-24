@@ -372,7 +372,7 @@ def test_images_are_sent_while_the_text_is_still_streaming_and_before_done(api, 
 
     assert at_image["done"] is False and at_image["after"][-1] == "image"  # held back by the model, not by the save
     (image,) = [d for _, n, d in parse(body) if n == "image"]
-    assert set(image) == {"id", "media_type", "prompt"} and image["prompt"] == "a red barn at dawn"
+    assert set(image) == {"id", "media_type", "prompt", "scene"} and image["prompt"] == "a red barn at dawn"
     assert names(body).index("image") < names(body).index("done")
 
 

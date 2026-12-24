@@ -78,6 +78,8 @@ export function illustrationForm(profile: Profile | null, presetModel = "") {
     moderation: profile?.image_moderation ?? "low",
     budget: String(profile?.image_budget ?? 0),
     confirm: profile?.image_confirm ?? true,
+    writer: profile?.scene_writer ?? "",
+    writerModel: profile?.scene_writer_model ?? "",
   };
 }
 
@@ -92,7 +94,8 @@ export function illustrationBody(form: IllustrationForm) {
     image_provider: form.direct ? "modelark" : "profile",
     ...(form.direct && { profile_image_model: form.model.trim() || null }),
     ...(form.direct && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
-    ...(model && { image_size: form.size, image_moderation: form.moderation, image_budget: Number(form.budget), image_confirm: form.confirm }),
+    ...(model && { image_size: form.size, image_moderation: form.moderation, image_budget: Number(form.budget), image_confirm: form.confirm,
+      scene_writer: form.writer, scene_writer_model: form.writerModel.trim() }),
   } satisfies Partial<NewProfileBody>;
 }
 
@@ -106,6 +109,8 @@ export function illustrationChanged(form: IllustrationForm, profile: Profile): b
       (form.size !== profile.image_size ||
         form.moderation !== profile.image_moderation ||
         Number(form.budget) !== profile.image_budget ||
-        form.confirm !== profile.image_confirm))
+        form.confirm !== profile.image_confirm ||
+        form.writer !== profile.scene_writer ||
+        form.writerModel.trim() !== profile.scene_writer_model))
   );
 }

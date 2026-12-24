@@ -13,6 +13,18 @@
               }
             ],
             "title": "Price"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
           }
         },
         "required": [
@@ -559,6 +571,18 @@
             ],
             "title": "Profile Image Model"
           },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
+          },
           "vision": {
             "anyOf": [
               {
@@ -752,12 +776,18 @@
               }
             ],
             "title": "Prompt"
+          },
+          "scene": {
+            "default": false,
+            "title": "Scene",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "media_type",
-          "prompt"
+          "prompt",
+          "scene"
         ],
         "title": "ImageRef",
         "type": "object"
@@ -1449,6 +1479,18 @@
             ],
             "title": "Profile Image Model"
           },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
+          },
           "vision": {
             "default": false,
             "title": "Vision",
@@ -1669,6 +1711,18 @@
             ],
             "title": "Profile Image Model"
           },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
+          },
           "source": {
             "anyOf": [
               {
@@ -1698,6 +1752,8 @@
           "image_moderation",
           "image_budget",
           "image_confirm",
+          "scene_writer",
+          "scene_writer_model",
           "id",
           "name",
           "base_url",
@@ -1736,6 +1792,17 @@
             "title": "Model",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "price": {
             "anyOf": [
               {
@@ -1755,6 +1822,11 @@
             "title": "Prompt",
             "type": "string"
           },
+          "scene": {
+            "default": false,
+            "title": "Scene",
+            "type": "boolean"
+          },
           "size": {
             "title": "Size",
             "type": "string"
@@ -1773,7 +1845,9 @@
           "model",
           "size",
           "price",
-          "suggested"
+          "suggested",
+          "scene",
+          "note"
         ],
         "title": "ProposedImage",
         "type": "object"
@@ -1822,6 +1896,32 @@
           "title"
         ],
         "title": "RenameChat",
+        "type": "object"
+      },
+      "SceneRequest": {
+        "properties": {
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "title": "SceneRequest",
         "type": "object"
       },
       "Source": {
@@ -3374,6 +3474,57 @@
           }
         },
         "summary": "Update Chat Model"
+      }
+    },
+    "/api/chats/{chat_id}/scene": {
+      "post": {
+        "description": "Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model.",
+        "operationId": "picture_scene_api_chats__chat_id__scene_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Picture Scene"
       }
     },
     "/api/chats/{chat_id}/story": {

@@ -33,6 +33,18 @@ describe("smoke journey", () => {
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");
   });
 
+  it("pictures a reply that came without a picture, with an edited description", () => {
+    send("hello");
+    cy.contains("button", "Picture this scene").click();
+    cy.get('textarea[aria-label="Picture description"]').should("contain.value", "lighthouse at dusk").type(" Seagulls overhead");
+    cy.wait(600); // the composer settles, so the screenshot shows the whole card
+    cy.contains("button", "Generate · about $0.03").scrollIntoView();
+    cy.screenshot("scene-card", { capture: "viewport" });
+    cy.contains("button", "Generate · about $0.03").click();
+    cy.contains("button", "Edit and redo").should("exist");
+    cy.request("http://127.0.0.1:18765/last-image").its("body.prompt").should("contain", "Seagulls overhead");
+  });
+
   it("filters and sorts chat prices without overwriting the selected model", () => {
     const others = Array.from({ length: 30 }, (_, i) => `midrange-${i}`);
     cy.intercept("POST", "/api/profiles/models", {

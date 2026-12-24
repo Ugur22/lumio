@@ -8,7 +8,7 @@ import { bodyOf, json, mockFetch, renderWithClient } from "../test/helpers";
 import type { ProposedImage } from "../types";
 import { ReplyBody } from "./ReplyBody";
 
-beforeEach(() => useProposals.setState({ working: {}, errors: {}, busy: {} }));
+beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, busy: {} }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -16,7 +16,7 @@ afterEach(() => {
 
 const offer = (digit: string, price: number | null = 0.02): ProposedImage => ({
   id: digit.repeat(32), profile_id: "p", image_provider: "modelark", prompt: `scene ${digit}`,
-  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false,
+  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false, scene: false, note: null,
 });
 const generatePath = (o: ProposedImage) => `/api/chats/c/images/${o.id}/generate`;
 
@@ -29,13 +29,13 @@ function show(offers: ProposedImage[], handler: Parameters<typeof mockFetch>[0] 
 it("shows the price and sends nothing until it is accepted", async () => {
   const one = offer("a");
   const { fetch, client } = show([one]);
-  expect(screen.getByText("scene a")).toBeTruthy();
+  expect(screen.getByDisplayValue("scene a")).toBeTruthy();
   expect(screen.getByText("Seedream 5.5 · 1024x1024")).toBeTruthy();
   expect(screen.queryByText(/Generate all/)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.02" }));
   await waitFor(() => expect(client.getQueryData(chatKey("c"))).toEqual({ id: "c" }));
-  expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.02 });
+  expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.02, prompt: "scene a" });
 });
 
 it("says so when the price is unknown, also in the total", () => {
@@ -75,4 +75,10 @@ it("skips a picture", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Skip" }));
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(`/api/chats/c/images/${one.id}/proposal`, expect.objectContaining({ method: "DELETE" })));
+});
+
+it("does not generate all while one description is empty", async () => {
+  show([offer("a"), offer("b")]);
+  await userEvent.clear(screen.getByDisplayValue("scene a"));
+  expect((screen.getByRole("button", { name: /Generate all/ }) as HTMLButtonElement).disabled).toBe(true);
 });

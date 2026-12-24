@@ -72,8 +72,26 @@ class VisualsMixin:
                     msg.proposed_images.append(result)
             if note:
                 msg.system_note = note
-            conn.execute(
-                "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
-                (msg.content, json.dumps([i.model_dump() for i in msg.images]), message_visuals(msg), chat.id, seq),
-            )
+            self._save_pictures(conn, chat.id, seq, msg)
+            return chat
+
+    @staticmethod
+    def _save_pictures(conn, chat_id: str, seq: int, msg: Message) -> None:
+        conn.execute(
+            "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
+            (msg.content, json.dumps([i.model_dump() for i in msg.images]), message_visuals(msg), chat_id, seq),
+        )
+
+    def add_proposal(self, lease, seq: int, offer: ProposedImage) -> Chat:
+        """Puts a new price card at the end of message `seq`."""
+        from storage import LeaseLost
+
+        with self._tx() as conn:
+            chat, _ = self._load(conn, lease.chat_id, lease.owner)
+            if not lease.holds(conn):
+                raise LeaseLost()
+            msg = chat.messages[seq]
+            msg.content = f"{msg.content.rstrip()}\n\n[[img:{offer.id}]]"
+            msg.proposed_images.append(offer)
+            self._save_pictures(conn, chat.id, seq, msg)
             return chat

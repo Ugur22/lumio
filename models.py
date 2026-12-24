@@ -4,8 +4,23 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, StringConstraints, field_validator, model_validator
+from pydantic import BeforeValidator, Field, SecretStr, StringConstraints, field_validator, model_validator
 
+from api_model import ApiModel as ApiModel
+from models_visuals import AcceptImage as AcceptImage
+from models_visuals import Appearance as Appearance
+from models_visuals import CastName as CastName
+from models_visuals import CastUpdate as CastUpdate
+from models_visuals import FailedImage as FailedImage
+from models_visuals import IllustrationSettings as IllustrationSettings
+from models_visuals import ImageBudget as ImageBudget
+from models_visuals import ImageModeration as ImageModeration
+from models_visuals import ImageProvider as ImageProvider
+from models_visuals import ImageSize as ImageSize
+from models_visuals import ProposedImage as ProposedImage
+from models_visuals import SceneRequest as SceneRequest
+from models_visuals import VisualBrief as VisualBrief
+from models_visuals import Visuals as Visuals
 from settings import BASE_DIR as BASE_DIR
 from settings import Settings as Settings
 
@@ -25,11 +40,6 @@ IMAGE_EXTENSIONS: dict[str, str] = {
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class ApiModel(BaseModel):
-    # Responses always carry every field, so the generated TypeScript must not mark defaulted ones optional.
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
 class Source(ApiModel):
@@ -63,6 +73,8 @@ class ImageRef(ApiModel):
     media_type: MediaType
     # What a generated illustration was asked to show: alt text, and its stand-in in history.
     prompt: str | None = None
+    # See ProposedImage.scene.
+    scene: bool = False
 
 
 class TextPart(ApiModel):
@@ -81,42 +93,6 @@ class ImagePart(ApiModel):
 
 # The OpenAI-compatible `content` array: a discriminated union keeps provider payloads typed.
 ContentPart = Annotated[TextPart | ImagePart, Field(discriminator="type")]
-
-
-ImageProvider = Literal["profile", "modelark"]
-
-
-class FailedImage(ApiModel):
-    image_provider: ImageProvider = "profile"
-    id: str
-    profile_id: str
-    prompt: str
-    status: int | None
-    detail: str
-    retryable: bool = False
-    suggested_prompt: str | None = None
-    recommended_model: str | None = None
-    credits_refunded: bool | None = None
-
-
-class ProposedImage(ApiModel):
-    """An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet."""
-
-    id: str
-    profile_id: str
-    image_provider: ImageProvider
-    prompt: str
-    model: str
-    size: str
-    # USD per image; None when the provider publishes no price. An estimate: free quota is not visible to us.
-    price: float | None
-    # A provider's replacement prompt is sent as is, without the chat's cast and style.
-    suggested: bool = False
-
-
-class AcceptImage(ApiModel):
-    # The price on the card the user clicked, so a stale tab cannot accept a newer one unseen.
-    price: float | None
 
 
 class Message(ApiModel):
@@ -205,40 +181,6 @@ XAI_IMAGE_MODEL = "grok-imagine-image-2.0"
 
 def blank_to_none(v):
     return None if isinstance(v, str) and not v.strip() else v.strip() if isinstance(v, str) else v
-
-
-CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-Appearance = Annotated[str, Field(max_length=5000)]
-
-
-class CastUpdate(ApiModel):
-    appearance: Appearance
-
-
-class VisualBrief(ApiModel):
-    style: str = Field(default="", max_length=5000)
-    cast: dict[CastName, Appearance] = Field(default={}, max_length=200)
-
-
-class Visuals(VisualBrief):
-    images_generated: int
-    estimated_spend: float | None
-
-
-ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
-ImageModeration = Literal["low", "auto"]
-ImageBudget = Annotated[int, Field(ge=0, strict=True)]
-
-
-class IllustrationSettings(ApiModel):
-    image_provider: ImageProvider = "profile"
-    # Retain the original model while direct generation is selected.
-    profile_image_model: str | None = Field(default=None, max_length=120)
-    image_size: ImageSize = "1024x1024"
-    image_moderation: ImageModeration = "low"
-    image_budget: ImageBudget = 0
-    # Show each picture's price and wait for a click, for clients that can (NewMessage.confirm_images).
-    image_confirm: bool = True
 
 
 class Profile(IllustrationSettings):

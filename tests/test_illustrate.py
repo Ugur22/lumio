@@ -121,7 +121,7 @@ def test_directives_become_images_on_the_assistant_message(api, fake_client):
     ids = [i["id"] for i in assistant["images"]]
     assert [i["prompt"] for i in assistant["images"]] == ["a red barn at dawn", "a fox in snow"]
     assert assistant["content"] == f"Once.\n\n[[img:{ids[0]}]]\n\nThen.\n\n[[img:{ids[1]}]]\n\nEnd."
-    assert [d for n, d in evs if n == "image"][0] == {"id": ids[0], "media_type": "image/png", "prompt": "a red barn at dawn"}
+    assert [d for n, d in evs if n == "image"][0] == {"id": ids[0], "media_type": "image/png", "prompt": "a red barn at dawn", "scene": False}
     assert api.get(f"/api/chats/{cid}/images/{ids[0]}").content == PNG_BYTES
     assert api.get(f"/api/chats/{cid}").json()["messages"][1]["content"] == assistant["content"]
 

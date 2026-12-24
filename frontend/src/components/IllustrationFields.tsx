@@ -1,4 +1,5 @@
 import { Field, Label } from "@headlessui/react";
+import { useProfiles } from "../hooks/useProfiles";
 import type { illustrationForm } from "../lib/providers";
 import type { Profile } from "../types";
 import { CheckboxField, Select, TextField, focusRing } from "./ui";
@@ -15,7 +16,8 @@ interface Props {
 }
 
 export function IllustrationFields({ name, configured, form, onChange, error }: Props) {
-  const { direct, model, size, budget, moderation, arkKey, confirm } = form;
+  const { direct, model, size, budget, moderation, arkKey, confirm, writer, writerModel } = form;
+  const writers = (useProfiles().data?.profiles ?? []).filter((p) => !p.managed).map((p) => ({ value: p.id, label: p.name }));
   function selectProvider(next: boolean) {
     if (next === direct) return;
     onChange({ ...form, direct: next, arkKey: "", size: next && !fixedSizes.includes(size) ? "1024x1024" : size });
@@ -65,6 +67,17 @@ export function IllustrationFields({ name, configured, form, onChange, error }: 
             <CheckboxField className="sm:col-span-2" label="Ask before generating"
               description="Shows the price of each picture and waits for your click."
               checked={confirm} onChange={(value) => onChange({ ...form, confirm: value })} />
+            <Field className="flex flex-col gap-1">
+              <Label className="text-[13px] font-medium">Scene writer</Label>
+              <Select value={writers.some((w) => w.value === writer) ? writer : ""} onChange={(value) => onChange({ ...form, writer: value, writerModel: "" })}
+                options={[{ value: "", label: "Automatic" }, ...writers]} />
+            </Field>
+            <TextField label="Writer model" value={writerModel} spellCheck={false} placeholder="Automatic"
+              onChange={(e) => onChange({ ...form, writerModel: e.target.value })} />
+            <p className="text-[12px] text-muted sm:col-span-2">
+              Describes the picture for “Picture this scene” and receives the last few messages. Automatic uses venice-uncensored-1-2
+              when you have a Venice provider, otherwise this one.
+            </p>
           </div>
         </details>
       )}

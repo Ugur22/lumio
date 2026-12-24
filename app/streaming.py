@@ -155,7 +155,7 @@ async def stream_reply(
             return None
         ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt})
         stored.append(ref)
-        ready.append(sse("image", {"id": ref.id, "media_type": ref.media_type, "prompt": ref.prompt}))
+        ready.append(sse("image", ref.model_dump()))
         return ref
 
     def start_images(final: bool = False) -> None:

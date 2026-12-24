@@ -34,6 +34,8 @@ const trialProfile = {
   image_size: "1024x1024",
   image_budget: 0,
   image_confirm: true,
+  scene_writer: "",
+  scene_writer_model: "",
   image_moderation: "low",
   image_warning: null,
   context_window: null,

@@ -26,6 +26,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 # Smallest valid PNG header plus filler: the app only sniffs the magic bytes.
 PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
 PLAIN_PIECES = ["Hello ", "from the ", "fake upstream."]
+BRIEF = {"subject": "A keeper", "action": "lighting a lamp", "clothing": "wool coat, maybe grey", "setting": "lighthouse at dusk",
+         "framing": "wide shot", "light": "warm lamp glow", "style": "watercolor"}
+WRITER_REPLIES: list[str | int] = []  # what the scene writer answers next: text, or a status to fail with
 ILLUSTRATE_PIECES = ["A barn at dawn.\n\n", "[[image: a red barn at dawn]]\n\n", "The end."]
 FAILING_PROMPT = "fake-image-error"  # an image prompt containing this gets a 500
 IMAGE_ERROR_PIECES = [f"A barn.\n\n[[image: {FAILING_PROMPT} barn]]\n\n", "The end."]
@@ -85,6 +88,10 @@ async def chat_completions(request: Request):
     pieces = REASONING_PIECES if reasoning else {"illustrate": ILLUSTRATE_PIECES, "image-error": IMAGE_ERROR_PIECES, "code": CODE_PIECES}.get(scenario, PLAIN_PIECES)
     if scenario == "visuals":
         pieces = ["At dawn.\n\n[[image: **Mira** by the lighthouse]]\n\nThe end."]
+    if body.get("response_format"):
+        if WRITER_REPLIES and isinstance(WRITER_REPLIES[0], int):
+            return JSONResponse(ERROR_BODY, status_code=WRITER_REPLIES.pop(0))
+        pieces = [WRITER_REPLIES.pop(0) if WRITER_REPLIES else json.dumps(BRIEF)]
     if not body.get("stream"):
         return {"id": "chatcmpl-fake", "object": "chat.completion", "created": 0, "model": "fake",
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": "".join(pieces)}, "finish_reason": "stop"}]}

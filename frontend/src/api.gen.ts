@@ -443,6 +443,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Picture Scene
+         * @description Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model.
+         */
+        post: operations["picture_scene_api_chats__chat_id__scene_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/story": {
         parameters: {
             query?: never;
@@ -665,6 +685,8 @@ export interface components {
         AcceptImage: {
             /** Price */
             price: number | null;
+            /** Prompt */
+            prompt?: string | null;
         };
         /** BehaviorUpdate */
         BehaviorUpdate: {
@@ -847,6 +869,16 @@ export interface components {
             name?: string | null;
             /** Profile Image Model */
             profile_image_model?: string | null;
+            /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer?: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model?: string;
             /** Vision */
             vision?: boolean | null;
         };
@@ -919,6 +951,11 @@ export interface components {
             media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
             /** Prompt */
             prompt: string | null;
+            /**
+             * Scene
+             * @default false
+             */
+            scene: boolean;
         };
         /** InviteCheck */
         InviteCheck: {
@@ -1198,6 +1235,16 @@ export interface components {
             /** Profile Image Model */
             profile_image_model?: string | null;
             /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer?: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model?: string;
+            /**
              * Vision
              * @default false
              */
@@ -1294,6 +1341,16 @@ export interface components {
             needs_key: boolean;
             /** Profile Image Model */
             profile_image_model: string | null;
+            /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model: string;
             /** Source */
             source: ("keychain" | "env" | "server") | null;
             /**
@@ -1316,12 +1373,19 @@ export interface components {
             image_provider: "profile" | "modelark";
             /** Model */
             model: string;
+            /** Note */
+            note: string | null;
             /** Price */
             price: number | null;
             /** Profile Id */
             profile_id: string;
             /** Prompt */
             prompt: string;
+            /**
+             * Scene
+             * @default false
+             */
+            scene: boolean;
             /** Size */
             size: string;
             /**
@@ -1349,6 +1413,13 @@ export interface components {
         RenameChat: {
             /** Title */
             title: string;
+        };
+        /** SceneRequest */
+        SceneRequest: {
+            /** Prompt */
+            prompt?: string | null;
+            /** Seq */
+            seq: number;
         };
         /** Source */
         Source: {
@@ -2329,6 +2400,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChatModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    picture_scene_api_chats__chat_id__scene_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneRequest"];
             };
         };
         responses: {

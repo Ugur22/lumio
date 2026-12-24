@@ -217,8 +217,8 @@ def client_for(base_url: str, key: str) -> OpenAI:
         # Returned from the local: another thread's clear() can run right after this block.
         client = _clients.get(cache_key)
         if client is None:
-            # Keep the chat and illustration clients together when they use different credentials.
-            if len(_clients) >= 2:
+            # Keep the chat, illustration and scene writer clients together when they use different credentials.
+            if len(_clients) >= 3:
                 _clients.clear()
             client = _clients[cache_key] = OpenAI(base_url=base_url, api_key=key, **client_options())
         return client

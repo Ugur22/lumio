@@ -4,11 +4,14 @@ import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
 import { IllustratingBox } from "./IllustratingBox";
 import { Markup } from "./Markup";
+import { RedoPicture } from "./PictureScene";
 import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 
 interface Props {
   content: string;
   chatId?: string | null;
+  // Position of the saved reply in its chat; its pictures can be redone only when it is known.
+  seq?: number;
   failedImages?: FailedImage[];
   proposedImages?: ProposedImage[];
   illustrations?: Illustration[];
@@ -19,7 +22,7 @@ interface Props {
   confirm?: boolean;
 }
 
-export function ReplyBody({ chatId, failedImages, proposedImages = [], content, illustrations = [], streaming = false, illustrate = true, confirm = false }: Props) {
+export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], content, illustrations = [], streaming = false, illustrate = true, confirm = false }: Props) {
   const segments = splitReply(content, illustrations, streaming, illustrate, failedImages, proposedImages);
   // Plain replies keep the exact single-Markup tree they always had.
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
@@ -48,6 +51,7 @@ export function ReplyBody({ chatId, failedImages, proposedImages = [], content, 
           <figure key={i} className="my-4 max-w-[62ch]">
             <AttachedImage url={url} label={`Illustration ${n}`} />
             {prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
+            {prompt && chatId && seq !== undefined && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} />}
           </figure>
         );
       })}

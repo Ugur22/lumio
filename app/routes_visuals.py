@@ -7,12 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
+from openai import OpenAIError
 
 import images
 import storage
-from app import auth, illustration, jobs, providers, runtime
+from app import auth, illustration, jobs, providers, runtime, scene
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
-from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, UserView, VisualBrief, Visuals
+from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals
 
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 
@@ -79,10 +80,10 @@ def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, br
 
 
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
-                 worker: illustration.Illustrator) -> Chat:
+                 worker: illustration.Illustrator, from_scene: bool = False) -> Chat:
     """Saves what came of a failed or proposed image. The new file is deleted again if the chat cannot be updated."""
     if isinstance(result, ImageData):
-        result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(update={"prompt": prompt})
+        result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(update={"prompt": prompt, "scene": from_scene})
     budget = worker.profile.image_budget
     try:
         note = worker.usage.note(budget)
@@ -139,19 +140,57 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         if not profile.image_model or providers.is_trial(profile):
             raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
         worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
-        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested).model_copy(update={"id": offer.id})
+        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested).model_copy(
+            update={"id": offer.id, "note": offer.note, "scene": offer.scene})
         if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
             raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
         if current != offer:
             runtime.db.replace_placeholder(lease, seq, image_id, current)
         if current != offer or body.price != offer.price:
             raise HTTPException(409, "The price or image model changed. Check the card and generate again.")
-        result = worker.generate(offer.prompt, suggested=offer.suggested)
+        prompt = offer.prompt if body.prompt is None else scene.one_line(body.prompt)
+        if not prompt:
+            raise HTTPException(422, "Describe the picture first.")
+        result = worker.generate(prompt, suggested=offer.suggested)
         if result is None:
             raise HTTPException(409, BUDGET_REACHED)
         if isinstance(result, FailedImage) and not result.suggested_prompt:
             raise HTTPException(502, failure_text(result))
-        return store_result(lease, seq, image_id, result, offer.prompt, worker)
+        return store_result(lease, seq, image_id, result, prompt, worker, offer.scene)
+
+
+OWN_WORDS = "The writer model gave no usable description, so this is your own message. Edit it before you generate."
+
+
+@router.post("/api/chats/{chat_id}/scene")
+def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, session: SessionId) -> Chat:
+    """Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model."""
+    with chat_edit(chat_id, user) as lease:
+        chat = load_chat(chat_id, user)
+        if body.seq >= len(chat.messages) or chat.messages[body.seq].role != "assistant":
+            raise HTTPException(404, "This reply is no longer in the chat. Reload it.")
+        profile = providers.profile_for(chat, user)
+        if not profile.image_model or providers.is_trial(profile):
+            raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+        worker = illustrator(chat_id, profile, user, session, VisualBrief())
+        if worker.usage.full(profile.image_budget):
+            raise HTTPException(409, BUDGET_REACHED)
+        prompt, note = scene.one_line(body.prompt or ""), None
+        if not prompt:
+            writer = scene.writer_for(profile, user)
+            try:
+                prompt = scene.write_brief(providers.get_client(writer, user), writer.model, scene.scene_text(chat, body.seq))
+            except scene.SceneDeclined:
+                raise HTTPException(422, "The writer model declined to describe this scene.")
+            except OpenAIError as e:
+                reason = providers.client_error(e, providers.profile_key(writer, user))
+                raise HTTPException(502, f"{writer.name} could not write the description: {reason}")
+            if not prompt:
+                prompt, note = scene.own_words(chat, body.seq), OWN_WORDS
+        if not prompt:
+            raise HTTPException(422, "There is nothing to picture in this reply.")
+        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT]).model_copy(update={"note": note, "scene": True})
+        return runtime.db.add_proposal(lease, body.seq, offer)
 
 
 @router.delete("/api/chats/{chat_id}/images/{image_id}/proposal")

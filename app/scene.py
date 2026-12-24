@@ -1,0 +1,132 @@
+"""Turning part of a chat into an image description with a separate writer model, so the chat model cannot block a picture."""
+
+import json
+import re
+from urllib.parse import urlsplit
+
+from openai import BadRequestError, OpenAI, UnprocessableEntityError
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+import web
+from app import providers
+from app.logs import log
+from models import Chat, Profile, UserView
+
+VENICE_HOST = "api.venice.ai"
+VENICE_WRITER = "venice-uncensored-1-2"
+# The turn being pictured carries the scene; the one before it only says who and where.
+SCENE_CHARS = 1500
+CONTEXT_CHARS = 300
+
+WRITER_PROMPT = """You write the description an image model will draw from. It sees only your words, never the conversation.
+
+Describe the single most recent moment of the conversation. Fill every field of the JSON object:
+subject: who or what is in the picture, with names if given, age group, build, hair, face
+action: pose, gesture and where they look
+clothing: what is worn, with fabric and colour, or "none"
+setting: place, time of day, weather, objects that matter
+framing: distance, angle, lens
+light: source, direction, colour
+style: medium and mood, such as "35mm photo, quiet" or "loose watercolor"
+
+Rules:
+- State what is visible as fact. Choose one option when the conversation leaves it open. Never write maybe, perhaps, possibly or "or".
+- Short concrete phrases. No story, no thoughts, no comments, no notes to the reader.
+- Keep what the conversation established; invent only what a picture needs.
+- A scene with nudity or sex may only show fictional adults. If anyone in it is or could be a minor, or is a real person, leave every field empty.
+
+Answer with the JSON object only."""
+
+_HEDGE = re.compile(r"\b(?:maybe|perhaps|possibly|probably|presumably|seemingly|apparently|kind of|sort of)\b,?\s*", re.I)
+_NOTE = re.compile(r"(?:^|(?<=[.;\n]))\s*(?:please note\b|note that\b|(?:note|disclaimer)\s*:)[^.;\n]*[.;]?", re.I)
+_NEGATION = re.compile(r"^(?:none|no|nothing|nobody|no one|n/?a)$", re.I)
+
+
+def one_line(text: str) -> str:
+    # The brackets would end the picture directive this text stands in for in the chat history.
+    return " ".join(text.replace("[[", "").replace("]]", "").split())
+
+
+def clean(text: str) -> str:
+    """One line without notes or hedging words."""
+    return one_line(_HEDGE.sub("", _NOTE.sub("", text))).strip(" ,;.")
+
+
+class ImageBrief(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject: str
+    action: str
+    clothing: str
+    setting: str
+    framing: str
+    light: str
+    style: str
+
+    def prompt(self) -> str:
+        pieces = []
+        for name, raw in self.model_dump().items():
+            if value := clean(raw):
+                # A bare "none" says nothing on its own, so the field it belongs to is named.
+                labelled = name == "clothing" or _NEGATION.match(value)
+                pieces.append(f"{name.capitalize()}: {value}" if labelled else value)
+        return ". ".join(pieces)
+
+
+RESPONSE_FORMAT = {"type": "json_schema", "json_schema": {"name": "image_brief", "strict": True, "schema": ImageBrief.model_json_schema()}}
+
+
+class SceneDeclined(Exception):
+    """The writer left the brief empty, as its rules ask for a scene that must not be drawn."""
+
+
+def writer_for(chat_profile: Profile, user: UserView) -> Profile:
+    """The provider and model that write descriptions: the chosen one, else the user's Venice provider, else the chat's own."""
+    # Never the free trial: its key is the operator's, and only counted chat calls may use it.
+    profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p)]
+    chosen = next((p for p in profiles if p.id == chat_profile.scene_writer), None)
+    writer = chosen or next((p for p in profiles if urlsplit(p.base_url).hostname == VENICE_HOST), chat_profile)
+    default = VENICE_WRITER if urlsplit(writer.base_url).hostname == VENICE_HOST else writer.model
+    return writer.model_copy(update={"model": chat_profile.scene_writer_model.strip() or default})
+
+
+def scene_text(chat: Chat, seq: int) -> str:
+    """The turn that ends at message `seq`, and a short look at the one before it."""
+    first = max(seq - 3, 0)
+    lines = []
+    for i, m in enumerate(chat.messages[first : seq + 1], first):
+        text = clean_markers(m.content)
+        if text:
+            lines.append(f"{m.role}: {web.clip(text, SCENE_CHARS if i >= seq - 1 else CONTEXT_CHARS)}")
+    return "\n".join(lines)
+
+
+def clean_markers(text: str) -> str:
+    return " ".join(re.sub(r"\[\[(?:image|img):[^\]]*\]\]", "", text).split())
+
+
+def own_words(chat: Chat, seq: int) -> str:
+    return next((text for m in reversed(chat.messages[:seq]) if m.role == "user" and (text := clean_markers(m.content))), "")
+
+
+def write_brief(client: OpenAI, model: str, scene: str) -> str | None:
+    """The description, or None when the answer is not a usable brief (a refusal is prose, so it fails validation).
+
+    Provider errors such as a 429 or a timeout are raised, never turned into a fallback."""
+    client = client.with_options(max_retries=1)
+    request = dict(model=model, stream=False, max_tokens=500, timeout=45,
+                   messages=[{"role": "system", "content": WRITER_PROMPT}, {"role": "user", "content": scene}])
+    try:
+        result = client.chat.completions.create(**request, response_format=RESPONSE_FORMAT)
+    except (BadRequestError, UnprocessableEntityError):
+        # Not every provider knows json_schema; the instructions alone ask for the same object.
+        result = client.chat.completions.create(**request)
+    content = (result.choices[0].message.content if result.choices else None) or ""
+    try:
+        brief = ImageBrief.model_validate(json.loads(content[content.find("{") : content.rfind("}") + 1]))
+    except (ValueError, ValidationError):
+        log.warning("The scene writer %s gave no usable description", model)
+        return None
+    if not any(value.strip() for value in brief.model_dump().values()):
+        raise SceneDeclined
+    return brief.prompt() or None

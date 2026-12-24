@@ -184,8 +184,11 @@ export const api = {
   retryImage: (id: string, imageId: string, propose: boolean) =>
     request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
   // `price` is the one shown on the card, so the server can refuse a stale one.
-  generateImage: (id: string, imageId: string, price: number | null) =>
-    request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price }) }),
+  generateImage: (id: string, imageId: string, price: number | null, prompt: string) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt }) }),
+  // Adds a price card to reply `seq`. Without `prompt`, the scene writer model describes it.
+  pictureScene: (id: string, seq: number, prompt?: string) =>
+    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt }) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),
