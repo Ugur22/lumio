@@ -14,7 +14,7 @@ export function FailedImageCard({ chatId, failure }: { chatId: string; failure: 
   const actions = useProfileActions();
   const [confirm, setConfirm] = useState(false);
   const retry = useMutation({
-    mutationFn: () => api.retryImage(chatId, failure.id),
+    mutationFn: () => api.retryImage(chatId, failure.id, profile?.image_confirm ?? true),
     onSuccess: (chat) => qc.setQueryData(chatKey(chat.id), chat),
     onSettled: () => qc.invalidateQueries({ queryKey: visualsKey(chatId) }),
   });

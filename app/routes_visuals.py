@@ -1,0 +1,181 @@
+"""Illustration routes: a chat's visual brief, and accepting, skipping, retrying and serving its pictures."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse
+
+import images
+import storage
+from app import auth, illustration, jobs, providers, runtime
+from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
+from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, UserView, VisualBrief, Visuals
+
+router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
+
+ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
+
+
+@router.get("/api/chats/{chat_id}/visuals")
+def get_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId) -> Visuals:
+    try:
+        brief = runtime.db.get_visuals(chat_id, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    return illustration.session(chat_id, session).view(brief)
+
+
+@router.put("/api/chats/{chat_id}/visuals")
+def put_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId, body: VisualBrief) -> Visuals:
+    try:
+        brief = runtime.db.save_visuals(chat_id, body, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    return illustration.session(chat_id, session).view(brief)
+
+
+@router.put("/api/chats/{chat_id}/visuals/cast/{name}")
+def put_cast(chat_id: ChatId, user: CurrentUser, session: SessionId, name: str, body: CastUpdate) -> Visuals:
+    try:
+        patch = VisualBrief(cast={name: body.appearance})
+        brief = runtime.db.save_visuals(chat_id, patch, owner=user.id, merge_cast=True)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except ValueError:
+        raise HTTPException(422, "Use a name of 1–100 characters and up to 200 cast members.")
+    return illustration.session(chat_id, session).view(brief)
+
+
+BUDGET_REACHED = "Illustration budget reached. Raise it in Visuals to continue."
+
+
+def find_placeholder(chat: Chat, field: str, image_id: str) -> tuple[int, FailedImage | ProposedImage]:
+    match = next(((i, p) for i, m in enumerate(chat.messages) for p in getattr(m, field) if p.id == image_id), None)
+    if not match:
+        raise HTTPException(404, "This illustration is no longer waiting. Reload the chat.")
+    return match
+
+
+@contextmanager
+def chat_edit(chat_id: str, user: UserView) -> Iterator[storage.Lease]:
+    """Holds the chat while one of its illustrations changes, so a reply cannot be written at the same time."""
+    lease = acquire_chat(chat_id, user)
+    try:
+        yield lease
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except storage.LeaseLost:
+        raise HTTPException(409, "Another request took over this chat.")
+    finally:
+        lease.release()
+
+
+def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, brief: VisualBrief) -> illustration.Illustrator:
+    return illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
+                                             user, brief, illustration.session(chat_id, session))
+
+
+def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
+                 worker: illustration.Illustrator) -> Chat:
+    """Saves what came of a failed or proposed image. The new file is deleted again if the chat cannot be updated."""
+    if isinstance(result, ImageData):
+        result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(update={"prompt": prompt})
+    budget = worker.profile.image_budget
+    try:
+        note = worker.usage.note(budget)
+        saved = runtime.db.replace_placeholder(lease, seq, image_id, result, note)
+    except BaseException:
+        if isinstance(result, ImageRef):
+            images.delete_images(runtime.settings, lease.chat_id, [result])
+        raise
+    if note:
+        worker.usage.notified = budget
+    return saved
+
+
+@router.post("/api/chats/{chat_id}/images/{image_id}/retry")
+def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: SessionId, propose: bool = False) -> Chat:
+    """Generates the provider's suggested prompt, or with `propose` puts it back as a priced proposal first."""
+    with chat_edit(chat_id, user) as lease:
+        chat = load_chat(chat_id, user)
+        seq, failure = find_placeholder(chat, "failed_images", image_id)
+        profile = providers.profile_for(chat, user)
+        if (not profile.image_model or profile.id != failure.profile_id or providers.is_trial(profile)
+                or profile.image_provider != failure.image_provider):
+            raise HTTPException(409, "Select the original illustration provider to retry.")
+        if not failure.suggested_prompt:
+            raise HTTPException(422, "There is no suggested prompt.")
+        worker = illustrator(chat_id, profile, user, session, VisualBrief())
+        if propose:
+            quote = illustration.proposal(profile, worker.key, failure.suggested_prompt, suggested=True)
+            return runtime.db.replace_placeholder(lease, seq, image_id, quote)
+        result = worker.generate(failure.suggested_prompt, suggested=True)
+        if result is None and not worker.usage.note(profile.image_budget):
+            raise HTTPException(409, BUDGET_REACHED)
+        return store_result(lease, seq, image_id, result, failure.prompt, worker)
+
+
+def failure_text(failure: FailedImage) -> str:
+    """Everything the user needs before paying for another attempt, since the card stays and can be clicked again."""
+    parts = [f"Illustration failed{f' ({failure.status})' if failure.status else ''}: {failure.detail}"]
+    if failure.credits_refunded is not None:
+        parts.append("Credits refunded." if failure.credits_refunded else "Credits were not refunded.")
+    if failure.recommended_model:
+        parts.append(f"The provider suggests the image model {failure.recommended_model}; you can change it in Providers.")
+    return " ".join(parts)
+
+
+@router.post("/api/chats/{chat_id}/images/{image_id}/generate")
+def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: CurrentUser, session: SessionId) -> Chat:
+    """Generates a proposed illustration at the price the user accepted. If anything they were shown has changed, the card
+    is updated and a 409 asks them again. A plain failure leaves the card in place, so it can be tried once more."""
+    with chat_edit(chat_id, user) as lease:
+        chat = load_chat(chat_id, user)
+        seq, offer = find_placeholder(chat, "proposed_images", image_id)
+        profile = providers.profile_for(chat, user)
+        if not profile.image_model or providers.is_trial(profile):
+            raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+        worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
+        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested).model_copy(update={"id": offer.id})
+        if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
+            raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
+        if current != offer:
+            runtime.db.replace_placeholder(lease, seq, image_id, current)
+        if current != offer or body.price != offer.price:
+            raise HTTPException(409, "The price or image model changed. Check the card and generate again.")
+        result = worker.generate(offer.prompt, suggested=offer.suggested)
+        if result is None:
+            raise HTTPException(409, BUDGET_REACHED)
+        if isinstance(result, FailedImage) and not result.suggested_prompt:
+            raise HTTPException(502, failure_text(result))
+        return store_result(lease, seq, image_id, result, offer.prompt, worker)
+
+
+@router.delete("/api/chats/{chat_id}/images/{image_id}/proposal")
+def skip_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser) -> Chat:
+    with chat_edit(chat_id, user) as lease:
+        seq, _ = find_placeholder(load_chat(chat_id, user), "proposed_images", image_id)
+        return runtime.db.replace_placeholder(lease, seq, image_id, None, remove=True)
+
+
+@router.get("/api/chats/{chat_id}/images/{image_id}")
+def get_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser):
+    try:
+        ref = runtime.db.find_image(chat_id, image_id, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    if ref is not None:
+        path = images.image_path(runtime.settings, chat_id, ref)
+        if not path.exists():
+            raise HTTPException(410, "This image has expired")
+    else:
+        # Announced by a reply that is still being written (or not yet saved): `find_image` only knows saved messages.
+        job = jobs.find(chat_id, user.id)
+        ref = job.image(image_id) if job else None
+        path = images.image_path(runtime.settings, chat_id, ref) if ref else None
+        if path is None or not path.exists():  # a failed or stopped turn has deleted its files
+            raise HTTPException(404, "Image not found")
+    return FileResponse(path, media_type=ref.media_type, headers={"Cache-Control": "private, max-age=3600"})

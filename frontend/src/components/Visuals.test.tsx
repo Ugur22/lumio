@@ -47,14 +47,14 @@ function showCard(card = failed) {
   return { fetch, client };
 }
 
-it("retries the saved suggestion in place without resending the chat", async () => {
+it("asks for the price of a suggestion instead of generating it", async () => {
   const user = userEvent.setup();
   const { fetch, client } = showCard();
   expect(screen.getByText("Suggested prompt: A safer scene")).toBeTruthy();
   expect(screen.getByText("Credits were not refunded.")).toBeTruthy();
   await user.click(screen.getByText("Retry with suggestion"));
   await waitFor(() => expect(client.getQueryData(chatKey("c"))).toEqual({ id: "c" }));
-  expect(fetch).toHaveBeenCalledWith(`/api/chats/c/images/${failed.id}/retry`, expect.objectContaining({ method: "POST" }));
+  expect(fetch).toHaveBeenCalledWith(`/api/chats/c/images/${failed.id}/retry?propose=true`, expect.objectContaining({ method: "POST" }));
 });
 
 it("only changes the saved image model after confirmation", async () => {

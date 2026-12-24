@@ -5,7 +5,7 @@ import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { useTrial } from "../hooks/useTrial";
 import { useWebKeyActions, useWebStatus } from "../hooks/useWebSearch";
 import { formatTokens } from "../lib/context";
-import { detectPreset, hostOf, illustrationForm, MODELARK_MODEL, PRESETS, presetById, profileLabel } from "../lib/providers";
+import { detectPreset, hostOf, illustrationBody, illustrationChanged, illustrationForm, PRESETS, presetById, profileLabel } from "../lib/providers";
 import { bannerText, trialActive, trialBanner, TRIAL_LOCKED } from "../lib/trial";
 import type { KeyStore, ModelsResult, Profile } from "../types";
 import { CheckIcon, PlusIcon, RefreshIcon, TrashIcon } from "./icons";
@@ -252,8 +252,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   const [needsKey, setNeedsKey] = useState(profile?.needs_key ?? true);
   const [vision, setVision] = useState(profile?.vision ?? false);
   const [images, setImages] = useState(() => illustrationForm(profile));
-  const { direct, arkKey, size, moderation, budget } = images;
-  const imageModel = direct ? MODELARK_MODEL : images.model.trim();
+  const { direct, arkKey } = images;
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
   const [catalog, setCatalog] = useState<ModelsResult>();
@@ -357,11 +356,8 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     setKey("");
     return run(async () => {
       const body = {
-        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, image_model: imageModel || null,
-        image_provider: (direct ? "modelark" : "profile") as Profile["image_provider"],
-        ...(direct && { profile_image_model: images.model.trim() || null }),
-        ...(direct && arkKey.trim() && { modelark_key: arkKey.trim() }),
-        ...(imageModel.trim() && { image_size: size, image_moderation: moderation, image_budget: Number(budget) }),
+        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision,
+        ...illustrationBody(images),
       };
       // Editing sends null to clear a size; creating just leaves it out.
       if (profile) await actions.edit(profile.id, { ...body, context_window: windowValue, ...(typedKey && { key: typedKey }) });
@@ -391,10 +387,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     baseUrl.trim() !== profile.base_url ||
     model.trim() !== profile.model ||
     vision !== profile.vision ||
-    direct !== (profile.image_provider === "modelark") ||
-    arkKey.trim() !== "" ||
-    (imageModel || null) !== (profile.image_model ?? null) ||
-    (Boolean(imageModel.trim()) && (size !== profile.image_size || moderation !== profile.image_moderation || Number(budget) !== profile.image_budget)) ||
+    illustrationChanged(images, profile) ||
     windowValue !== (profile.context_window ?? null);
 
   const canSave = (!direct || profile?.modelark_configured || arkKey.trim()) && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());

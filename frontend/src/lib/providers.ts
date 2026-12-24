@@ -1,4 +1,4 @@
-import type { Profile, ProfileList } from "../types";
+import type { NewProfileBody, Profile, ProfileList } from "../types";
 
 export interface Preset {
   id: string;
@@ -77,5 +77,35 @@ export function illustrationForm(profile: Profile | null, presetModel = "") {
     size: profile?.image_size ?? "1024x1024",
     moderation: profile?.image_moderation ?? "low",
     budget: String(profile?.image_budget ?? 0),
+    confirm: profile?.image_confirm ?? true,
   };
+}
+
+type IllustrationForm = ReturnType<typeof illustrationForm>;
+
+export const formImageModel = (form: IllustrationForm) => (form.direct ? MODELARK_MODEL : form.model.trim());
+
+export function illustrationBody(form: IllustrationForm) {
+  const model = formImageModel(form);
+  return {
+    image_model: model || null,
+    image_provider: form.direct ? "modelark" : "profile",
+    ...(form.direct && { profile_image_model: form.model.trim() || null }),
+    ...(form.direct && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    ...(model && { image_size: form.size, image_moderation: form.moderation, image_budget: Number(form.budget), image_confirm: form.confirm }),
+  } satisfies Partial<NewProfileBody>;
+}
+
+export function illustrationChanged(form: IllustrationForm, profile: Profile): boolean {
+  const model = formImageModel(form);
+  return (
+    form.direct !== (profile.image_provider === "modelark") ||
+    form.arkKey.trim() !== "" ||
+    (model || null) !== (profile.image_model ?? null) ||
+    (Boolean(model) &&
+      (form.size !== profile.image_size ||
+        form.moderation !== profile.image_moderation ||
+        Number(form.budget) !== profile.image_budget ||
+        form.confirm !== profile.image_confirm))
+  );
 }

@@ -1,22 +1,26 @@
 import { splitReply, type Illustration } from "../lib/illustrations";
-import type { FailedImage } from "../types";
+import type { FailedImage, ProposedImage } from "../types";
 import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
-import { SparklesIcon } from "./icons";
+import { IllustratingBox } from "./IllustratingBox";
 import { Markup } from "./Markup";
+import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 
 interface Props {
   content: string;
   chatId?: string | null;
   failedImages?: FailedImage[];
+  proposedImages?: ProposedImage[];
   illustrations?: Illustration[];
   streaming?: boolean;
   // Whether the turn in flight was sent with Illustrate on; only matters while streaming.
   illustrate?: boolean;
+  // Whether its pictures will wait for the user to accept the price.
+  confirm?: boolean;
 }
 
-export function ReplyBody({ chatId, failedImages, content, illustrations = [], streaming = false, illustrate = true }: Props) {
-  const segments = splitReply(content, illustrations, streaming, illustrate, failedImages);
+export function ReplyBody({ chatId, failedImages, proposedImages = [], content, illustrations = [], streaming = false, illustrate = true, confirm = false }: Props) {
+  const segments = splitReply(content, illustrations, streaming, illustrate, failedImages, proposedImages);
   // Plain replies keep the exact single-Markup tree they always had.
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
 
@@ -32,24 +36,11 @@ export function ReplyBody({ chatId, failedImages, content, illustrations = [], s
         if (seg.kind === "failed") {
           return chatId && <FailedImageCard key={seg.failure.id} chatId={chatId} failure={seg.failure} />;
         }
+        if (seg.kind === "proposed") {
+          return chatId && <ProposedImageCard key={seg.offer.id} chatId={chatId} offer={seg.offer} />;
+        }
         if (seg.kind === "pending") {
-          return (
-            <figure key={i} className="my-4 max-w-[62ch]">
-              {/* Same box as AttachedImage's img cap (h-48, sm:h-56, square) so the swap does not shift the page. */}
-              <div
-                role="status"
-                aria-label="Illustrating"
-                className="relative flex size-48 max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-border bg-bubble text-sm text-muted sm:size-56"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(100deg,transparent_30%,color-mix(in_srgb,var(--accent)_14%,transparent)_50%,transparent_70%)] motion-safe:block motion-safe:animate-shimmer"
-                />
-                <SparklesIcon aria-hidden="true" className="motion-safe:animate-sketch-pulse" />
-                <span aria-hidden="true">Illustrating…</span>
-              </div>
-            </figure>
-          );
+          return <IllustratingBox key={i} label={confirm ? "Preparing illustration" : undefined} />;
         }
         n += 1;
         const { url, prompt } = seg.illustration;
@@ -60,6 +51,7 @@ export function ReplyBody({ chatId, failedImages, content, illustrations = [], s
           </figure>
         );
       })}
+      {chatId && proposedImages.length > 1 && <GenerateAll chatId={chatId} offers={proposedImages} />}
     </>
   );
 }

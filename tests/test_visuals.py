@@ -4,15 +4,13 @@ import httpx2
 import pytest
 from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, RECEIVED, app as upstream
 from fastapi.testclient import TestClient
+from conftest import BASE, PROFILE
 from openai import OpenAI
 from test_illustrate import events, generator, new_chat, post, reply_with, setup_profile, STORY, USER_IMG
 
 from app import illustration, providers, routes_auth, runtime
 from app.illustration import compose_prompt
 from models import Profile, VisualBrief
-
-BASE = "https://fake-upstream.test/v1"
-PROFILE = dict(name="Venice", model="venice-uncensored-1-2", base_url=BASE, vision=True, image_model="seedream-v5-5")
 
 
 def test_order_matching_and_empty_rows():
@@ -37,32 +35,6 @@ def test_tail_truncation(caplog):
     full = f"{directive}\nMira: tall\nStyle: " + "y" * 200
     assert len(prompt) == 1500 and prompt == full[:1500]
     assert f"dropped {len(full)-1500} characters" in caplog.text
-
-
-@pytest.fixture
-def catalog(monkeypatch):
-    calls = []
-    client = TestClient(upstream)
-    def get(url, **kwargs):
-        calls.append((url, kwargs))
-        if url == illustration.MODELARK_URL + "/models":
-            return httpx2.Response(200, json={"data": [{"id": illustration.MODELARK_MODEL}]}, request=httpx2.Request("GET", url))
-        return client.get(url, params=kwargs["params"])
-    monkeypatch.setattr(httpx2, "get", get)
-    return calls
-
-
-@pytest.fixture
-def scene(api, monkeypatch, catalog):
-    IMAGE_FAILURES.clear()
-    IMAGE_REQUESTS.clear()
-    sdk = OpenAI(base_url=BASE, api_key="stub", http_client=TestClient(upstream))
-    monkeypatch.setattr(providers, "get_client", lambda profile, user: sdk)
-    profile = api.post("/api/profiles", json=PROFILE).json()["profiles"][-1]
-    api.post(f"/api/profiles/{profile['id']}/activate")
-    yield new_chat(api)
-    IMAGE_FAILURES.clear()
-    sdk.close()
 
 
 def test_save_validates_before_writing_and_caches_for_ten_minutes(api, catalog, monkeypatch, memory_keyring):

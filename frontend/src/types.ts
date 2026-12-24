@@ -9,6 +9,7 @@ export type Role = Schema<"Message">["role"];
 export type VisualBrief = Schema<"VisualBrief">;
 export type Visuals = Schema<"Visuals">;
 export type FailedImage = Schema<"FailedImage">;
+export type ProposedImage = Schema<"ProposedImage">;
 
 // Failures with an id also have an inline card in the saved reply.
 export interface IllustrationFailure {

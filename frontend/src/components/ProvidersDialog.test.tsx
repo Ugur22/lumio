@@ -33,6 +33,7 @@ const trialProfile = {
   modelark_configured: false,
   image_size: "1024x1024",
   image_budget: 0,
+  image_confirm: true,
   image_moderation: "low",
   image_warning: null,
   context_window: null,
@@ -127,4 +128,18 @@ it("switches illustration providers independently and remembers the original mod
   expect((screen.getByLabelText("ModelArk API key") as HTMLInputElement).value).toBe("");
   await user.click(screen.getByRole("button", { name: "Venice" }));
   expect((screen.getByLabelText("Image model (optional)") as HTMLInputElement).value).toBe("seedream-v5-5");
+});
+
+it("saves the choice to stop asking before each picture", async () => {
+  const user = userEvent.setup();
+  const venice = { ...ownProfile, name: "Venice", image_model: "seedream-v5-5" };
+  const fetch = mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", models: [], profiles: [venice] }) : json({}, 404)));
+  renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(screen.getByText("Illustrations"));
+  const ask = screen.getByRole("checkbox", { name: "Ask before generating" });
+  expect(ask.getAttribute("aria-checked")).toBe("true");
+  await user.click(ask);
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(bodyOf(fetch, "/api/profiles/own")).toMatchObject({ image_confirm: false }));
 });

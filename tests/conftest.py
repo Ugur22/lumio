@@ -23,7 +23,8 @@ import server  # noqa: E402
 from app import illustration, runtime, providers
 from keyring.backend import KeyringBackend  # noqa: E402
 from keyring.errors import PasswordDeleteError  # noqa: E402
-from openai import OpenAIError  # noqa: E402
+from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, app as upstream  # noqa: E402
+from openai import OpenAI, OpenAIError  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 
@@ -206,3 +207,35 @@ def signed_in(deployed):
         return client
 
     return make
+
+
+# --- an illustrating provider on the fake upstream ---
+
+BASE = "https://fake-upstream.test/v1"
+PROFILE = dict(name="Venice", model="venice-uncensored-1-2", base_url=BASE, vision=True, image_model="seedream-v5-5")
+
+
+@pytest.fixture
+def catalog(monkeypatch):
+    calls = []
+    client = TestClient(upstream)
+    def get(url, **kwargs):
+        calls.append((url, kwargs))
+        if url == illustration.MODELARK_URL + "/models":
+            return httpx2.Response(200, json={"data": [{"id": illustration.MODELARK_MODEL}]}, request=httpx2.Request("GET", url))
+        return client.get(url, params=kwargs["params"])
+    monkeypatch.setattr(httpx2, "get", get)
+    return calls
+
+
+@pytest.fixture
+def scene(api, monkeypatch, catalog):
+    IMAGE_FAILURES.clear()
+    IMAGE_REQUESTS.clear()
+    sdk = OpenAI(base_url=BASE, api_key="stub", http_client=TestClient(upstream))
+    monkeypatch.setattr(providers, "get_client", lambda profile, user: sdk)
+    profile = api.post("/api/profiles", json=PROFILE).json()["profiles"][-1]
+    api.post(f"/api/profiles/{profile['id']}/activate")
+    yield api.post("/api/chats").json()["id"]
+    IMAGE_FAILURES.clear()
+    sdk.close()

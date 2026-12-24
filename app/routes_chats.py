@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openai import OpenAIError
 
 import images
@@ -20,20 +20,16 @@ from app import auth, illustration, jobs, providers, runtime, story, streaming
 from models import (
     MAX_SUMMARY_CHARS,
     BehaviorUpdate,
-    CastUpdate,
     Chat,
     ChatModelUpdate,
     ChatSummary,
     ContextInfo,
-    ImageData,
     NewMessage,
     RenameChat,
     StoryUpdate,
     SummaryProposal,
     SummaryUpdate,
     UserView,
-    VisualBrief,
-    Visuals,
 )
 
 # Origin == Host on a server (the cookie's SameSite=Lax is the first line of defence); reads are exempt.
@@ -53,6 +49,15 @@ def load_chat(chat_id: str, user: UserView) -> Chat:
 
 def chat_gone() -> HTTPException:
     return HTTPException(404, "Chat not found")
+
+
+def acquire_chat(chat_id: str, user: UserView) -> storage.Lease:
+    try:
+        return runtime.db.acquire(chat_id, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except storage.ChatBusy:
+        raise HTTPException(409, "A reply is already being generated in this chat")
 
 
 @router.get("/api/chats", response_model=list[ChatSummary])
@@ -93,105 +98,11 @@ def delete_chat(chat_id: ChatId, user: CurrentUser):
     images.delete_chat_images(runtime.settings, chat_id)
 
 
-ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
-
-
 def session_id(request: Request) -> str:
     return auth.session_token_hash(request) if runtime.settings.deployed else "local"
 
 
 SessionId = Annotated[str, Depends(session_id)]
-
-
-@router.get("/api/chats/{chat_id}/visuals")
-def get_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId) -> Visuals:
-    try:
-        brief = runtime.db.get_visuals(chat_id, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    return illustration.session(chat_id, session).view(brief)
-
-
-@router.put("/api/chats/{chat_id}/visuals")
-def put_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId, body: VisualBrief) -> Visuals:
-    try:
-        brief = runtime.db.save_visuals(chat_id, body, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    return illustration.session(chat_id, session).view(brief)
-
-
-@router.put("/api/chats/{chat_id}/visuals/cast/{name}")
-def put_cast(chat_id: ChatId, user: CurrentUser, session: SessionId, name: str, body: CastUpdate) -> Visuals:
-    try:
-        patch = VisualBrief(cast={name: body.appearance})
-        brief = runtime.db.save_visuals(chat_id, patch, owner=user.id, merge_cast=True)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    except ValueError:
-        raise HTTPException(422, "Use a name of 1–100 characters and up to 200 cast members.")
-    return illustration.session(chat_id, session).view(brief)
-
-
-@router.post("/api/chats/{chat_id}/images/{image_id}/retry")
-def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: SessionId) -> Chat:
-    lease = acquire_chat(chat_id, user)
-    ref = None
-    try:
-        chat = load_chat(chat_id, user)
-        match = next(((i, f) for i, m in enumerate(chat.messages) for f in m.failed_images if f.id == image_id), None)
-        if not match:
-            raise HTTPException(404, "Failed image not found")
-        seq, failure = match
-        profile = providers.profile_for(chat, user)
-        if (not profile.image_model or profile.id != failure.profile_id or providers.is_trial(profile)
-                or profile.image_provider != failure.image_provider):
-            raise HTTPException(409, "Select the original illustration provider to retry.")
-        if not failure.suggested_prompt:
-            raise HTTPException(422, "There is no suggested prompt.")
-        usage = illustration.session(chat_id, session)
-        worker = illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
-                                                   user, VisualBrief(), usage)
-        result = worker.generate(failure.suggested_prompt, suggested=True)
-        if isinstance(result, ImageData):
-            ref = images.save_images(runtime.settings, chat_id, [result])[0].model_copy(update={"prompt": failure.prompt})
-            result = ref
-        note = usage.note(profile.image_budget)
-        if result is None and not note:
-            raise HTTPException(409, "Illustration budget reached. Raise it in Visuals to continue.")
-        saved = runtime.db.replace_failure(lease, seq, image_id, result, note)
-        ref = None
-        if note:
-            usage.notified = profile.image_budget
-        return saved
-    except storage.ChatNotFound:
-        raise chat_gone()
-    except storage.LeaseLost:
-        raise HTTPException(409, "Another request took over this chat.")
-    finally:
-        if ref:
-            images.delete_images(runtime.settings, chat_id, [ref])
-        lease.release()
-
-
-@router.get("/api/chats/{chat_id}/images/{image_id}")
-def get_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser):
-    try:
-        ref = runtime.db.find_image(chat_id, image_id, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    if ref is not None:
-        path = images.image_path(runtime.settings, chat_id, ref)
-        if not path.exists():
-            raise HTTPException(410, "This image has expired")
-    else:
-        # Announced by a reply that is still being written (or not yet saved): `find_image` only knows saved messages.
-        job = jobs.find(chat_id, user.id)
-        ref = job.image(image_id) if job else None
-        path = images.image_path(runtime.settings, chat_id, ref) if ref else None
-        if path is None or not path.exists():  # a failed or stopped turn has deleted its files
-            raise HTTPException(404, "Image not found")
-    return FileResponse(path, media_type=ref.media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.put("/api/chats/{chat_id}/story", response_model=Chat)
@@ -323,15 +234,6 @@ def cancel_reply(chat_id: ChatId, user: CurrentUser):
         job.cancel()
 
 
-def acquire_chat(chat_id: str, user: UserView) -> storage.Lease:
-    try:
-        return runtime.db.acquire(chat_id, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    except storage.ChatBusy:
-        raise HTTPException(409, "A reply is already being generated in this chat")
-
-
 def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None, session: str = "local"):
     """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
     # Taken before the chat is read, so the history sent is the one the previous reply left behind.
@@ -354,6 +256,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if illustrate:
             brief = runtime.db.get_visuals(chat_id, owner=user.id)
             worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, illustration.session(chat_id, session))
+            worker.confirm = body.confirm_images and profile.image_confirm
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.

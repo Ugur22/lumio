@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AcceptImage": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "AcceptImage",
+        "type": "object"
+      },
       "BehaviorUpdate": {
         "properties": {
           "frequency_penalty": {
@@ -424,6 +444,11 @@
             "minimum": 0.0,
             "title": "Image Budget",
             "type": "integer"
+          },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
           },
           "image_model": {
             "anyOf": [
@@ -1086,6 +1111,14 @@
             "title": "Images",
             "type": "array"
           },
+          "proposed_images": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProposedImage"
+            },
+            "title": "Proposed Images",
+            "type": "array"
+          },
           "query": {
             "anyOf": [
               {
@@ -1131,6 +1164,7 @@
           "created",
           "images",
           "failed_images",
+          "proposed_images",
           "system_note",
           "sources",
           "query"
@@ -1253,6 +1287,11 @@
       },
       "NewMessage": {
         "properties": {
+          "confirm_images": {
+            "default": false,
+            "title": "Confirm Images",
+            "type": "boolean"
+          },
           "content": {
             "default": "",
             "title": "Content",
@@ -1304,6 +1343,11 @@
             "minimum": 0.0,
             "title": "Image Budget",
             "type": "integer"
+          },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
           },
           "image_model": {
             "anyOf": [
@@ -1505,6 +1549,11 @@
             "title": "Image Budget",
             "type": "integer"
           },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1648,6 +1697,7 @@
           "image_size",
           "image_moderation",
           "image_budget",
+          "image_confirm",
           "id",
           "name",
           "base_url",
@@ -1665,6 +1715,67 @@
           "key_store"
         ],
         "title": "ProfileView",
+        "type": "object"
+      },
+      "ProposedImage": {
+        "description": "An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_provider": {
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          },
+          "suggested": {
+            "default": false,
+            "title": "Suggested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "profile_id",
+          "image_provider",
+          "prompt",
+          "model",
+          "size",
+          "price",
+          "suggested"
+        ],
+        "title": "ProposedImage",
         "type": "object"
       },
       "RegisterBody": {
@@ -2871,8 +2982,120 @@
         "summary": "Get Image"
       }
     },
+    "/api/chats/{chat_id}/images/{image_id}/generate": {
+      "post": {
+        "description": "Generates a proposed illustration at the price the user accepted. If anything they were shown has changed, the card\nis updated and a 409 asks them again. A plain failure leaves the card in place, so it can be tried once more.",
+        "operationId": "generate_image_api_chats__chat_id__images__image_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptImage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Image"
+      }
+    },
+    "/api/chats/{chat_id}/images/{image_id}/proposal": {
+      "delete": {
+        "operationId": "skip_image_api_chats__chat_id__images__image_id__proposal_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skip Image"
+      }
+    },
     "/api/chats/{chat_id}/images/{image_id}/retry": {
       "post": {
+        "description": "Generates the provider's suggested prompt, or with `propose` puts it back as a priced proposal first.",
         "operationId": "retry_image_api_chats__chat_id__images__image_id__retry_post",
         "parameters": [
           {
@@ -2893,6 +3116,16 @@
               "pattern": "^[0-9a-f]{32}$",
               "title": "Image Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "propose",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Propose",
+              "type": "boolean"
             }
           }
         ],

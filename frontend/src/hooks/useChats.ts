@@ -3,6 +3,7 @@ import { api } from "../api";
 import { profilesKey } from "./useProfiles";
 import { trialKey } from "./useTrial";
 import { trialFailure } from "../lib/trial";
+import { whenIdle } from "../store/proposals";
 import type { Chat, ChatModelBody, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
 
 export const chatsKey = ["chats"] as const;
@@ -121,6 +122,7 @@ export function useSendMessage() {
           throw err;
         }
       }
+      await whenIdle(id, signal);
       const knownCount = chatId === null ? 0 : (qc.getQueryData<Chat>(chatKey(id))?.messages.length ?? 0);
       let received = false;
       try {

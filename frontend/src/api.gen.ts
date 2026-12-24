@@ -306,6 +306,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/images/{image_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Image
+         * @description Generates a proposed illustration at the price the user accepted. If anything they were shown has changed, the card
+         *     is updated and a 409 asks them again. A plain failure leaves the card in place, so it can be tried once more.
+         */
+        post: operations["generate_image_api_chats__chat_id__images__image_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/images/{image_id}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Skip Image */
+        delete: operations["skip_image_api_chats__chat_id__images__image_id__proposal_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/images/{image_id}/retry": {
         parameters: {
             query?: never;
@@ -315,7 +353,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry Image */
+        /**
+         * Retry Image
+         * @description Generates the provider's suggested prompt, or with `propose` puts it back as a priced proposal first.
+         */
         post: operations["retry_image_api_chats__chat_id__images__image_id__retry_post"];
         delete?: never;
         options?: never;
@@ -620,6 +661,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptImage */
+        AcceptImage: {
+            /** Price */
+            price: number | null;
+        };
         /** BehaviorUpdate */
         BehaviorUpdate: {
             /** Frequency Penalty */
@@ -766,6 +812,11 @@ export interface components {
              * @default 0
              */
             image_budget?: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm?: boolean;
             /** Image Model */
             image_model?: string | null;
             /**
@@ -1010,6 +1061,11 @@ export interface components {
              * @default []
              */
             images: components["schemas"]["ImageRef"][];
+            /**
+             * Proposed Images
+             * @default []
+             */
+            proposed_images: components["schemas"]["ProposedImage"][];
             /** Query */
             query: string | null;
             /**
@@ -1065,6 +1121,11 @@ export interface components {
         /** NewMessage */
         NewMessage: {
             /**
+             * Confirm Images
+             * @default false
+             */
+            confirm_images?: boolean;
+            /**
              * Content
              * @default
              */
@@ -1096,6 +1157,11 @@ export interface components {
              * @default 0
              */
             image_budget?: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm?: boolean;
             /** Image Model */
             image_model?: string | null;
             /**
@@ -1172,6 +1238,11 @@ export interface components {
              * @default 0
              */
             image_budget: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm: boolean;
             /** Image Model */
             image_model: string | null;
             /**
@@ -1230,6 +1301,34 @@ export interface components {
              * @default false
              */
             vision: boolean;
+        };
+        /**
+         * ProposedImage
+         * @description An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.
+         */
+        ProposedImage: {
+            /** Id */
+            id: string;
+            /**
+             * Image Provider
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
+            /** Model */
+            model: string;
+            /** Price */
+            price: number | null;
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Size */
+            size: string;
+            /**
+             * Suggested
+             * @default false
+             */
+            suggested: boolean;
         };
         /** RegisterBody */
         RegisterBody: {
@@ -2016,9 +2115,79 @@ export interface operations {
             };
         };
     };
-    retry_image_api_chats__chat_id__images__image_id__retry_post: {
+    generate_image_api_chats__chat_id__images__image_id__generate_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptImage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_image_api_chats__chat_id__images__image_id__proposal_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_image_api_chats__chat_id__images__image_id__retry_post: {
+        parameters: {
+            query?: {
+                propose?: boolean;
+            };
             header?: never;
             path: {
                 chat_id: string;

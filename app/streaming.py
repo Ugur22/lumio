@@ -11,54 +11,15 @@ from openai import OpenAIError
 import images
 import storage
 from app import providers, runtime
+from app.directives import DirectiveFilter
 from app.illustration import Illustrator
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy
-from models import Chat, FailedImage, ImageData, ImageRef, Message, Source, Usage
+from models import Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
 MAX_ILLUSTRATIONS = 3
 MAX_PER_REPLY = f"at most {MAX_ILLUSTRATIONS} pictures per reply"
-_PARTIAL = tuple(OPENER[:n] for n in range(len(OPENER) - 1, 0, -1))
-
-
-class DirectiveFilter:
-    """Keeps [[image: ...]] directives out of the text streamed when no pictures are being made, so a client never
-    shows a skeleton for one. It uses the same scan as the saved text (app/story.py), so what is streamed equals what is
-    saved apart from tidy(). Holds back only what could still turn into a directive: a partial `[[image:` at the end of a
-    chunk, or an opened directive until it closes or is known never to (blank line, second opener, length cap)."""
-
-    def __init__(self) -> None:
-        self.held = ""
-
-    def feed(self, text: str) -> str:
-        buf = self.held + text
-        events, pending = scan_directives(buf, final=False)
-        out, last = [], 0
-        for start, end, _prompt in events:
-            out.append(buf[last:start])
-            last = end
-        if pending is not None:
-            out.append(buf[last:pending])
-            self.held = buf[pending:]
-            return "".join(out)
-        rest = buf[last:]
-        keep = next((len(p) for p in _PARTIAL if rest.endswith(p)), 0)
-        out.append(rest[: len(rest) - keep])
-        self.held = rest[len(rest) - keep :]
-        return "".join(out)
-
-    def finish(self) -> str:
-        """The held tail at the end of the reply: a cut-off directive goes as strip_directives drops it from the saved text; a stray `[` stays."""
-        held, self.held = self.held, ""
-        if not held.startswith(OPENER):
-            return held
-        events, _ = scan_directives(held)
-        out, last = [], 0
-        for start, end, _prompt in events:
-            out.append(held[last:start])
-            last = end
-        return "".join(out) + held[last:]
 
 
 def make_title(content: str, limit: int = 50) -> str:
@@ -86,6 +47,7 @@ def append_turn(
     rev: int | None = None,
     failed_images: list[FailedImage] = (),
     system_note: str | None = None,
+    proposed_images: list[ProposedImage] = (),
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -98,7 +60,8 @@ def append_turn(
             lease,
             [
                 Message(role="user", content=content, sources=sources, images=refs, query=query),
-                Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images), system_note=system_note),
+                Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images),
+                        proposed_images=list(proposed_images), system_note=system_note),
             ],
             title=make_title(content),
             usage=usage,
@@ -155,7 +118,7 @@ async def stream_reply(
 
     Driven by a job (app/jobs.py), whose cancel() reaches the stop path below. Each [[image: ...]] directive starts
     generating as soon as it closes in the text, in parallel with the rest of the reply, and its `image` event goes out
-    as soon as the file is stored. Images of a turn that is not saved are deleted.
+    as soon as the file is stored. With `illustrate.confirm` it becomes a priced proposal instead. Images of a turn that is not saved are deleted.
 
     A `trial_call` is given back when the provider fails before any text reached the client, or when the stream ends or is
     stopped before anything arrived; never once the provider has started answering. `key` only keeps it out of error text."""
@@ -180,10 +143,10 @@ async def stream_reply(
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
         ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(prompt: str) -> ImageRef | FailedImage | None:
-        data = await run_in_threadpool(illustrate.generate, prompt)
-        if data is None:
-            return None
+    async def make_image(prompt: str) -> ImageRef | FailedImage | ProposedImage | None:
+        data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt)
+        if data is None or isinstance(data, ProposedImage):
+            return data
         if isinstance(data, FailedImage):
             if data.status in (401, 402, 403, 422, 429, 503):
                 ready.append(sse("illustration_failed", data.model_dump()))
@@ -300,6 +263,7 @@ async def stream_reply(
             await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
         reply_images: list[ImageRef] = []
         failures: list[FailedImage] = []
+        proposals: list[ProposedImage] = []
         if illustrate:
             out, last = [], 0
             for start, end, task in slots:
@@ -307,6 +271,8 @@ async def stream_reply(
                 out += [raw[last:start], f"[[img:{ref.id}]]" if ref else ""]
                 if isinstance(ref, FailedImage):
                     failures.append(ref)
+                elif isinstance(ref, ProposedImage):
+                    proposals.append(ref)
                 elif ref:
                     reply_images.append(ref)
                 last = end
@@ -325,7 +291,7 @@ async def stream_reply(
             # Released only once the commit is visible, so the next send never builds its history from a chat missing this turn.
             try:
                 note = illustrate.usage.note(illustrate.profile.image_budget) if illustrate else None
-                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note)
+                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals)
                 if note:
                     illustrate.usage.notified = illustrate.profile.image_budget
                 return saved

@@ -3,7 +3,7 @@
 import json
 import sqlite3
 
-from models import Chat, FailedImage, ImageRef, Message, VisualBrief
+from models import Chat, FailedImage, ImageRef, Message, ProposedImage, VisualBrief
 
 
 def upgrade_visuals(conn: sqlite3.Connection) -> None:
@@ -17,7 +17,7 @@ def upgrade_visuals(conn: sqlite3.Connection) -> None:
 
 
 def message_visuals(message: Message) -> str:
-    return message.model_dump_json(include={"failed_images", "system_note"}, exclude_defaults=True)
+    return message.model_dump_json(include={"failed_images", "proposed_images", "system_note"}, exclude_defaults=True)
 
 
 class VisualsMixin:
@@ -49,7 +49,10 @@ class VisualsMixin:
             )
             return brief
 
-    def replace_failure(self, lease, seq: int, failure_id: str, result: ImageRef | FailedImage | None, note: str | None) -> Chat:
+    def replace_placeholder(
+        self, lease, seq: int, image_id: str, result: ImageRef | FailedImage | ProposedImage | None, note: str | None = None, *, remove: bool = False,
+    ) -> Chat:
+        """Swaps a failed or proposed image for what came of it. Without a `result` it stays, unless `remove` is set."""
         from storage import LeaseLost
 
         with self._tx() as conn:
@@ -57,13 +60,16 @@ class VisualsMixin:
             if not lease.holds(conn):
                 raise LeaseLost()
             msg = chat.messages[seq]
-            if result:
-                msg.failed_images = [f for f in msg.failed_images if f.id != failure_id]
-                msg.content = msg.content.replace(f"[[img:{failure_id}]]", f"[[img:{result.id}]]")
+            if result or remove:
+                msg.failed_images = [f for f in msg.failed_images if f.id != image_id]
+                msg.proposed_images = [p for p in msg.proposed_images if p.id != image_id]
+                msg.content = msg.content.replace(f"[[img:{image_id}]]", f"[[img:{result.id}]]" if result else "")
                 if isinstance(result, ImageRef):
                     msg.images.append(result)
-                else:
+                elif isinstance(result, FailedImage):
                     msg.failed_images.append(result)
+                elif result:
+                    msg.proposed_images.append(result)
             if note:
                 msg.system_note = note
             conn.execute(

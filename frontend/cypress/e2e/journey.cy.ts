@@ -14,7 +14,7 @@ describe("smoke journey", () => {
     cy.contains("Hello from the fake upstream.").should("be.visible");
   });
 
-  it("sends a named character’s appearance and style to the image provider", () => {
+  it("asks for the price, then sends a named character’s appearance and style to the image provider", () => {
     cy.contains("button", "Visuals").click();
     cy.get('textarea[aria-label="Style"]').type("Ink wash in cool blues");
     cy.contains("button", "Add character").click();
@@ -24,6 +24,10 @@ describe("smoke journey", () => {
     cy.get('[role="dialog"]').should("not.exist");
     cy.get('button[aria-label="Illustrate the reply"]').click();
     send("draw [[fake:visuals]]");
+    cy.contains("button", "Generate · about $0.03").should("be.visible");
+    cy.request("http://127.0.0.1:18765/last-image").its("body").should("deep.equal", {});
+    cy.screenshot("price-card", { capture: "viewport" });
+    cy.contains("button", "Generate · about $0.03").click();
     cy.contains("figcaption", "by the lighthouse").should("exist");
     cy.request("http://127.0.0.1:18765/last-image").its("body.prompt").should("equal",
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");

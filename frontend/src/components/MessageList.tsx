@@ -84,7 +84,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
     const a = messages[i + 1];
     if (q) {
       const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null })) : [];
-      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, failedImages: a.failed_images, systemNote: a.system_note } : { kind: "none" };
+      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, failedImages: a.failed_images, proposedImages: a.proposed_images, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
       turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }
@@ -96,7 +96,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
       reply: match(pending)
         .returnType<Reply>()
         .with({ status: "thinking" }, () => ({ kind: "thinking", startedAt: startedAt ?? Date.now(), reasoning }))
-        .with({ status: "streaming" }, (p) => ({ kind: "text", content: p.reply, streaming: true, illustrate: p.illustrate, thought: thoughtOf(reasoning, startedAt, textAt) }))
+        .with({ status: "streaming" }, (p) => ({ kind: "text", content: p.reply, streaming: true, illustrate: p.illustrate, confirm: p.confirm, thought: thoughtOf(reasoning, startedAt, textAt) }))
         .with({ status: "error" }, (p) => ({ kind: "error", message: p.error, notice: p.notice }))
         .exhaustive(),
       sources: liveSources,

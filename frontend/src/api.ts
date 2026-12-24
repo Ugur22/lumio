@@ -114,7 +114,7 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
   const res = await fetch(`/api/chats/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, images, web, illustrate }),
+    body: JSON.stringify({ content, images, web, illustrate, confirm_images: true }),
     signal,
   });
   if (!res.ok) throw await apiFailure(res, true);
@@ -180,8 +180,13 @@ export const api = {
   getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
   saveVisuals: (id: string, body: VisualBrief) =>
     request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),
-  retryImage: (id: string, imageId: string) =>
-    request<Chat>(`/chats/${id}/images/${imageId}/retry`, { method: "POST" }),
+  // `propose` turns the suggestion into a priced card instead of generating it.
+  retryImage: (id: string, imageId: string, propose: boolean) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
+  // `price` is the one shown on the card, so the server can refuse a stale one.
+  generateImage: (id: string, imageId: string, price: number | null) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price }) }),
+  skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),
   saveBehavior: (id: string, body: BehaviorBody) =>

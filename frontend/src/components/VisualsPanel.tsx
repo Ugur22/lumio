@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { visualsKey } from "../hooks/useChats";
 import { useProfileActions } from "../hooks/useProfiles";
+import { formatUsd } from "../lib/illustrations";
 import { bibleNames } from "../lib/visuals";
 import type { Profile, Visuals } from "../types";
 import { PlusIcon, TrashIcon } from "./icons";
@@ -96,7 +97,7 @@ function Editor({ visuals, bible, chatId, profile, onClose }: Props & { visuals:
         <div className="flex flex-wrap justify-between gap-1 text-[13px] tabular-nums">
           <span>{visuals.images_generated} images this session</span>
           <span className="text-muted">Estimated spend {visuals.estimated_spend === null ? "unavailable" :
-            visuals.estimated_spend.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 })}</span>
+            formatUsd(visuals.estimated_spend)}</span>
         </div>
         {profile?.image_model ? (
           <TextField type="number" label="Image budget" min={0} step={1} required value={budget} onChange={(e) => setBudget(e.target.value)}

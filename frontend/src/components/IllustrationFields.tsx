@@ -1,7 +1,7 @@
 import { Field, Label } from "@headlessui/react";
 import type { illustrationForm } from "../lib/providers";
 import type { Profile } from "../types";
-import { Select, TextField, focusRing } from "./ui";
+import { CheckboxField, Select, TextField, focusRing } from "./ui";
 
 const fixedSizes: Profile["image_size"][] = ["1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"];
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
@@ -15,7 +15,7 @@ interface Props {
 }
 
 export function IllustrationFields({ name, configured, form, onChange, error }: Props) {
-  const { direct, model, size, budget, moderation, arkKey } = form;
+  const { direct, model, size, budget, moderation, arkKey, confirm } = form;
   function selectProvider(next: boolean) {
     if (next === direct) return;
     onChange({ ...form, direct: next, arkKey: "", size: next && !fixedSizes.includes(size) ? "1024x1024" : size });
@@ -62,6 +62,9 @@ export function IllustrationFields({ name, configured, form, onChange, error }: 
             <TextField fieldClassName={direct ? "" : "sm:col-span-2"} label="Image budget" type="number" min={0} step={1} required
               description="Images per chat this session. Set to 0 for unlimited."
               value={budget} onChange={(e) => onChange({ ...form, budget: e.target.value })} />
+            <CheckboxField className="sm:col-span-2" label="Ask before generating"
+              description="Shows the price of each picture and waits for your click."
+              checked={confirm} onChange={(value) => onChange({ ...form, confirm: value })} />
           </div>
         </details>
       )}

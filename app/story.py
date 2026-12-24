@@ -208,7 +208,7 @@ def history_for(chat: Chat, vision: bool = False, illustrate: bool = True) -> li
         if m.role == "assistant":
             # Generated pictures are not re-sent; the model sees the directive it wrote, so it
             # keeps using that form rather than inventing its own text for an image.
-            prompts = {ref.id: ref.prompt for ref in m.images}
+            prompts = {ref.id: ref.prompt for ref in (*m.images, *m.proposed_images)}
             if illustrate:
                 content = _IMG_REF.sub(lambda g: f"[[image: {prompts[g.group(1)]}]]" if prompts.get(g.group(1)) else "", content)
             else:

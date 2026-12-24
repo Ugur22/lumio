@@ -138,6 +138,7 @@ export function App() {
         if (chatId === null) setPendingModel((cur) => (cur === model ? null : cur));
       },
       model,
+      activeProfile?.image_confirm,
     );
   }
 

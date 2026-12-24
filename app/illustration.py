@@ -1,6 +1,7 @@
 """Visual briefs, image catalog prices and the session spend guard."""
 
 import hashlib
+import itertools
 import json
 import math
 import threading
@@ -17,7 +18,7 @@ import profile_store
 import secret_store
 from app import providers, story
 from app.logs import log
-from models import FailedImage, ImageData, Profile, UserView, VisualBrief, Visuals
+from models import FailedImage, ImageData, Profile, ProposedImage, UserView, VisualBrief, Visuals
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
@@ -147,6 +148,11 @@ def image_failure(error: Exception, profile: Profile, key: str | None, prompt: s
     return failure
 
 
+def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False) -> ProposedImage:
+    return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt,
+                         model=profile.image_model, size=profile.image_size, price=price(profile, key), suggested=suggested)
+
+
 @dataclass
 class SessionUsage:
     count: int = 0
@@ -179,6 +185,10 @@ class SessionUsage:
             self.count += int(generated)
             self.spent = None if cost is None or self.spent is None else round(self.spent + cost, 8)
 
+    def full(self, limit: int, extra: int = 0) -> bool:
+        with self.changed:
+            return bool(limit) and self.count + extra >= limit
+
     def note(self, limit: int) -> str | None:
         with self.changed:
             if limit and self.count >= limit and self.notified != limit:
@@ -208,6 +218,9 @@ class Illustrator:
     brief: VisualBrief
     usage: SessionUsage
     cancelled: threading.Event = field(default_factory=threading.Event)
+    # Quote each picture and wait for the user instead of generating it.
+    confirm: bool = False
+    offered: itertools.count = field(default_factory=itertools.count)
 
     @classmethod
     def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, usage: SessionUsage):
@@ -217,6 +230,12 @@ class Illustrator:
                 raise HTTPException(409, "Add your ModelArk API key under Illustrations in Providers.")
             client = providers.client_for(MODELARK_URL, key)
         return cls(client, profile, key, user.id, brief, usage)
+
+    def propose(self, directive: str) -> ProposedImage | None:
+        # Offers of this reply count too, so its total never covers more pictures than the budget allows.
+        if self.usage.full(self.profile.image_budget, extra=next(self.offered)):
+            return None
+        return proposal(self.profile, self.key, directive)
 
     def generate(self, directive: str, suggested: bool = False) -> ImageData | FailedImage | None:
         prompt = directive if suggested else compose_prompt(directive, self.brief)
