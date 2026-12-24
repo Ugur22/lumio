@@ -16,6 +16,7 @@ from app.logs import log
 from models import (
     LOCAL_HOSTS,
     EditProfile,
+    ModelPrice,
     ModelsQuery,
     ModelsResult,
     NewProfile,
@@ -175,6 +176,31 @@ def context_size(model) -> int | None:
     return None
 
 
+def model_price(model) -> ModelPrice | None:
+    spec = getattr(model, "model_spec", None)
+    nested = spec.get("pricing") if isinstance(spec, dict) else None
+    rates = nested or getattr(model, "pricing", None)
+    if not isinstance(rates, dict):
+        return None
+
+    def amount(value) -> float:
+        if isinstance(value, dict):
+            value = value["usd"]
+        if isinstance(value, bool):
+            raise ValueError
+        return float(value)
+
+    try:
+        # A fixed request fee or unknown rate cannot be represented as a free token pair.
+        if amount(rates.get("request", 0)) != 0:
+            return None
+        if nested:
+            return ModelPrice(input=amount(rates["input"]), output=amount(rates["output"]))
+        return ModelPrice(input=amount(rates["prompt"]) * 1_000_000, output=amount(rates["completion"]) * 1_000_000)
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
 @profiles.post("/models", response_model=ModelsResult)
 async def list_models(body: ModelsQuery, user: CurrentUser):
     """Lists the provider's models; doubles as the key test. Works on unsaved profiles."""
@@ -198,6 +224,7 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
     try:
         page = list(await run_in_threadpool(client.models.list))
         result: dict = {"models": sorted(m.id for m in page)}
+        result["prices"] = {m.id: price for m in page if (price := model_price(m))} or None
         # OpenRouter reports sizes; most providers don't, so the key is only present when known.
         windows = {m.id: n for m in page if (n := context_size(m))}
         if windows:

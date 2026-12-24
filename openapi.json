@@ -1094,6 +1094,27 @@
         "title": "Message",
         "type": "object"
       },
+      "ModelPrice": {
+        "description": "Base USD rates per million text tokens.",
+        "properties": {
+          "input": {
+            "minimum": 0.0,
+            "title": "Input",
+            "type": "number"
+          },
+          "output": {
+            "minimum": 0.0,
+            "title": "Output",
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "title": "ModelPrice",
+        "type": "object"
+      },
       "ModelsQuery": {
         "properties": {
           "base_url": {
@@ -1162,10 +1183,25 @@
             },
             "title": "Models",
             "type": "array"
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/ModelPrice"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices"
           }
         },
         "required": [
           "models",
+          "prices",
           "context_windows"
         ],
         "title": "ModelsResult",

@@ -26,6 +26,8 @@ The DeepSeek row was checked against <https://api-docs.deepseek.com> on 2026-11-
 
 The free trial uses the same endpoint through a server-owned key; see [deploy/README.md](../deploy/README.md#free-trial-optional-off-by-default). The trial profile is not editable and its key is never shown.
 
+When the provider lists token prices, the model picker in **Providers** and the chat header shows base input and output rates in USD per million tokens. **Free** shows models with both rates at zero. **Input ↑** and **Output ↑** put the cheapest rates first across the selected provider’s model families. Unpriced models stay in **All**. Image generation, tools and other extras can still cost money.
+
 ## Venice
 
 Choose **Venice** in **Providers** and paste the key there. Venice keys have no distinctive prefix. The OS keychain stores the key locally. Deployed instances use the encrypted secrets file and existing master key. Keep the key out of `.env` and source control.

@@ -19,7 +19,10 @@ export function useProfileActions() {
   };
   return {
     create: async (body: NewProfileBody) => store(await api.createProfile(body)),
-    edit: async (id: string, body: EditProfileBody) => store(await api.editProfile(id, body)),
+    edit: async (id: string, body: EditProfileBody) => {
+      store(await api.editProfile(id, body));
+      void qc.invalidateQueries({ queryKey: ["provider-models", id] });
+    },
     remove: async (id: string) => store(await api.deleteProfile(id)),
     activate: async (id: string) => store(await api.activateProfile(id)),
     models: api.listModels,

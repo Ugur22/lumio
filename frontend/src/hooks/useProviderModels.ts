@@ -14,6 +14,7 @@ export function useProviderModels(profileId: string, enabled = true) {
     retry: false,
   });
   return {
+    prices: q.data?.prices,
     models: q.data?.models ?? NO_MODELS,
     windows: q.data?.context_windows ?? NO_WINDOWS,
     error: q.error,

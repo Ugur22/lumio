@@ -61,3 +61,25 @@ describe("shouldAutoFetch", () => {
     expect(shouldAutoFetch({ ...base, saved: { baseUrl: "https://other.example.com/v1" } })).toBe(false);
   });
 });
+
+describe("model pricing", () => {
+  const prices = {
+    "a/value": { input: 0.042, output: 0.12 },
+    "a/partial": { input: 0.01, output: 0 },
+    "z/zero": { input: 0, output: 0 },
+    "z/cheap": { input: 0.035, output: 0.2 },
+  };
+  const ids = [...Object.keys(prices), "looks:free", "z/zero"];
+
+  it("only calls a model free when both rates are explicitly zero", () => {
+    expect(groupModels(ids, "", "free", prices)).toEqual([{ vendor: "z", items: ["z/zero"] }]);
+    expect(groupModels(ids, "ZeRo", "free", prices)).toHaveLength(1);
+    expect(groupModels(ids, "partial", "free", prices)).toHaveLength(0);
+  });
+
+  it("sorts across vendors by the selected rate and keeps unknown prices last", () => {
+    expect(groupModels(ids, "", "input", prices)[0]?.items).toEqual(["z/zero", "a/partial", "z/cheap", "a/value", "looks:free"]);
+    expect(groupModels(ids, "", "output", prices)[0]?.items).toEqual(["a/partial", "z/zero", "a/value", "z/cheap", "looks:free"]);
+    expect(groupModels(ids, "z/", "output", prices)[0]?.items).toEqual(["z/zero", "z/cheap"]);
+  });
+});

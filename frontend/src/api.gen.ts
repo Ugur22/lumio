@@ -1009,6 +1009,16 @@ export interface components {
             /** System Note */
             system_note: string | null;
         };
+        /**
+         * ModelPrice
+         * @description Base USD rates per million text tokens.
+         */
+        ModelPrice: {
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
+        };
         /** ModelsQuery */
         ModelsQuery: {
             /** Base Url */
@@ -1031,6 +1041,10 @@ export interface components {
             } | null;
             /** Models */
             models: string[];
+            /** Prices */
+            prices: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            } | null;
         };
         /** NewMessage */
         NewMessage: {

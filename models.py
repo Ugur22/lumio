@@ -403,8 +403,16 @@ class ModelsQuery(ApiModel):
         return None if v is None else clean_base_url(v)
 
 
+class ModelPrice(ApiModel):
+    """Base USD rates per million text tokens."""
+
+    input: float = Field(ge=0, allow_inf_nan=False)
+    output: float = Field(ge=0, allow_inf_nan=False)
+
+
 class ModelsResult(ApiModel):
     models: list[str]
+    prices: dict[str, ModelPrice] | None = None
     # Only present when the provider reports sizes (OpenRouter does); most don't.
     context_windows: dict[str, int] | None = None
 

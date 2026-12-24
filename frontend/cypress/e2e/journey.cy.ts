@@ -29,6 +29,35 @@ describe("smoke journey", () => {
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");
   });
 
+  it("filters and sorts chat prices without overwriting the selected model", () => {
+    const others = Array.from({ length: 30 }, (_, i) => `midrange-${i}`);
+    cy.intercept("POST", "/api/profiles/models", {
+      models: ["fake-model", "a-free", "b-fast", "unknown", ...others], context_windows: null,
+      prices: {
+        "fake-model": { input: 2, output: 10 }, "a-free": { input: 0, output: 0 }, "b-fast": { input: 0.1, output: 0.5 },
+        ...Object.fromEntries(others.map(id => [id, { input: 1, output: 5 }])),
+      },
+    });
+    cy.contains("button", "Providers").click();
+    cy.contains("button", "Edit").click();
+    cy.contains("button", "Free 1").click();
+    cy.get('[role="option"]').should("have.length", 1).and("contain.text", "a-free");
+    cy.get('input[aria-label="Model"]').should("have.value", "fake-model");
+    cy.contains("button", "Output ↑").click();
+    cy.get('[role="option"]').eq(1).should("contain.text", "b-fast").and("contain.text", "$0.1 / $0.5").and("be.visible");
+    cy.contains('[role="option"]', "b-fast").click();
+    cy.get('input[aria-label="Model"]').should("have.value", "b-fast");
+    cy.contains("button", "Cancel").click();
+    cy.contains("button", "Close").click();
+    cy.get('button[title="Choose the model for this chat"]').click();
+    cy.contains("button", "Input ↑").click();
+    cy.get('[role="option"]').first().should("contain.text", "a-free").and("be.visible");
+    cy.contains("button", "Free 1").click();
+    cy.get('[role="option"]').should("not.contain.text", "fake-model");
+    cy.contains('[role="option"]', "a-free").click();
+    cy.get('button[title="Choose the model for this chat"]').should("contain.text", "a-free");
+  });
+
   it("shows the error state when the upstream fails", () => {
     send("boom [[fake:error]]");
     cy.get('[role="alert"]').should("contain.text", "fake upstream failure");

@@ -1,2 +1,2 @@
-pytest=966
-vitest=558
+pytest=967
+vitest=560

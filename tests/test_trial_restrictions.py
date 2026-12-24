@@ -110,7 +110,7 @@ def test_own_providers_unlock_only_after_the_trial(idp, model, monkeypatch):
 
     monkeypatch.setattr(routes_profiles, "OpenAI", FakeSdk)
     assert client.post("/api/profiles", json=body).status_code == 201
-    assert client.post("/api/profiles/models", json={"base_url": "https://api.example.com/v1", "key": "k"}).json() == {"models": ["m1"], "context_windows": None}
+    assert client.post("/api/profiles/models", json={"base_url": "https://api.example.com/v1", "key": "k"}).json() == {"models": ["m1"], "context_windows": None, "prices": None}
     assert client.put("/api/web/key", json={"key": "tvly-0123456789abcdef"}).status_code == 200
 
 

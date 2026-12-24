@@ -7,7 +7,7 @@ import { useWebKeyActions, useWebStatus } from "../hooks/useWebSearch";
 import { formatTokens } from "../lib/context";
 import { detectPreset, hostOf, PRESETS, presetById, profileLabel } from "../lib/providers";
 import { bannerText, trialActive, trialBanner, TRIAL_LOCKED } from "../lib/trial";
-import type { KeyStore, Profile } from "../types";
+import type { KeyStore, ModelsResult, Profile } from "../types";
 import { CheckIcon, PlusIcon, RefreshIcon, TrashIcon } from "./icons";
 import { ModelCombobox } from "./ModelCombobox";
 import { Button, CheckboxField, ConfirmDialog, Modal, PressButton, Select, TextField, TextInput, fieldClass, focusRing } from "./ui";
@@ -258,10 +258,10 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   const [imageModel, setImageModel] = useState(profile?.image_model ?? "");
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
-  const [models, setModels] = useState<string[]>([]);
+  const [catalog, setCatalog] = useState<ModelsResult>();
   const [contextWindow, setContextWindow] = useState(profile?.context_window?.toString() ?? "");
   // Sizes the provider reported per model; they only prefill, the typed value always wins.
-  const [windows, setWindows] = useState<Record<string, number>>({});
+  const windows = catalog?.context_windows ?? {};
   const [windowTouched, setWindowTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -271,6 +271,12 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   const request = useRef(0);
 
   const hint = !editing && preset === "custom" ? detectPreset(key) : undefined;
+
+  function resetCatalog() {
+    request.current += 1;
+    fetched.current = "";
+    setCatalog(undefined);
+  }
 
   function applyPreset(id: string) {
     setPreset(id);
@@ -286,8 +292,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     setSize("1024x1024");
     setModeration("low");
     setBudget("0");
-    setModels([]);
-    setWindows({});
+    resetCatalog();
     setContextWindow("");
     setWindowTouched(false);
   }
@@ -327,9 +332,8 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
         needs_key: needsKey,
       });
       if (mine !== request.current) return;
-      setModels(res.models);
+      setCatalog(res);
       const reported = res.context_windows ?? {};
-      setWindows(reported);
       chooseModel(model, reported);
       setNotice({ kind: "ok", text: `Connected. ${res.models.length} models found.` });
     }, "fetch");
@@ -417,7 +421,10 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
         <TextField
           label="Base URL"
           value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
+          onChange={(e) => {
+            resetCatalog();
+            setBaseUrl(e.target.value);
+          }}
           placeholder="https://api.example.com/v1"
           inputMode="url"
           spellCheck={false}
@@ -485,7 +492,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
               {pending === "fetch" ? "Refreshing…" : "Refresh"}
             </Button>
           </div>
-          <ModelCombobox value={model} models={models} onChange={chooseModel} className={fieldClass} />
+          <ModelCombobox key={baseUrl} value={model} models={catalog?.models ?? []} prices={catalog?.prices} onChange={chooseModel} className={fieldClass} />
           {/* Always rendered, one line tall, so the result of a fetch doesn't resize the dialog. */}
           <p
             role={notice?.kind === "error" ? "alert" : "status"}
