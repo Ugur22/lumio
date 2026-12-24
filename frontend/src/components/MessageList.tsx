@@ -84,7 +84,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
     const a = messages[i + 1];
     if (q) {
       const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null })) : [];
-      const reply: Reply = a ? { kind: "text", content: a.content, illustrations } : { kind: "none" };
+      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, failedImages: a.failed_images, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
       turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }
@@ -107,7 +107,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
   } else if (chatId && failuresChatId === chatId) {
     // The turn just sent is now saved; the notes stay on its reply until the next send or chat switch.
     const last = turns[turns.length - 1];
-    if (last && last.reply.kind === "text") last.failures = failures;
+    if (last && last.reply.kind === "text") last.failures = failures.filter((f) => !f.id);
   }
   // The reasoning of the turn just sent stays folded on its reply until the next send or chat switch; it was never saved.
   if (!pending && chatId && reasoningChatId === chatId) {

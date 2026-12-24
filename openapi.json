@@ -77,6 +77,20 @@
         "title": "BehaviorUpdate",
         "type": "object"
       },
+      "CastUpdate": {
+        "properties": {
+          "appearance": {
+            "maxLength": 5000,
+            "title": "Appearance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appearance"
+        ],
+        "title": "CastUpdate",
+        "type": "object"
+      },
       "Chat": {
         "properties": {
           "bible": {
@@ -405,6 +419,12 @@
             ],
             "title": "Context Window"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -416,6 +436,30 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
           },
           "key": {
             "anyOf": [
@@ -487,6 +531,88 @@
           "verifier"
         ],
         "title": "ExchangeBody",
+        "type": "object"
+      },
+      "FailedImage": {
+        "properties": {
+          "credits_refunded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Refunded"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "recommended_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Model"
+          },
+          "retryable": {
+            "default": false,
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suggested_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Prompt"
+          }
+        },
+        "required": [
+          "id",
+          "profile_id",
+          "prompt",
+          "status",
+          "detail",
+          "retryable",
+          "suggested_prompt",
+          "recommended_model",
+          "credits_refunded"
+        ],
+        "title": "FailedImage",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -900,6 +1026,14 @@
             "title": "Created",
             "type": "string"
           },
+          "failed_images": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FailedImage"
+            },
+            "title": "Failed Images",
+            "type": "array"
+          },
           "images": {
             "default": [],
             "items": {
@@ -934,6 +1068,17 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "system_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Note"
           }
         },
         "required": [
@@ -941,6 +1086,8 @@
           "content",
           "created",
           "images",
+          "failed_images",
+          "system_note",
           "sources",
           "query"
         ],
@@ -1072,6 +1219,12 @@
             ],
             "title": "Context Window"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1083,6 +1236,30 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
           },
           "key": {
             "anyOf": [
@@ -1208,6 +1385,12 @@
             "title": "Id",
             "type": "string"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1219,6 +1402,41 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
+          },
+          "image_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Warning"
           },
           "key_store": {
             "default": "keychain",
@@ -1285,6 +1503,9 @@
           }
         },
         "required": [
+          "image_size",
+          "image_moderation",
+          "image_budget",
           "id",
           "name",
           "base_url",
@@ -1293,6 +1514,7 @@
           "vision",
           "context_window",
           "image_model",
+          "image_warning",
           "configured",
           "last4",
           "source",
@@ -1556,6 +1778,79 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VisualBrief": {
+        "properties": {
+          "cast": {
+            "additionalProperties": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "style": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "title": "VisualBrief",
+        "type": "object"
+      },
+      "Visuals": {
+        "properties": {
+          "cast": {
+            "additionalProperties": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "estimated_spend": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Spend"
+          },
+          "images_generated": {
+            "title": "Images Generated",
+            "type": "integer"
+          },
+          "style": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "style",
+          "cast",
+          "images_generated",
+          "estimated_spend"
+        ],
+        "title": "Visuals",
         "type": "object"
       },
       "WebKey": {
@@ -2433,6 +2728,56 @@
         "summary": "Get Image"
       }
     },
+    "/api/chats/{chat_id}/images/{image_id}/retry": {
+      "post": {
+        "operationId": "retry_image_api_chats__chat_id__images__image_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Image"
+      }
+    },
     "/api/chats/{chat_id}/messages": {
       "post": {
         "description": "Starts the reply as a job and streams its events. The job outlives this request: see app/jobs.py.",
@@ -2794,6 +3139,153 @@
           }
         },
         "summary": "Update Summary"
+      }
+    },
+    "/api/chats/{chat_id}/visuals": {
+      "get": {
+        "operationId": "get_visuals_api_chats__chat_id__visuals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visuals"
+      },
+      "put": {
+        "operationId": "put_visuals_api_chats__chat_id__visuals_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisualBrief"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Visuals"
+      }
+    },
+    "/api/chats/{chat_id}/visuals/cast/{name}": {
+      "put": {
+        "operationId": "put_cast_api_chats__chat_id__visuals_cast__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CastUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Cast"
       }
     },
     "/api/profiles": {

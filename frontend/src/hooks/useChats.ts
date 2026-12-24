@@ -7,6 +7,7 @@ import type { Chat, ChatModelBody, ContextInfo, IllustrationFailure, ImageUpload
 
 export const chatsKey = ["chats"] as const;
 export const chatKey = (id: string) => ["chat", id] as const;
+export const visualsKey = (id: string) => ["visuals", id] as const;
 export const contextKey = (id: string) => ["context", id] as const;
 
 export function useChatList() {
@@ -72,6 +73,7 @@ export function useDeleteChat() {
     mutationFn: (id: string) => api.deleteChat(id),
     onSuccess: (_, id) => {
       qc.removeQueries({ queryKey: chatKey(id) });
+      qc.removeQueries({ queryKey: visualsKey(id) });
       return qc.invalidateQueries({ queryKey: chatsKey });
     },
   });
@@ -150,6 +152,7 @@ export function useSendMessage() {
         if (trial.remaining <= 0) void qc.invalidateQueries({ queryKey: profilesKey });
       }
       qc.setQueryData(chatKey(chat.id), chat);
+      void qc.invalidateQueries({ queryKey: visualsKey(chat.id) });
       if (context) qc.setQueryData(contextKey(chat.id), context);
       else void qc.invalidateQueries({ queryKey: contextKey(chat.id) });
       return qc.invalidateQueries({ queryKey: chatsKey });

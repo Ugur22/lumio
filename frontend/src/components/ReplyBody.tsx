@@ -1,18 +1,22 @@
 import { splitReply, type Illustration } from "../lib/illustrations";
+import type { FailedImage } from "../types";
+import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
 import { SparklesIcon } from "./icons";
 import { Markup } from "./Markup";
 
 interface Props {
   content: string;
+  chatId?: string | null;
+  failedImages?: FailedImage[];
   illustrations?: Illustration[];
   streaming?: boolean;
   // Whether the turn in flight was sent with Illustrate on; only matters while streaming.
   illustrate?: boolean;
 }
 
-export function ReplyBody({ content, illustrations = [], streaming = false, illustrate = true }: Props) {
-  const segments = splitReply(content, illustrations, streaming, illustrate);
+export function ReplyBody({ chatId, failedImages, content, illustrations = [], streaming = false, illustrate = true }: Props) {
+  const segments = splitReply(content, illustrations, streaming, illustrate, failedImages);
   // Plain replies keep the exact single-Markup tree they always had.
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
 
@@ -24,6 +28,9 @@ export function ReplyBody({ content, illustrations = [], streaming = false, illu
           // Only the last text can still be growing.
           const live = streaming && i === segments.length - 1;
           return <Markup key={i} text={seg.text} streaming={live} />;
+        }
+        if (seg.kind === "failed") {
+          return chatId && <FailedImageCard key={seg.failure.id} chatId={chatId} failure={seg.failure} />;
         }
         if (seg.kind === "pending") {
           return (

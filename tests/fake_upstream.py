@@ -33,6 +33,8 @@ CODE_OUTPUT = "fake-code-output"
 CODE_PIECES = ["Run this:\n\n", f"```js\nconsole.log(\"{CODE_OUTPUT}\");\n```\n"]
 ERROR_BODY = {"error": {"message": "fake upstream failure", "type": "server_error"}}
 
+IMAGE_REQUESTS: list[dict] = []
+IMAGE_FAILURES: list[tuple[int, dict]] = []
 RECEIVED: list[dict] = []  # chat request bodies, newest last (in memory only, never logged)
 REASONING_PIECES = ["Let me think ", "about this."]
 
@@ -81,6 +83,8 @@ async def chat_completions(request: Request):
         return JSONResponse(ERROR_BODY, status_code=500)
     reasoning = scenario == "reasoning"
     pieces = REASONING_PIECES if reasoning else {"illustrate": ILLUSTRATE_PIECES, "image-error": IMAGE_ERROR_PIECES, "code": CODE_PIECES}.get(scenario, PLAIN_PIECES)
+    if scenario == "visuals":
+        pieces = ["At dawn.\n\n[[image: **Mira** by the lighthouse]]\n\nThe end."]
     if not body.get("stream"):
         return {"id": "chatcmpl-fake", "object": "chat.completion", "created": 0, "model": "fake",
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": "".join(pieces)}, "finish_reason": "stop"}]}
@@ -91,13 +95,25 @@ async def chat_completions(request: Request):
 @app.post("/v1/images/generations")
 async def image_generations(request: Request):
     body = await request.json()
+    IMAGE_REQUESTS.append(body)
+    if IMAGE_FAILURES:
+        status, error = IMAGE_FAILURES.pop(0)
+        return JSONResponse(error, status_code=status)
     if request.headers.get("x-fake-scenario") == "error" or FAILING_PROMPT in str(body.get("prompt", "")):
         return JSONResponse(ERROR_BODY, status_code=500)
     return {"created": int(time.time()), "data": [{"b64_json": PNG_B64}]}
 
 
+@app.get("/last-image")
+async def last_image():
+    return IMAGE_REQUESTS[-1] if IMAGE_REQUESTS else {}
+
+
 @app.get("/v1/models")
-async def models():
+async def models(type: str = "text"):
+    if type == "image":
+        spec = {"pricing": {"resolutions": {"1K": {"usd": 0.03}, "1.5K": {"usd": 0.04}, "2K": {"usd": 0.06}}}}
+        return {"object": "list", "data": [{"id": name, "model_spec": spec} for name in ("seedream-v5-5", "fake-image")]}
     return {"object": "list", "data": [{"id": "fake", "object": "model", "owned_by": "fake"}]}
 
 

@@ -6,19 +6,18 @@ import sqlite3
 from collections.abc import AsyncIterator
 
 from fastapi.concurrency import run_in_threadpool
-from openai import OpenAI, OpenAIError
-from pydantic import BaseModel, ValidationError
+from openai import OpenAIError
 
 import images
 import storage
 from app import providers, runtime
+from app.illustration import Illustrator
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy
-from models import Chat, ImageData, ImageRef, Message, Source, Usage
+from models import Chat, FailedImage, ImageData, ImageRef, Message, Source, Usage
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
 MAX_ILLUSTRATIONS = 3
-MAX_IMAGE_PROMPT_CHARS = 1_000
 MAX_PER_REPLY = f"at most {MAX_ILLUSTRATIONS} pictures per reply"
 _PARTIAL = tuple(OPENER[:n] for n in range(len(OPENER) - 1, 0, -1))
 
@@ -74,12 +73,6 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-class IllustrationFailure(BaseModel):
-    prompt: str
-    status: int | None
-    detail: str
-
-
 def append_turn(
     chat: Chat,
     lease: storage.Lease,
@@ -91,6 +84,8 @@ def append_turn(
     usage: Usage | None = None,
     reply_images: list[ImageRef] = (),
     rev: int | None = None,
+    failed_images: list[FailedImage] = (),
+    system_note: str | None = None,
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -103,7 +98,7 @@ def append_turn(
             lease,
             [
                 Message(role="user", content=content, sources=sources, images=refs, query=query),
-                Message(role="assistant", content=reply, images=list(reply_images)),
+                Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images), system_note=system_note),
             ],
             title=make_title(content),
             usage=usage,
@@ -148,7 +143,7 @@ async def stream_reply(
     uploads: list[ImageData] = (),
     query: str | None = None,
     window: int | None = None,
-    illustrate: tuple[OpenAI, str, str | None] | None = None,
+    illustrate: Illustrator | None = None,
     *,
     lease: storage.Lease,
     rev: int | None = None,
@@ -183,18 +178,17 @@ async def stream_reply(
 
     def dropped(prompt: str, why: str) -> None:
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
-        failure = IllustrationFailure(prompt=prompt[:200], status=None, detail=why)
-        ready.append(sse("illustration_failed", failure.model_dump()))
+        ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(prompt: str) -> ImageRef | None:
-        client, model, image_key = illustrate
-        try:
-            data = await run_in_threadpool(providers.generate_image, client, model, prompt)
-        except (OpenAIError, ValueError, ValidationError, IndexError, AttributeError) as e:
-            log.warning("Illustration failed (%s) for prompt %r", providers.describe_provider_error(e, image_key), prompt[:200])
-            status, detail = providers.provider_error_parts(e, image_key, 2000)
-            failure = IllustrationFailure(prompt=prompt[:200], status=status, detail=providers.readable_reason(detail)[:200])
-            ready.append(sse("illustration_failed", failure.model_dump()))
+    async def make_image(prompt: str) -> ImageRef | FailedImage | None:
+        data = await run_in_threadpool(illustrate.generate, prompt)
+        if data is None:
+            return None
+        if isinstance(data, FailedImage):
+            if data.status in (401, 402, 403, 422, 429, 503):
+                ready.append(sse("illustration_failed", data.model_dump()))
+                return data
+            ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
         ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt})
         stored.append(ref)
@@ -214,7 +208,7 @@ async def stream_reply(
                 # Removed on purpose, so the client is told instead of left with a skeleton that never fills.
                 dropped(prompt, "the picture description was empty" if not prompt else MAX_PER_REPLY)
             else:
-                task = asyncio.ensure_future(make_image(prompt[:MAX_IMAGE_PROMPT_CHARS]))
+                task = asyncio.ensure_future(make_image(prompt))
                 tasks.append(task)
                 slots.append((start, end, task))
                 continue
@@ -305,12 +299,16 @@ async def stream_reply(
                 break
             await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
         reply_images: list[ImageRef] = []
+        failures: list[FailedImage] = []
         if illustrate:
             out, last = [], 0
             for start, end, task in slots:
                 ref = task.result() if task else None
                 out += [raw[last:start], f"[[img:{ref.id}]]" if ref else ""]
-                reply_images += [ref] if ref else []
+                if isinstance(ref, FailedImage):
+                    failures.append(ref)
+                elif ref:
+                    reply_images.append(ref)
                 last = end
             out.append(raw[last:])
             reply = tidy("".join(out)) if slots else raw
@@ -326,7 +324,11 @@ async def stream_reply(
         def save_and_release() -> Chat:
             # Released only once the commit is visible, so the next send never builds its history from a chat missing this turn.
             try:
-                return append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev)
+                note = illustrate.usage.note(illustrate.profile.image_budget) if illustrate else None
+                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note)
+                if note:
+                    illustrate.usage.notified = illustrate.profile.image_budget
+                return saved
             finally:
                 lease.release()
 
@@ -355,6 +357,8 @@ async def stream_reply(
         try:
             if fetch is not None:
                 fetch.cancel()
+            if illustrate:
+                illustrate.cancelled.set()
             for task in tasks:
                 task.cancel()
             stream.close()

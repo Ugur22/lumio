@@ -35,6 +35,7 @@ interface Props {
   providerName: string | null;
   // Whether the active provider has an image model; the Illustrate toggle only exists then.
   canIllustrate?: boolean;
+  illustrationToggle?: [boolean, (on: boolean) => void];
   // The active provider is the free trial's: no images, web search or illustrations, and the count shows above the card.
   managed?: boolean;
   trial?: TrialStatus;
@@ -55,10 +56,11 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, managed = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, managed = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
-  const [illustrate, setIllustrate] = useState(false);
+  const localToggle = useState(false);
+  const [illustrate, setIllustrate] = illustrationToggle ?? localToggle;
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [preparing, setPreparing] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -376,7 +378,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                     disabled={locked}
                     aria-label="Illustrate the reply"
                     aria-describedby="illustrate-tip"
-                    onClick={() => setIllustrate((on) => !on)}
+                    onClick={() => setIllustrate(!illustrate)}
                     hover={1.04}
                     press={0.94}
                     className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${illustrate ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
@@ -441,7 +443,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         illustrate={illustrate}
         canIllustrate={canIllustrate}
         onWeb={() => setWeb((on) => !on)}
-        onIllustrate={() => setIllustrate((on) => !on)}
+        onIllustrate={() => setIllustrate(!illustrate)}
         onAttach={() => {
           setSheet(false);
           openPicker();

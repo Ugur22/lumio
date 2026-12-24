@@ -5,7 +5,7 @@ import re
 import weakref
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -16,20 +16,24 @@ import profile_store
 import secret_store
 import storage
 import web
-from app import auth, jobs, providers, runtime, story, streaming
+from app import auth, illustration, jobs, providers, runtime, story, streaming
 from models import (
     MAX_SUMMARY_CHARS,
     BehaviorUpdate,
+    CastUpdate,
     Chat,
     ChatModelUpdate,
     ChatSummary,
     ContextInfo,
+    ImageData,
     NewMessage,
     RenameChat,
     StoryUpdate,
     SummaryProposal,
     SummaryUpdate,
     UserView,
+    VisualBrief,
+    Visuals,
 )
 
 # Origin == Host on a server (the cookie's SameSite=Lax is the first line of defence); reads are exempt.
@@ -85,10 +89,88 @@ def delete_chat(chat_id: ChatId, user: CurrentUser):
     except storage.ChatNotFound:
         raise chat_gone()
     # After the commit: a reply still streaming into this chat finds it gone and removes its own files.
+    illustration.forget(chat_id)
     images.delete_chat_images(runtime.settings, chat_id)
 
 
 ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
+
+
+def session_id(request: Request) -> str:
+    return auth.session_token_hash(request) if runtime.settings.deployed else "local"
+
+
+SessionId = Annotated[str, Depends(session_id)]
+
+
+@router.get("/api/chats/{chat_id}/visuals")
+def get_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId) -> Visuals:
+    try:
+        brief = runtime.db.get_visuals(chat_id, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    return illustration.session(chat_id, session).view(brief)
+
+
+@router.put("/api/chats/{chat_id}/visuals")
+def put_visuals(chat_id: ChatId, user: CurrentUser, session: SessionId, body: VisualBrief) -> Visuals:
+    try:
+        brief = runtime.db.save_visuals(chat_id, body, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    return illustration.session(chat_id, session).view(brief)
+
+
+@router.put("/api/chats/{chat_id}/visuals/cast/{name}")
+def put_cast(chat_id: ChatId, user: CurrentUser, session: SessionId, name: str, body: CastUpdate) -> Visuals:
+    try:
+        patch = VisualBrief(cast={name: body.appearance})
+        brief = runtime.db.save_visuals(chat_id, patch, owner=user.id, merge_cast=True)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except ValueError:
+        raise HTTPException(422, "Use a name of 1–100 characters and up to 200 cast members.")
+    return illustration.session(chat_id, session).view(brief)
+
+
+@router.post("/api/chats/{chat_id}/images/{image_id}/retry")
+def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: SessionId) -> Chat:
+    lease = acquire_chat(chat_id, user)
+    ref = None
+    try:
+        chat = load_chat(chat_id, user)
+        match = next(((i, f) for i, m in enumerate(chat.messages) for f in m.failed_images if f.id == image_id), None)
+        if not match:
+            raise HTTPException(404, "Failed image not found")
+        seq, failure = match
+        profile = providers.profile_for(chat, user)
+        if not profile.image_model or profile.id != failure.profile_id or providers.is_trial(profile):
+            raise HTTPException(409, "Select the original illustration provider to retry.")
+        if not failure.suggested_prompt:
+            raise HTTPException(422, "There is no suggested prompt.")
+        usage = illustration.session(chat_id, session)
+        worker = illustration.Illustrator(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
+                                          user.id, VisualBrief(), usage)
+        result = worker.generate(failure.suggested_prompt, suggested=True)
+        if isinstance(result, ImageData):
+            ref = images.save_images(runtime.settings, chat_id, [result])[0].model_copy(update={"prompt": failure.prompt})
+            result = ref
+        note = usage.note(profile.image_budget)
+        if result is None and not note:
+            raise HTTPException(409, "Illustration budget reached. Raise it in Visuals to continue.")
+        saved = runtime.db.replace_failure(lease, seq, image_id, result, note)
+        ref = None
+        if note:
+            usage.notified = profile.image_budget
+        return saved
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except storage.LeaseLost:
+        raise HTTPException(409, "Another request took over this chat.")
+    finally:
+        if ref:
+            images.delete_images(runtime.settings, chat_id, [ref])
+        lease.release()
 
 
 @router.get("/api/chats/{chat_id}/images/{image_id}")
@@ -195,12 +277,12 @@ def sse_headers(job: jobs.Job) -> dict[str, str]:
 
 
 @router.post("/api/chats/{chat_id}/messages")
-async def send_message(chat_id: ChatId, body: NewMessage, user: CurrentUser):
+async def send_message(chat_id: ChatId, body: NewMessage, user: CurrentUser, session: SessionId):
     """Starts the reply as a job and streams its events. The job outlives this request: see app/jobs.py."""
 
     async def begin() -> jobs.Job:
         report = streaming.StopReport()
-        reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report)
+        reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report, session)
         # No await between here and the job owning the lease and the trial call.
         return jobs.start(chat_id, user.id, reply, report)
 
@@ -240,15 +322,19 @@ def cancel_reply(chat_id: ChatId, user: CurrentUser):
         job.cancel()
 
 
-def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None):
-    """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
-    # Taken before the chat is read, so the history sent is the one the previous reply left behind.
+def acquire_chat(chat_id: str, user: UserView) -> storage.Lease:
     try:
-        lease = runtime.db.acquire(chat_id, owner=user.id)
+        return runtime.db.acquire(chat_id, owner=user.id)
     except storage.ChatNotFound:
         raise chat_gone()
     except storage.ChatBusy:
         raise HTTPException(409, "A reply is already being generated in this chat")
+
+
+def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None, session: str = "local"):
+    """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
+    # Taken before the chat is read, so the history sent is the one the previous reply left behind.
+    lease = acquire_chat(chat_id, user)
     call = None
     try:
         chat, rev = runtime.db.get_chat_rev(chat_id, owner=user.id)
@@ -263,6 +349,10 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             raise HTTPException(422, f"{profile.name} has no image model. Set one in Providers.")
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
+        worker = None
+        if illustrate:
+            brief = runtime.db.get_visuals(chat_id, owner=user.id)
+            worker = illustration.Illustrator(client, profile, key, user.id, brief, illustration.session(chat_id, session))
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.
@@ -277,9 +367,8 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             if tavily_key and body.content.strip():
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
-            history = story.history_for(chat, profile.vision, illustrate)
-            if not illustrate:
-                history = providers.drop_blank_replies(history)  # a reply that was only a picture is blank now
+            # A picture-only turn can also be blank when the budget blocked it or the provider rejected it.
+            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate))
             uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
@@ -309,7 +398,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         body.images,
         query,
         providers.window_for(chat, profile),
-        (client, profile.image_model, key) if illustrate else None,
+        worker,
         lease=lease,
         rev=rev,
         trial_call=call,

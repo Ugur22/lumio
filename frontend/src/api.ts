@@ -28,6 +28,8 @@ import type {
   SummaryBody,
   TrialStatus,
   WebStatus,
+  VisualBrief,
+  Visuals,
 } from "./types";
 
 interface ValidationIssue {
@@ -87,6 +89,7 @@ async function request<T>(path: string, init: RequestInit = {}, announce = true)
 // Tolerant of missing fields: the note is secondary and must never break the stream.
 export function parseIllustrationFailure(payload: Record<string, unknown>): IllustrationFailure {
   return {
+    ...(typeof payload.id === "string" && { id: payload.id }),
     prompt: typeof payload.prompt === "string" ? payload.prompt : "",
     status: typeof payload.status === "number" ? payload.status : null,
     detail: typeof payload.detail === "string" ? payload.detail : "",
@@ -174,6 +177,11 @@ export const api = {
     request<Chat>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
+  getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
+  saveVisuals: (id: string, body: VisualBrief) =>
+    request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),
+  retryImage: (id: string, imageId: string) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/retry`, { method: "POST" }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),
   saveBehavior: (id: string, body: BehaviorBody) =>

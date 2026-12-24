@@ -12,6 +12,7 @@ Presets fill in a base URL and a default model, both editable. Source: `frontend
 | OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
 | Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
 | DeepSeek | `https://api.deepseek.com` | `deepseek-flash` |
+| Venice | `https://api.venice.ai/api/v1` | `venice-uncensored-1-2` (vision on, image model `seedream-v5-5`) |
 | xAI (Grok) | `https://api.x.ai/v1` | `grok-4` (image model `grok-imagine-image-2.0`) |
 | Together | `https://api.together.xyz/v1` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
 | Anthropic (OpenAI-compatible) | `https://api.anthropic.com/v1` | `claude-sonnet-5-5` |
@@ -24,6 +25,20 @@ Pasting a key suggests a preset from its prefix; you always confirm.
 The DeepSeek row was checked against <https://api-docs.deepseek.com> on 2026-11-05: the OpenAI-format base URL is `https://api.deepseek.com` (the SDK appends `/chat/completions`; a `/v1` suffix is no longer the documented form) and the model name to use is `deepseek-flash`. The old `deepseek-chat` name is not what the docs list now. The preset in `frontend/src/lib/providers.ts` still carries the old values until the frontend change updates it.
 
 The free trial uses the same endpoint through a server-owned key; see [deploy/README.md](../deploy/README.md#free-trial-optional-off-by-default). The trial profile is not editable and its key is never shown.
+
+## Venice
+
+Choose **Venice** in **Providers** and paste the key there. Venice keys have no distinctive prefix. The OS keychain stores the key locally. Deployed instances use the encrypted secrets file and existing master key. Keep the key out of `.env` and source control.
+
+| Setting | Recommended configuration |
+| --- | --- |
+| Key moderation | Turn **safeMode** off on the key and keep **Illustrations → Moderation** at `low` for unblurred output. This pairing also avoids unexpected blur if moderation changes to `auto`. The [Venice image endpoint](https://docs.venice.ai/api-reference/endpoint/image/generations) documents `low` as unblurred and `auto` as following the key setting. |
+| Deployed IP allowlist | If the key restricts IPs, add the deployed server’s **egress IP** to the key’s [IP allowlist](https://docs.venice.ai/api-reference/endpoint/api_keys/create) (`ipAllowlist`). A missing address causes HTTP 403. The browser’s address does not determine access. |
+| Image size | Default `1024x1024`. Also accepts `auto`, `256x256`, `512x512`, `1536x1024`, `1024x1536`, `1792x1024` and `1024x1792`. The 1792-pixel sizes carry a 2K cost warning. |
+
+Venice can silently fall back to its default image model for an unknown ID. When saving an HTTPS profile, Lumio checks the image model against `GET /models?type=image` and rejects a missing ID. The catalog is cached for ten minutes per endpoint and key. If the catalog is unavailable, the profile saves with a warning. Lumio always sends the saved image model unchanged.
+
+Each `POST /images/generations` requests one image with a prompt of up to 1,500 characters. The only request fields are `model`, `prompt`, `size`, `response_format` (`b64_json`), `moderation` and `anon_user_id` (account ID or `local`).
 
 ## Requirements
 

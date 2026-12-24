@@ -241,8 +241,12 @@ def sniff_media_type(raw: bytes) -> str | None:
     return None
 
 
-def generate_image(client: OpenAI, model: str, prompt: str) -> ImageData:
-    res = client.images.generate(model=model, prompt=prompt, n=1, response_format="b64_json")
+def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str) -> ImageData:
+    # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
+    res = client.with_options(max_retries=0).images.generate(
+        model=profile.image_model, prompt=prompt, size=profile.image_size, response_format="b64_json",
+        moderation=profile.image_moderation, extra_body={"anon_user_id": owner},
+    )
     encoded = res.data[0].b64_json
     if not encoded:
         raise ValueError("the provider returned no image data")

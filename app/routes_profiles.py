@@ -2,6 +2,7 @@
 
 import uuid
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Path as PathParam
@@ -10,7 +11,7 @@ from openai import OpenAI, OpenAIError
 
 import profile_store
 import secret_store
-from app import auth, providers, runtime
+from app import auth, illustration, providers, runtime
 from app.logs import log
 from models import (
     LOCAL_HOSTS,
@@ -86,6 +87,24 @@ def refuse_key_redirect(profile: Profile, base_url: str | None) -> None:
         raise HTTPException(403, "Changing the base URL needs the API key entered again")
 
 
+def save_profile(user: UserView, store, profile: Profile, body: NewProfile | EditProfile) -> ProfileList:
+    key = body.key.get_secret_value().strip() if has_key(body.key) else None
+    warning = None
+    if profile.image_model and urlsplit(profile.base_url).scheme == "https":
+        models = illustration.catalog(profile, key or providers.profile_key(profile, user))
+        if models is None:
+            warning = "Could not verify the image model. Check the provider’s model list before illustrating."
+            log.warning("Image model list unavailable for profile %s", profile.id)
+        elif profile.image_model not in models:
+            raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model not found in this provider’s image catalog."}])
+    store_key(profile_store.profile_account(user, profile.id), key)
+    profile_store.save_store(runtime.settings, user, store)
+    result = listing(user, store)
+    if warning:
+        providers.find_profile(result, profile.id).image_warning = warning
+    return result
+
+
 @profiles.get("", response_model=ProfileList)
 def list_profiles(user: CurrentUser):
     return listing(user)
@@ -103,11 +122,9 @@ def create_profile(body: NewProfile, user: CurrentUser):
         profile_id = new_profile_id()
     providers.ensure_public_url(body.base_url)
     profile = Profile(id=profile_id, **body.model_dump(exclude={"key"}))
-    store_key(profile_store.profile_account(user, profile.id), body.key.get_secret_value() if body.key else None)
     store.profiles.append(profile)
     store.active = store.active or profile.id
-    profile_store.save_store(runtime.settings, user, store)
-    return listing(user, store)
+    return save_profile(user, store, profile, body)
 
 
 @profiles.patch("/{profile_id}", response_model=ProfileList)
@@ -118,15 +135,13 @@ def edit_profile(profile_id: ProfileId, body: EditProfile, user: CurrentUser):
         refuse_key_redirect(profile, body.base_url)
     if body.base_url is not None:
         providers.ensure_public_url(body.base_url)
-    for field, value in body.model_dump(exclude={"key"}, exclude_none=True).items():
+    for field, value in body.model_dump(exclude={"key"}, exclude_none=True, exclude_unset=True).items():
         setattr(profile, field, value)
     if "context_window" in body.model_fields_set:  # an explicit null clears it
         profile.context_window = body.context_window
     if "image_model" in body.model_fields_set:
         profile.image_model = body.image_model
-    store_key(profile_store.profile_account(user, profile.id), body.key.get_secret_value() if body.key else None)
-    profile_store.save_store(runtime.settings, user, store)
-    return listing(user, store)
+    return save_profile(user, store, profile, body)
 
 
 @profiles.delete("/{profile_id}", response_model=ProfileList)

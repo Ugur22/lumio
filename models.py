@@ -180,11 +180,25 @@ class ImagePart(ApiModel):
 ContentPart = Annotated[TextPart | ImagePart, Field(discriminator="type")]
 
 
+class FailedImage(ApiModel):
+    id: str
+    profile_id: str
+    prompt: str
+    status: int | None
+    detail: str
+    retryable: bool = False
+    suggested_prompt: str | None = None
+    recommended_model: str | None = None
+    credits_refunded: bool | None = None
+
+
 class Message(ApiModel):
     role: Literal["user", "assistant"]
     content: str
     created: datetime = Field(default_factory=utcnow)
     images: list[ImageRef] = []
+    failed_images: list[FailedImage] = []
+    system_note: str | None = None
     # Web pages the reply was based on; kept on the user message so later turns can reuse them.
     sources: list[Source] = []
     # The search query actually used for this turn (may differ from the text typed).
@@ -265,7 +279,36 @@ def blank_to_none(v):
     return None if isinstance(v, str) and not v.strip() else v.strip() if isinstance(v, str) else v
 
 
-class Profile(ApiModel):
+CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Appearance = Annotated[str, Field(max_length=5000)]
+
+
+class CastUpdate(ApiModel):
+    appearance: Appearance
+
+
+class VisualBrief(ApiModel):
+    style: str = Field(default="", max_length=5000)
+    cast: dict[CastName, Appearance] = Field(default={}, max_length=200)
+
+
+class Visuals(VisualBrief):
+    images_generated: int
+    estimated_spend: float | None
+
+
+ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
+ImageModeration = Literal["low", "auto"]
+ImageBudget = Annotated[int, Field(ge=0, strict=True)]
+
+
+class IllustrationSettings(ApiModel):
+    image_size: ImageSize = "1024x1024"
+    image_moderation: ImageModeration = "low"
+    image_budget: ImageBudget = 0
+
+
+class Profile(IllustrationSettings):
     id: str
     name: str = Field(min_length=1, max_length=60)
     base_url: str
@@ -300,6 +343,7 @@ class ProfileStore(ApiModel):
 
 
 class ProfileView(Profile):
+    image_warning: str | None = None
     configured: bool
     last4: str | None = None
     # "server": the free-trial profile, whose key belongs to the operator and is never shown.
@@ -315,7 +359,7 @@ class ProfileList(ApiModel):
     profiles: list[ProfileView]
 
 
-class NewProfile(ApiModel):
+class NewProfile(IllustrationSettings):
     name: str = Field(min_length=1, max_length=60)
     base_url: str
     model: str = Field(min_length=1, max_length=120)
@@ -329,7 +373,7 @@ class NewProfile(ApiModel):
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
 
-class EditProfile(ApiModel):
+class EditProfile(IllustrationSettings):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=120)

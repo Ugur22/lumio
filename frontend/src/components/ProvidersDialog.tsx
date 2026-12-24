@@ -21,6 +21,8 @@ type View = { kind: "list" } | { kind: "form"; profile: Profile | null };
 type Notice = { kind: "ok" | "error"; text: string } | null;
 
 const MIN_WINDOW = 1000;
+const sizes: Profile["image_size"][] = ["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"];
+const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 
 function keyHome(store: KeyStore): string {
   return store === "file" ? "saved on the server" : "in keychain";
@@ -112,6 +114,13 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
                   </>
                 )}
               </div>
+              {p.image_model && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span>{p.image_size}</span>
+                  {p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
+                </div>
+              )}
+              {p.image_warning && <p role="alert" className="mt-1 text-xs text-warn-bar">{p.image_warning}</p>}
             </div>
             {/* Read-only: the server owns the trial provider's settings and key. */}
             {!p.managed && <Button onClick={() => onEdit(p)}>Edit</Button>}
@@ -243,6 +252,9 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   const [model, setModel] = useState(profile?.model ?? "");
   const [needsKey, setNeedsKey] = useState(profile?.needs_key ?? true);
   const [vision, setVision] = useState(profile?.vision ?? false);
+  const [size, setSize] = useState<Profile["image_size"]>(profile?.image_size ?? "1024x1024");
+  const [moderation, setModeration] = useState<Profile["image_moderation"]>(profile?.image_moderation ?? "low");
+  const [budget, setBudget] = useState(String(profile?.image_budget ?? 0));
   const [imageModel, setImageModel] = useState(profile?.image_model ?? "");
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
@@ -271,6 +283,9 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     setNeedsKey(p.needsKey);
     setVision(p.vision);
     setImageModel(p.imageModel ?? "");
+    setSize("1024x1024");
+    setModeration("low");
+    setBudget("0");
     setModels([]);
     setWindows({});
     setContextWindow("");
@@ -341,7 +356,10 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     // Cleared before the request settles so the secret never lingers in the DOM or state.
     setKey("");
     return run(async () => {
-      const body = { name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, image_model: imageModel.trim() || null };
+      const body = {
+        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, image_model: imageModel.trim() || null,
+        ...(imageModel.trim() && { image_size: size, image_moderation: moderation, image_budget: Number(budget) }),
+      };
       // Editing sends null to clear a size; creating just leaves it out.
       if (profile) await actions.edit(profile.id, { ...body, context_window: windowValue, ...(typedKey && { key: typedKey }) });
       else await actions.create({ ...body, needs_key: needsKey, ...(windowValue !== null && { context_window: windowValue }), ...(typedKey && { key: typedKey }) });
@@ -371,6 +389,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     model.trim() !== profile.model ||
     vision !== profile.vision ||
     (imageModel.trim() || null) !== (profile.image_model ?? null) ||
+    (Boolean(imageModel.trim()) && (size !== profile.image_size || moderation !== profile.image_moderation || Number(budget) !== profile.image_budget)) ||
     windowValue !== (profile.context_window ?? null);
 
   const canSave = !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());
@@ -494,12 +513,32 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
 
         <TextField
           label="Image model (optional)"
+          error={notice?.kind === "error" && notice.text.startsWith("Image model") && notice.text}
           value={imageModel}
           onChange={(e) => setImageModel(e.target.value)}
           placeholder="e.g. grok-imagine-image-2.0"
           spellCheck={false}
           description="Lets the model illustrate its replies. Leave blank if this provider has no image generation; the Illustrate button then stays hidden."
         />
+
+        {imageModel.trim() && (
+          <details className="rounded-xl border border-border px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium">Illustrations</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field className="flex flex-col gap-1">
+                <Label className="text-[13px] font-medium">Image size</Label>
+                <Select value={size} onChange={(v) => setSize(v as Profile["image_size"])} options={options(sizes)} />
+              </Field>
+              <Field className="flex flex-col gap-1">
+                <Label className="text-[13px] font-medium">Moderation</Label>
+                <Select value={moderation} onChange={(v) => setModeration(v as Profile["image_moderation"])} options={options(["low", "auto"])} />
+              </Field>
+              <TextField fieldClassName="sm:col-span-2" label="Image budget" type="number" min={0} step={1} required
+                description="Images per chat this session. Set to 0 for unlimited."
+                value={budget} onChange={(e) => setBudget(e.target.value)} />
+            </div>
+          </details>
+        )}
 
         <CheckboxField
           label="Can read images"

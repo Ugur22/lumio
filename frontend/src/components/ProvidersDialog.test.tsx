@@ -27,6 +27,10 @@ const trialProfile = {
   key_store: "keychain",
   vision: false,
   image_model: null,
+  image_size: "1024x1024",
+  image_budget: 0,
+  image_moderation: "low",
+  image_warning: null,
   context_window: null,
   managed: true,
 } satisfies Profile;

@@ -6,6 +6,7 @@ import { Composer, type ComposerHandle } from "./components/Composer";
 import { BookIcon, MenuIcon } from "./components/icons";
 import { MessageList, QuickActions, Starters } from "./components/MessageList";
 import { Button, ConfirmDialog, PressButton, PromptDialog } from "./components/ui";
+import { VisualsPanel } from "./components/VisualsPanel";
 import { ProviderSwitcher } from "./components/ProviderSwitcher";
 import { FlashNotice } from "./components/FlashNotice";
 import { ProvidersDialog } from "./components/ProvidersDialog";
@@ -19,6 +20,7 @@ import { useProfiles } from "./hooks/useProfiles";
 import { useStreamingSend } from "./hooks/useStreamingSend";
 import { useTrial } from "./hooks/useTrial";
 import { useTheme } from "./hooks/useTheme";
+import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
 import type { Attachment } from "./lib/images";
 import { effectiveProfile } from "./lib/providers";
@@ -36,6 +38,8 @@ export function App() {
   const chat = useChat(currentId);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [visualsOpen, setVisualsOpen] = useState(false);
+  const illustrationToggle = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [story, setStory] = useState<{ open: boolean; tab: StoryTab }>({ open: false, tab: "bible" });
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
@@ -102,6 +106,8 @@ export function App() {
   const trial = useTrial().data;
   const managed = isManaged(activeProfile);
 
+  const showHint = illustrationToggle[0] && Boolean(activeProfile?.image_model) && !managed;
+  const visuals = useVisuals(currentId, visualsOpen || showHint);
   const setChatModel = useSetChatModel();
 
   const select = (id: string | null) => {
@@ -135,16 +141,25 @@ export function App() {
     );
   }
 
-  // The story lives in the chat file, so a blank chat has to be created before the dialog can save to it.
   function openStory() {
-    if (currentId) return setStory({ open: true, tab: "bible" });
+    openPanel(() => setStory({ open: true, tab: "bible" }));
+  }
+
+  function openVisuals() {
+    setMenuOpen(false);
+    openPanel(() => setVisualsOpen(true));
+  }
+
+  // Both panels need a saved chat id, including when started from a blank chat.
+  function openPanel(open: () => void) {
+    if (currentId) return open();
     if (create.isPending) return;
     create.mutate(undefined, {
       onSuccess: (created) => {
-        // The story dialog creates the chat early, so the pick is stored on it here instead of at the first send.
+        // Creating the chat early moves the pending model pick here from the first send.
         if (pendingModel) setChatModel.mutate({ id: created.id, body: pendingModel });
         select(created.id);
-        setStory({ open: true, tab: "bible" });
+        open();
       },
     });
   }
@@ -199,11 +214,16 @@ export function App() {
         onDelete={setDeleting}
         onToggleTheme={toggle}
         onOpenChange={setMenuOpen}
+        onVisuals={managed || locked ? undefined : openVisuals}
         onOpenSettings={() => {
           setMenuOpen(false);
           setSettingsOpen(true);
         }}
       />
+      {currentId && (
+        <VisualsPanel key={currentId} open={visualsOpen} onClose={() => setVisualsOpen(false)} chatId={currentId}
+          profile={activeProfile} bible={chat.data?.bible ?? ""} visuals={visuals.data} error={visuals.error} />
+      )}
       <ProvidersDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <PromptDialog
         open={renaming !== null}
@@ -256,6 +276,11 @@ export function App() {
             <MenuIcon />
           </PressButton>
           <h1 title={title} className="min-w-0 flex-1 truncate font-display text-lg font-semibold max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:text-center max-[720px]:text-base">{title}</h1>
+          {showHint && (!currentId || (visuals.data && !visuals.data.style.trim())) && (
+            <Button variant="link" onClick={openVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-3">
+              No style set
+            </Button>
+          )}
           <Button variant="bare"
             type="button"
             aria-label="Story"
@@ -311,6 +336,7 @@ export function App() {
             disabled={sending}
             vision={activeProfile?.vision ?? false}
             canIllustrate={Boolean(activeProfile?.image_model)}
+            illustrationToggle={illustrationToggle}
             managed={managed}
             locked={locked}
             trial={trial}

@@ -306,6 +306,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/images/{image_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Image */
+        post: operations["retry_image_api_chats__chat_id__images__image_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/messages": {
         parameters: {
             query?: never;
@@ -432,6 +449,41 @@ export interface paths {
         get?: never;
         /** Update Summary */
         put: operations["update_summary_api_chats__chat_id__summary_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/visuals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Visuals */
+        get: operations["get_visuals_api_chats__chat_id__visuals_get"];
+        /** Put Visuals */
+        put: operations["put_visuals_api_chats__chat_id__visuals_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/visuals/cast/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Cast */
+        put: operations["put_cast_api_chats__chat_id__visuals_cast__name__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -586,6 +638,11 @@ export interface components {
             /** Top P */
             top_p?: number | null;
         };
+        /** CastUpdate */
+        CastUpdate: {
+            /** Appearance */
+            appearance: string;
+        };
         /** Chat */
         Chat: {
             /**
@@ -704,8 +761,25 @@ export interface components {
             base_url?: string | null;
             /** Context Window */
             context_window?: number | null;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget?: number;
             /** Image Model */
             image_model?: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation?: "low" | "auto";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size?: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
             /** Key */
             key?: string | null;
             /** Model */
@@ -721,6 +795,30 @@ export interface components {
             code: string;
             /** Verifier */
             verifier: string;
+        };
+        /** FailedImage */
+        FailedImage: {
+            /** Credits Refunded */
+            credits_refunded: boolean | null;
+            /** Detail */
+            detail: string;
+            /** Id */
+            id: string;
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Recommended Model */
+            recommended_model: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Status */
+            status: number | null;
+            /** Suggested Prompt */
+            suggested_prompt: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -887,6 +985,11 @@ export interface components {
              */
             created: string;
             /**
+             * Failed Images
+             * @default []
+             */
+            failed_images: components["schemas"]["FailedImage"][];
+            /**
              * Images
              * @default []
              */
@@ -903,6 +1006,8 @@ export interface components {
              * @default []
              */
             sources: components["schemas"]["Source"][];
+            /** System Note */
+            system_note: string | null;
         };
         /** ModelsQuery */
         ModelsQuery: {
@@ -956,8 +1061,25 @@ export interface components {
             base_url: string;
             /** Context Window */
             context_window?: number | null;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget?: number;
             /** Image Model */
             image_model?: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation?: "low" | "auto";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size?: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
             /** Key */
             key?: string | null;
             /** Model */
@@ -1005,8 +1127,27 @@ export interface components {
             context_window: number | null;
             /** Id */
             id: string;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget: number;
             /** Image Model */
             image_model: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation: "low" | "auto";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
+            /** Image Warning */
+            image_warning: string | null;
             /**
              * Key Store
              * @default keychain
@@ -1141,6 +1282,40 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VisualBrief */
+        VisualBrief: {
+            /**
+             * Cast
+             * @default {}
+             */
+            cast?: {
+                [key: string]: string;
+            };
+            /**
+             * Style
+             * @default
+             */
+            style?: string;
+        };
+        /** Visuals */
+        Visuals: {
+            /**
+             * Cast
+             * @default {}
+             */
+            cast: {
+                [key: string]: string;
+            };
+            /** Estimated Spend */
+            estimated_spend: number | null;
+            /** Images Generated */
+            images_generated: number;
+            /**
+             * Style
+             * @default
+             */
+            style: string;
         };
         /** WebKey */
         WebKey: {
@@ -1788,6 +1963,38 @@ export interface operations {
             };
         };
     };
+    retry_image_api_chats__chat_id__images__image_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     send_message_api_chats__chat_id__messages_post: {
         parameters: {
             query?: never;
@@ -2011,6 +2218,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_visuals_api_chats__chat_id__visuals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_visuals_api_chats__chat_id__visuals_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisualBrief"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_cast_api_chats__chat_id__visuals_cast__name__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
                 };
             };
             /** @description Validation Error */

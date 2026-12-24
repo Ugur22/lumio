@@ -1,3 +1,5 @@
+import type { FailedImage } from "../types";
+
 // Splits a reply into text, stored illustrations and "being illustrated" placeholders.
 // The model writes `[[image: ...]]`; the server swaps each for `[[img:<id>]]` once the picture exists.
 export interface Illustration {
@@ -9,6 +11,7 @@ export interface Illustration {
 export type Segment =
   | { kind: "text"; text: string }
   | { kind: "image"; illustration: Illustration }
+  | { kind: "failed"; failure: FailedImage }
   | { kind: "pending" };
 
 const MARKER = /\[\[(?:image:[\s\S]*?|img:([0-9a-f]{32}))\]\]/g;
@@ -27,7 +30,7 @@ function withoutPartialTail(text: string): string {
 // Only ids in `known` (that message's own images) become pictures, so reply text can't point at other files.
 // `illustrate` is whether the turn was sent with Illustrate on; when off, directives the model echoes from earlier
 // chapters are dropped silently, since the server strips them at `done` and no picture will follow.
-export function splitReply(content: string, known: Illustration[], streaming: boolean, illustrate = true): Segment[] {
+export function splitReply(content: string, known: Illustration[], streaming: boolean, illustrate = true, failures: FailedImage[] = []): Segment[] {
   const byId = new Map(known.map((i) => [i.id, i]));
   const source = streaming ? withoutPartialTail(content) : content;
   const out: Segment[] = [];
@@ -47,6 +50,8 @@ export function splitReply(content: string, known: Illustration[], streaming: bo
     }
     const illustration = byId.get(id);
     if (illustration) out.push({ kind: "image", illustration });
+    const failure = failures.find((f) => f.id === id);
+    if (failure) out.push({ kind: "failed", failure });
   }
   pushText(source.slice(last));
   return out;

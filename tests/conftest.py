@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx2
 import pytest
 
 # Must be set before `server` is imported: Settings() is read at import time.
@@ -19,7 +20,7 @@ MASTER_KEY = "dGVzdC1tYXN0ZXIta2V5LXRlc3QtbWFzdGVyLWtleTA="
 
 import keyring  # noqa: E402
 import server  # noqa: E402
-from app import runtime, providers
+from app import illustration, runtime, providers
 from keyring.backend import KeyringBackend  # noqa: E402
 from keyring.errors import PasswordDeleteError  # noqa: E402
 from openai import OpenAIError  # noqa: E402
@@ -131,7 +132,22 @@ class FakeStream:
         self.closed = True
 
 
+@pytest.fixture(autouse=True)
+def image_catalog(monkeypatch):
+    illustration._catalogs.clear()
+    illustration._sessions.clear()
+    models = [{"id": name} for name in ("img-1", "img-2", "fake-img")]
+    def get(url, **kwargs):
+        return httpx2.Response(200, json={"data": models}, request=httpx2.Request("GET", url))
+    monkeypatch.setattr(httpx2, "get", get)
+    return models
+
+
 class FakeClient:
+    def with_options(self, *, max_retries):
+        assert max_retries == 0
+        return self
+
     def __init__(self, create=None, models=None, generate=None):
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=create))
         self.models = SimpleNamespace(list=models)

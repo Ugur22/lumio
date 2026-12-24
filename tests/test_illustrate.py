@@ -112,7 +112,7 @@ def test_directives_become_images_on_the_assistant_message(api, fake_client):
     evs = events(res)
 
     assert "[[image:" in seen[0][0]["content"]
-    assert log[0] == {"model": "img-1", "prompt": "a red barn at dawn", "n": 1, "response_format": "b64_json"}
+    assert log[0] == {"model": "img-1", "prompt": "a red barn at dawn", "size": "1024x1024", "moderation": "low", "response_format": "b64_json", "extra_body": {"anon_user_id": "local"}}
     names = [n for n, _ in evs]
     assert names.count("image") == 2 and names[-1] == "done" and names.index("image") < names.index("done")
     chat = evs[-1][1]
