@@ -2,7 +2,6 @@
 
 import json
 import re
-from urllib.parse import urlsplit
 
 from openai import BadRequestError, OpenAI, UnprocessableEntityError
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -12,11 +11,11 @@ from app import providers
 from app.logs import log
 from models import Chat, Profile, UserView
 
-VENICE_HOST = "api.venice.ai"
 VENICE_WRITER = "venice-uncensored-1-2"
 # The turn being pictured carries the scene; the one before it only says who and where.
 SCENE_CHARS = 1500
 CONTEXT_CHARS = 300
+OWN_WORDS_CHARS = 300
 
 WRITER_PROMPT = """You write the description an image model will draw from. It sees only your words, never the conversation.
 
@@ -85,8 +84,8 @@ def writer_for(chat_profile: Profile, user: UserView) -> Profile:
     # Never the free trial: its key is the operator's, and only counted chat calls may use it.
     profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p)]
     chosen = next((p for p in profiles if p.id == chat_profile.scene_writer), None)
-    writer = chosen or next((p for p in profiles if urlsplit(p.base_url).hostname == VENICE_HOST), chat_profile)
-    default = VENICE_WRITER if urlsplit(writer.base_url).hostname == VENICE_HOST else writer.model
+    writer = chosen or next((p for p in profiles if providers.is_venice(p)), chat_profile)
+    default = VENICE_WRITER if providers.is_venice(writer) else writer.model
     return writer.model_copy(update={"model": chat_profile.scene_writer_model.strip() or default})
 
 
@@ -106,7 +105,14 @@ def clean_markers(text: str) -> str:
 
 
 def own_words(chat: Chat, seq: int) -> str:
-    return next((text for m in reversed(chat.messages[:seq]) if m.role == "user" and (text := clean_markers(m.content))), "")
+    """The start of the last user message, cut at a sentence or word: a long turn is mostly story, not a picture."""
+    text = next((text for m in reversed(chat.messages[:seq]) if m.role == "user" and (text := clean_markers(m.content))), "")
+    if len(text) <= OWN_WORDS_CHARS:
+        return text
+    cut = text[:OWN_WORDS_CHARS]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
+    # A sentence end near the start would leave only something like "Yes."
+    return cut[: end + 1] if end >= OWN_WORDS_CHARS // 3 else cut.rsplit(" ", 1)[0]
 
 
 def write_brief(client: OpenAI, model: str, scene: str) -> str | None:

@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import threading
+from urllib.parse import urlsplit
 
 import web
 from fastapi import HTTPException
@@ -35,6 +36,11 @@ TRIAL_PROMPT_CHARS = 60_000
 TRIAL_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 TRIAL_MAX_CHATS = 50
 MAX_PROFILES = 5
+VENICE_HOST = "api.venice.ai"
+
+
+def is_venice(profile: Profile) -> bool:
+    return urlsplit(profile.base_url).hostname == VENICE_HOST
 
 
 def trial_state(user: UserView) -> storage.Trial | None:
@@ -249,9 +255,12 @@ def sniff_media_type(raw: bytes) -> str | None:
 
 def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str) -> ImageData:
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
-    payload = dict(model=profile.image_model, prompt=prompt, size=profile.image_size, response_format="b64_json")
-    if profile.image_provider == "profile":
-        payload.update(moderation=profile.image_moderation, extra_body={"anon_user_id": owner})
+    payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
+    if profile.image_provider == "modelark":
+        payload.update(size=profile.image_size)
+    elif is_venice(profile):
+        # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
+        payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})
     res = client.with_options(max_retries=0).images.generate(**payload)
     encoded = res.data[0].b64_json
     if not encoded:

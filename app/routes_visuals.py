@@ -111,6 +111,8 @@ def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: 
             raise HTTPException(422, "There is no suggested prompt.")
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         if propose:
+            if worker.usage.full(profile.image_budget):
+                raise HTTPException(409, BUDGET_REACHED)
             quote = illustration.proposal(profile, worker.key, failure.suggested_prompt, suggested=True)
             return runtime.db.replace_placeholder(lease, seq, image_id, quote)
         result = worker.generate(failure.suggested_prompt, suggested=True)
@@ -159,7 +161,7 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         return store_result(lease, seq, image_id, result, prompt, worker, offer.scene)
 
 
-OWN_WORDS = "The writer model gave no usable description, so this is your own message. Edit it before you generate."
+OWN_WORDS = "The writer model gave no usable description, so this is taken from your own message. Edit it before you generate."
 
 
 @router.post("/api/chats/{chat_id}/scene")

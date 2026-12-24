@@ -24,7 +24,19 @@ MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
 MODELARK_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
 PROMPT_LIMIT = 1500
+# Kept for the directive however long the cast and style are.
+DIRECTIVE_MIN = 600
 _markdown = MarkdownIt().enable("strikethrough")
+
+
+def fit(lines: list[str], room: int) -> list[str]:
+    """Shortens the longest lines until all of them, each with its line break, fit in `room` characters."""
+    room -= len(lines)
+    sizes = {}
+    for done, i in enumerate(sorted(range(len(lines)), key=lambda i: len(lines[i]))):
+        sizes[i] = min(len(lines[i]), max(room, 0) // (len(lines) - done))
+        room -= sizes[i]
+    return [line[: sizes[i]] for i, line in enumerate(lines)]
 
 
 def compose_prompt(directive: str, brief: VisualBrief) -> str:
@@ -38,16 +50,19 @@ def compose_prompt(directive: str, brief: VisualBrief) -> str:
                 for t in token.children if t.type in ("text", "code_inline", "image", "softbreak", "hardbreak")
             ))
     text = " ".join(" ".join(pieces).split())
-    lines = [text]
+    look = []
     for name, appearance in brief.cast.items():
         if appearance.strip() and story.lore_matches(name, text):
-            lines.append(f"{name}: {appearance.strip()}")
+            look.append(f"{name}: {appearance.strip()}")
     if brief.style.strip():
-        lines.append(f"Style: {brief.style.strip()}")
-    prompt = "\n".join(lines)
-    if len(prompt) > PROMPT_LIMIT:
-        log.debug("Illustration prompt truncated, dropped %d characters", len(prompt) - PROMPT_LIMIT)
-    return prompt[:PROMPT_LIMIT]
+        look.append(f"Style: {brief.style.strip()}")
+    full = len("\n".join([text, *look]))
+    # Cast and style keep a character the same from picture to picture, so a long directive gives way to them.
+    look = fit(look, PROMPT_LIMIT - min(len(text), DIRECTIVE_MIN))
+    text = text[: PROMPT_LIMIT - sum(len(line) + 1 for line in look)]
+    if full > PROMPT_LIMIT:
+        log.debug("Illustration prompt truncated, dropped %d characters", full - PROMPT_LIMIT)
+    return "\n".join([text, *look])
 
 
 _catalogs: dict[tuple[str, str, bytes], tuple[float, dict]] = {}

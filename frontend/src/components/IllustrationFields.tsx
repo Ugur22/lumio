@@ -9,13 +9,15 @@ const options = (values: string[]) => values.map((value) => ({ value, label: val
 
 interface Props {
   name: string;
+  // Only Venice and ModelArk are sent a size, and only Venice a moderation level.
+  venice: boolean;
   configured: boolean;
   form: ReturnType<typeof illustrationForm>;
   onChange: (form: Props["form"]) => void;
   error?: string;
 }
 
-export function IllustrationFields({ name, configured, form, onChange, error }: Props) {
+export function IllustrationFields({ name, venice, configured, form, onChange, error }: Props) {
   const { direct, model, size, budget, moderation, arkKey, confirm, writer, writerModel } = form;
   const writers = (useProfiles().data?.profiles ?? []).filter((p) => !p.managed).map((p) => ({ value: p.id, label: p.name }));
   function selectProvider(next: boolean) {
@@ -49,12 +51,14 @@ export function IllustrationFields({ name, configured, form, onChange, error }: 
         <details className="rounded-xl border border-border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">Illustrations</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field className="flex flex-col gap-1">
-              <Label className="text-[13px] font-medium">Image size</Label>
-              <Select value={size} onChange={(value) => onChange({ ...form, size: value as Profile["image_size"] })}
-                options={options(direct ? fixedSizes : ["auto", "256x256", "512x512", ...fixedSizes])} />
-            </Field>
-            {!direct && (
+            {(direct || venice) && (
+              <Field className="flex flex-col gap-1">
+                <Label className="text-[13px] font-medium">Image size</Label>
+                <Select value={size} onChange={(value) => onChange({ ...form, size: value as Profile["image_size"] })}
+                  options={options(direct ? fixedSizes : ["auto", "256x256", "512x512", ...fixedSizes])} />
+              </Field>
+            )}
+            {!direct && venice && (
               <Field className="flex flex-col gap-1">
                 <Label className="text-[13px] font-medium">Moderation</Label>
                 <Select value={moderation} onChange={(value) => onChange({ ...form, moderation: value as Profile["image_moderation"] })}

@@ -28,13 +28,22 @@ def test_missing_cast_and_empty_style():
     assert compose_prompt("A bridge", VisualBrief(style="oil")) == "A bridge\nStyle: oil"
 
 
-def test_tail_truncation(caplog):
-    directive = "Mira " + "x" * 1400
+def test_a_long_directive_gives_way_to_cast_and_style(caplog):
+    directive = "Mira " + "x" * 1495
     with caplog.at_level("DEBUG", logger="dolphinllm"):
         prompt = compose_prompt(directive, VisualBrief(cast={"Mira": "tall"}, style="y" * 200))
-    full = f"{directive}\nMira: tall\nStyle: " + "y" * 200
-    assert len(prompt) == 1500 and prompt == full[:1500]
+    look = "\nMira: tall\nStyle: " + "y" * 200
+    full = directive + look
+    assert len(prompt) == 1500 and prompt == directive[: 1500 - len(look)] + look
     assert f"dropped {len(full)-1500} characters" in caplog.text
+
+
+def test_oversized_cast_and_style_share_the_space_and_leave_room_for_the_directive():
+    brief = VisualBrief(cast={"Mira": "m" * 5000, "Jo": "tall"}, style="y" * 5000)
+    text, mira, jo, style = compose_prompt("Mira and Jo " + "x" * 1488, brief).split("\n")
+    assert len(text) == illustration.DIRECTIVE_MIN and jo == "Jo: tall"
+    assert mira.startswith("Mira: mmm") and style.startswith("Style: yyy") and abs(len(mira) - len(style)) <= 1
+    assert len("\n".join((text, mira, jo, style))) == 1500
 
 
 def test_save_validates_before_writing_and_caches_for_ten_minutes(api, catalog, monkeypatch, memory_keyring):
@@ -67,7 +76,13 @@ def test_catalog_unavailable_warns_without_blocking(api, monkeypatch):
     assert res.status_code == 201 and res.json()["profiles"][-1]["image_warning"]
 
 
-def test_visuals_and_exact_wire_body(api, scene):
+def test_other_providers_get_no_venice_fields(api, scene):
+    post(api, scene, content="draw [[fake:visuals]]", illustrate=True)
+    assert IMAGE_REQUESTS == [{"model": "seedream-v5-5", "prompt": "Mira by the lighthouse", "response_format": "b64_json"}]
+
+
+def test_visuals_and_exact_wire_body(api, scene, monkeypatch):
+    monkeypatch.setattr(providers, "VENICE_HOST", "fake-upstream.test")
     path = f"/api/chats/{scene}/visuals"
     assert api.get(path).json() == {"style": "", "cast": {}, "images_generated": 0, "estimated_spend": 0}
     api.put(path, json={"style": "ochre", "cast": {"Ana": "secret", "Mira": ""}})
@@ -124,6 +139,21 @@ def test_nonretryable_suggestion_replaces_just_the_failed_image(api, scene):
     assert api.post(path).status_code == 404 and len(IMAGE_REQUESTS) == 2
 
 
+def test_a_suggestion_is_not_offered_once_the_budget_is_used_up(api, scene):
+    IMAGE_FAILURES.append((422, {"error": "policy", "retryable": False, "suggested_prompt": "Moonrise"}))
+    post(api, scene, content="draw [[fake:visuals]]", illustrate=True)
+    post(api, scene, content="draw [[fake:visuals]]", illustrate=True)
+    api.patch("/api/profiles/" + api.get("/api/profiles").json()["active"], json={"image_budget": 1})
+    [card] = api.get(f"/api/chats/{scene}").json()["messages"][1]["failed_images"]
+    path = f"/api/chats/{scene}/images/{card['id']}/retry?propose=true"
+    refused = api.post(path)
+    assert refused.status_code == 409 and "budget reached" in refused.json()["detail"]
+    message = api.get(f"/api/chats/{scene}").json()["messages"][1]
+    assert message["failed_images"] == [card] and not message["proposed_images"]
+    api.patch("/api/profiles/" + api.get("/api/profiles").json()["active"], json={"image_budget": 2})
+    assert api.post(path).json()["messages"][1]["proposed_images"][0]["prompt"] == "Moonrise"
+
+
 def test_budget_parallel_slots_one_note_and_raise(api, fake_client, image_catalog):
     image_catalog[0]["model_spec"] = {"pricing": {"generation": {"usd": 0.04}}}
     pid = setup_profile(api)
@@ -175,6 +205,7 @@ def test_stopping_during_backoff_prevents_a_second_charge(monkeypatch):
 
 
 def test_deployed_account_id_and_session_isolation(signed_in, monkeypatch, catalog):
+    monkeypatch.setattr(providers, "VENICE_HOST", "fake-upstream.test")
     client = signed_in("visuals")
     account = runtime.db.get_account("visuals")
     try:

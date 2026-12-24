@@ -42,6 +42,18 @@ def test_illustrate_is_ignored_for_the_trial(idp, model):
     assert story.ILLUSTRATE_NOTE not in model.calls[0]["messages"][0]["content"]
 
 
+def test_a_scene_is_refused_when_the_trial_is_the_only_provider(idp, model):
+    client = trial_client(idp)
+    chat_id = new_chat(client)
+    send(client, chat_id)
+    calls = len(model.calls)
+
+    res = client.post(f"/api/chats/{chat_id}/scene", json={"seq": 1})
+
+    assert res.status_code == 409 and "no image model" in res.json()["detail"]
+    assert len(model.calls) == calls and trial_row(client).used == 1
+
+
 def test_a_long_history_is_cut_to_twenty_messages_and_the_prompt_budget(idp, model):
     client = trial_client(idp)
     uid = client.get("/api/auth/me").json()["id"]

@@ -145,3 +145,39 @@ it("saves the choice to stop asking before each picture", async () => {
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(bodyOf(fetch, "/api/profiles/own")).toMatchObject({ image_confirm: false }));
 });
+
+it("keeps the ModelArk key after a failed save so it can be sent again", async () => {
+  const user = userEvent.setup();
+  const venice = { ...ownProfile, name: "Venice", image_model: "seedream-v5-5" };
+  const sent: unknown[] = [];
+  mockFetch((url, init) => {
+    if (url === "/api/profiles/own") {
+      sent.push(JSON.parse(String(init?.body)));
+      if (sent.length === 1) return json({ detail: "Try again" }, 503);
+    }
+    return url.startsWith("/api/profiles") ? json({ active: "own", models: [], profiles: [venice] }) : json({}, 404);
+  });
+  renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: "ModelArk" }));
+  await user.type(screen.getByLabelText("ModelArk API key"), "stub-direct");
+  const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+  await user.click(save);
+  await screen.findByText("Try again");
+  expect((screen.getByLabelText("ModelArk API key") as HTMLInputElement).value).toBe("stub-direct");
+  expect(save.disabled).toBe(false);
+  await user.click(save);
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({ modelark_key: "stub-direct" });
+});
+
+it.each([["https://api.venice.ai/api/v1", true], ["https://api.x.ai/v1", false]])("offers size and moderation only where they are sent: %s", async (base_url, shown) => {
+  const user = userEvent.setup();
+  const own = { ...ownProfile, base_url, image_model: "img" };
+  mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", models: [], profiles: [own] }) : json({}, 404)));
+  renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(screen.getByText("Illustrations"));
+  expect(Boolean(screen.queryByText("Image size"))).toBe(shown);
+  expect(Boolean(screen.queryByText("Moderation"))).toBe(shown);
+});

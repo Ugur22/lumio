@@ -351,8 +351,8 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const typedKey = key.trim();
-    if (arkKey) setImages({ ...images, arkKey: "" });
-    // Cleared before the request settles so the secret never lingers in the DOM or state.
+    // Cleared before the request settles so the secret never lingers in the DOM or state. The ModelArk key stays until the
+    // form closes on success: without it a retry is blocked, or silently saves everything except the new key.
     setKey("");
     return run(async () => {
       const body = {
@@ -512,7 +512,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
           error={!windowValid && `Use a whole number of at least ${MIN_WINDOW.toLocaleString()}, or leave it blank.`}
         />
 
-        <IllustrationFields name={name} configured={Boolean(profile?.modelark_configured)} form={images} onChange={setImages}
+        <IllustrationFields name={name} venice={hostOf(baseUrl.trim()) === "api.venice.ai"} configured={Boolean(profile?.modelark_configured)} form={images} onChange={setImages}
           error={notice?.kind === "error" && notice.text.startsWith("Image model") ? notice.text : undefined} />
 
         <CheckboxField

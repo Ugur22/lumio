@@ -141,3 +141,13 @@ def test_the_trial_key_never_writes_scenes(monkeypatch):
 def test_only_real_notes_are_stripped():
     assert scenes.clean("note on the fridge, morning") == "note on the fridge, morning"
     assert scenes.clean("soft light. Note that this is fiction.") == "soft light"
+
+
+@pytest.mark.parametrize(("said", "expected"), [
+    ("Draw the harbour. At night.", "Draw the harbour. At night."),
+    ("The harbour lies still. " * 40, ("The harbour lies still. " * 12).strip()),
+    ("Yes. " + "rolling waves " * 40, ("Yes. " + "rolling waves " * 21).strip()),
+])
+def test_own_words_are_only_the_start_of_a_long_message(said, expected):
+    chat = Chat.model_construct(messages=[Message(role="user", content=said), Message(role="assistant", content="ok")])
+    assert scenes.own_words(chat, 1) == expected and len(expected) <= 300
