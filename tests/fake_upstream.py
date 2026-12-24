@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 # Smallest valid PNG header plus filler: the app only sniffs the magic bytes.
 PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
 PLAIN_PIECES = ["Hello ", "from the ", "fake upstream."]
-BRIEF = {"subject": "A keeper", "action": "lighting a lamp", "clothing": "wool coat, maybe grey", "setting": "lighthouse at dusk",
+BRIEF = {"verdict": "ok", "subject": "A keeper", "action": "lighting a lamp", "clothing": "wool coat, maybe grey", "setting": "lighthouse at dusk",
          "framing": "wide shot", "light": "warm lamp glow", "style": "watercolor"}
 WRITER_REPLIES: list[str | int] = []  # what the scene writer answers next: text, or a status to fail with
 ILLUSTRATE_PIECES = ["A barn at dawn.\n\n", "[[image: a red barn at dawn]]\n\n", "The end."]

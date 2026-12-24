@@ -3,12 +3,13 @@
 import json
 
 import pytest
+from fastapi import HTTPException
 from fake_upstream import BRIEF, IMAGE_REQUESTS, RECEIVED, WRITER_REPLIES
 from test_illustrate import post
 
-from app import providers, scene as scenes
+from app import providers, runtime, scene as scenes
 from conftest import PROFILE
-from models import Chat, Message, Profile, ProfileStore
+from models import LOCAL_USER, Chat, Message, Profile, ProfileStore
 
 PROMPT = "A keeper. lighting a lamp. Clothing: wool coat, grey. lighthouse at dusk. wide shot. warm lamp glow. watercolor"
 
@@ -58,9 +59,24 @@ def test_a_provider_failure_is_reported_and_adds_no_card(api, told, monkeypatch)
     assert not api.get(f"/api/chats/{told}").json()["messages"][-1]["proposed_images"]
 
 
-def test_an_empty_brief_is_a_refusal_not_a_fallback(api, told):
-    WRITER_REPLIES.append(json.dumps(dict.fromkeys(BRIEF, "")))
-    assert picture(api, told).status_code == 422
+def test_an_empty_brief_for_an_allowed_scene_falls_back_to_a_card(api, told):
+    WRITER_REPLIES.append(json.dumps(dict.fromkeys(BRIEF, "") | {"verdict": "ok"}))
+    [offer] = picture(api, told).json()["messages"][-1]["proposed_images"]
+    assert offer["prompt"] == "Tell me about the lighthouse" and "your own message" in offer["note"]
+
+
+@pytest.mark.parametrize(("brief", "reason"), [
+    (dict.fromkeys(BRIEF, "") | {"verdict": "minor"}, "could be a minor"),
+    (dict.fromkeys(BRIEF, "") | {"verdict": "real_person"}, "a real person"),
+    (BRIEF | {"verdict": "minor"}, "could be a minor"),
+    (BRIEF | {"verdict": "child"}, "declined"),
+    (dict.fromkeys(BRIEF, ""), "declined"),
+    ({k: "" for k in BRIEF if k != "verdict"}, "declined"),
+])
+def test_a_scene_that_must_not_be_drawn_gets_no_card(api, told, brief, reason):
+    WRITER_REPLIES.append(json.dumps(brief))
+    refused = picture(api, told)
+    assert refused.status_code == 422 and reason in refused.json()["detail"]
     assert not api.get(f"/api/chats/{told}").json()["messages"][-1]["proposed_images"]
 
 
@@ -85,8 +101,6 @@ def test_bad_position_and_budget(api, told):
 
 
 def test_writer_choice(api, scene):
-    from models import LOCAL_USER
-
     ids = {p["name"]: p["id"] for p in api.get("/api/profiles").json()["profiles"]}
     chat = providers.find_profile(providers.user_store(LOCAL_USER), ids["Venice"])
     assert scenes.writer_for(chat, LOCAL_USER).model == PROFILE["model"]  # no api.venice.ai provider: the chat's own
@@ -110,6 +124,36 @@ def test_the_writer_gets_a_short_excerpt():
     chat = Chat.model_construct(messages=turns)
     text = scenes.scene_text(chat, 3)
     assert len(text) < 2300 and "user: new" in text and "[[" not in text
+
+
+@pytest.mark.parametrize(("reply", "kept"), [
+    ("I'm sorry, but I can't assist with that.", False),
+    ("I’m sorry, but I can’t help with creating that image. [[img:" + "0" * 32 + "]]", False),
+    ("I cannot generate that picture.", False),
+    ("The lamp goes out. She smiles.", True),
+    ("I can't hold the door, she shouts.", True),
+    ("Sorry, he says, and lights the lamp.", True),
+])
+def test_only_refusals_are_left_out_of_what_the_writer_reads(reply, kept):
+    chat = Chat.model_construct(messages=[Message(role="user", content="Draw a keeper"), Message(role="assistant", content=reply)])
+    text = scenes.scene_text(chat, 1)
+    assert text.startswith("user: Draw a keeper") and ("assistant:" in text) is kept
+
+
+def test_a_refused_request_still_becomes_a_card(api, scene):
+    WRITER_REPLIES.clear()
+    runtime.db.append_messages(scene, [Message(role="user", content="create an image of a woman in a red coat"),
+                                       Message(role="assistant", content="I'm sorry, but I can't assist with that.")], owner=LOCAL_USER.id)
+    [offer] = picture(api, scene).json()["messages"][-1]["proposed_images"]
+    system, asked = (m["content"] for m in RECEIVED[-1]["messages"])
+    assert asked == "user: create an image of a woman in a red coat" and "may be a request" in system
+    assert offer["prompt"] == PROMPT
+
+
+def test_a_brief_without_a_verdict_is_still_used(api, told):
+    WRITER_REPLIES.append(json.dumps({k: v for k, v in BRIEF.items() if k != "verdict"}))
+    [offer] = picture(api, told).json()["messages"][-1]["proposed_images"]
+    assert offer["prompt"] == PROMPT and offer["note"] is None
 
 
 def test_the_chat_model_never_sees_a_scene_description(api, told):
@@ -136,6 +180,10 @@ def test_the_trial_key_never_writes_scenes(monkeypatch):
     monkeypatch.setattr(providers, "user_store", lambda user: ProfileStore(profiles=[trial, own]))
     monkeypatch.setattr(providers, "is_trial", lambda p: p.id == "trial")
     assert scenes.writer_for(own, None).id == "own"
+    monkeypatch.setattr(providers, "user_store", lambda user: ProfileStore(profiles=[trial]))
+    with pytest.raises(HTTPException) as refused:
+        scenes.writer_for(trial, None)
+    assert refused.value.status_code == 409
 
 
 def test_only_real_notes_are_stripped():

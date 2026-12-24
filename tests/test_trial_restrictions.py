@@ -9,6 +9,7 @@ from fake_upstream import app as upstream_app
 from fastapi.testclient import TestClient
 from openai import OpenAIError
 
+import profile_store
 import storage
 from app import providers, routes_profiles, runtime, story
 from models import UserView
@@ -42,7 +43,10 @@ def test_illustrate_is_ignored_for_the_trial(idp, model):
     assert story.ILLUSTRATE_NOTE not in model.calls[0]["messages"][0]["content"]
 
 
-def test_a_scene_is_refused_when_the_trial_is_the_only_provider(idp, model):
+def test_a_scene_is_refused_when_the_trial_is_the_only_provider(idp, model, monkeypatch):
+    # With an image model, so only the trial check can refuse it.
+    build = profile_store.trial_profile
+    monkeypatch.setattr(profile_store, "trial_profile", lambda settings: build(settings).model_copy(update={"image_model": "img-1"}))
     client = trial_client(idp)
     chat_id = new_chat(client)
     send(client, chat_id)

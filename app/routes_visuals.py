@@ -161,7 +161,8 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         return store_result(lease, seq, image_id, result, prompt, worker, offer.scene)
 
 
-OWN_WORDS = "The writer model gave no usable description, so this is taken from your own message. Edit it before you generate."
+OWN_WORDS = ("The writer model gave no usable description, so this is taken from your own message. Edit it before you generate, "
+             "or choose another Scene writer in Providers.")
 
 
 @router.post("/api/chats/{chat_id}/scene")
@@ -182,8 +183,8 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
             writer = scene.writer_for(profile, user)
             try:
                 prompt = scene.write_brief(providers.get_client(writer, user), writer.model, scene.scene_text(chat, body.seq))
-            except scene.SceneDeclined:
-                raise HTTPException(422, "The writer model declined to describe this scene.")
+            except scene.SceneDeclined as e:
+                raise HTTPException(422, str(e))
             except OpenAIError as e:
                 reason = providers.client_error(e, providers.profile_key(writer, user))
                 raise HTTPException(502, f"{writer.name} could not write the description: {reason}")
