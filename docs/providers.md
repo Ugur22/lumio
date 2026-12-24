@@ -42,6 +42,14 @@ Venice can silently fall back to its default image model for an unknown ID. When
 
 Each `POST /images/generations` requests one image with a prompt of up to 1,500 characters. The only request fields are `model`, `prompt`, `size`, `response_format` (`b64_json`), `moderation` and `anon_user_id` (account ID or `local`).
 
+## Direct Seedream via BytePlus ModelArk
+
+In **Providers → Edit → Illustration provider**, choose **ModelArk**, paste the BytePlus API key into **ModelArk API key** and save. Leave the chat key and base URL alone. Select the profile name again to restore its original image model. Switching retains both keys in separate entries in the OS keychain or encrypted server store. Removing the profile deletes both.
+
+Lumio uses the [BytePlus ModelArk endpoint](https://docs.byteplus.com/en/docs/modelark/quick-start) at `https://ark.ap-southeast.bytepluses.com/api/v3`. Enable [Seedream 5.5](https://docs.byteplus.com/en/docs/ModelArk/seedream-5-5) (`dola-seedream-5-5-261028`) on the account. Lumio checks the [account catalog](https://docs.byteplus.com/en/docs/modelark/models-api) on save. The image request contains the saved model, composed prompt, size and Base64 response format. Venice moderation settings apply only when Venice handles images.
+
+The five supported fixed sizes from `1024x1024` through `1792x1024` and `1024x1792` fall in the first [BytePlus output price tier](https://docs.byteplus.com/en/docs/ModelArk/model-pricing). The estimate uses the published $0.02 per text-to-image output. Actual charges can vary with pricing changes and account discounts. Switching providers keeps the same session count and spend.
+
 ## Requirements
 
 - An OpenAI-compatible `/chat/completions` endpoint with streaming.

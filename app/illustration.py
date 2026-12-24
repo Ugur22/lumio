@@ -13,10 +13,15 @@ from fastapi import HTTPException
 from markdown_it import MarkdownIt
 from openai import OpenAI, OpenAIError
 
+import profile_store
+import secret_store
 from app import providers, story
 from app.logs import log
-from models import FailedImage, ImageData, Profile, VisualBrief, Visuals
+from models import FailedImage, ImageData, Profile, UserView, VisualBrief, Visuals
 
+MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
+MODELARK_MODEL = "dola-seedream-5-5-261028"
+MODELARK_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
 PROMPT_LIMIT = 1500
 _markdown = MarkdownIt().enable("strikethrough")
 
@@ -44,27 +49,34 @@ def compose_prompt(directive: str, brief: VisualBrief) -> str:
     return prompt[:PROMPT_LIMIT]
 
 
-_catalogs: dict[tuple[str, bytes], tuple[float, dict]] = {}
+_catalogs: dict[tuple[str, str, bytes], tuple[float, dict]] = {}
 _cache_lock = threading.Lock()
 
 
-def _get_models(url: str, key: str | None) -> list:
+def modelark_key(profile: Profile, user: UserView) -> str | None:
+    return secret_store.get_key(profile_store.modelark_account(user, profile.id))
+
+
+def _get_models(url: str, key: str | None, direct: bool) -> list:
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    response = httpx2.get(f"{url}/models", params={"type": "image"}, headers=headers, timeout=5, follow_redirects=False)
+    params = {} if direct else {"type": "image"}
+    response = httpx2.get(f"{url}/models", params=params, headers=headers, timeout=5, follow_redirects=False)
+    if direct and response.status_code == 401:
+        raise HTTPException(422, "ModelArk rejected the API key. Check your BytePlus key.")
     response.raise_for_status()
     return response.json()["data"]
 
 
 def catalog(profile: Profile, key: str | None) -> dict | None:
-    url = profile.base_url
-    cache_key = (url, hashlib.sha256((key or "").encode()).digest())
+    url = MODELARK_URL if profile.image_provider == "modelark" else profile.base_url
+    cache_key = (profile.image_provider, url, hashlib.sha256((key or "").encode()).digest())
     with _cache_lock:
         cached = _catalogs.get(cache_key)
         if cached and time.monotonic() < cached[0]:
             return cached[1]
     providers.ensure_public_url(url)
     try:
-        data = _get_models(url, key)
+        data = _get_models(url, key, profile.image_provider == "modelark")
         if not isinstance(data, list) or not all(isinstance(m, dict) and isinstance(m.get("id"), str) for m in data):
             return None
         models = {m["id"]: m.get("model_spec") for m in data}
@@ -78,6 +90,9 @@ def catalog(profile: Profile, key: str | None) -> dict | None:
 
 
 def price(profile: Profile, key: str | None) -> float | None:
+    if profile.image_provider == "modelark":
+        # All supported fixed sizes fall within the first Seedream 5.5 output tier.
+        return 0.02 if profile.image_model == MODELARK_MODEL and profile.image_size in MODELARK_SIZES else None
     try:
         spec = (catalog(profile, key) or {}).get(profile.image_model)
         pricing = spec["pricing"]
@@ -109,7 +124,11 @@ def image_failure(error: Exception, profile: Profile, key: str | None, prompt: s
         return providers.redact(value.strip(), key)[:limit] if isinstance(value, str) and value.strip() else None
 
     reason = providers.readable_reason(detail)[:200]
-    if status == 401 and "PRO_ONLY_MODEL" in detail:
+    if profile.image_provider == "modelark":
+        reason = {401: "Check the ModelArk API key in Providers.",
+                  402: "Out of ModelArk credits.",
+                  403: "Check access to Seedream 5.5 in ModelArk."}.get(status, reason)
+    elif status == 401 and "PRO_ONLY_MODEL" in detail:
         reason = "This model needs a paid plan."
     elif status == 402:
         reason = "Out of credits."
@@ -117,8 +136,9 @@ def image_failure(error: Exception, profile: Profile, key: str | None, prompt: s
         reason = "The key is IP-restricted. Add the deployed server’s egress IP to the API key’s IP allowlist (ipAllowlist)."
     elif status == 422:
         reason = clean("message", 200) or clean("error", 200) or "The provider rejected the image prompt."
-    failure = FailedImage(id=uuid.uuid4().hex, profile_id=profile.id, prompt=prompt, status=status, detail=reason)
-    if status == 422:
+    failure = FailedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider,
+                          prompt=prompt, status=status, detail=reason)
+    if status == 422 and profile.image_provider == "profile":
         failure.retryable = fields.get("retryable") is True
         failure.suggested_prompt = clean("suggested_prompt", PROMPT_LIMIT)
         failure.recommended_model = clean("recommended_model", 120)
@@ -188,6 +208,15 @@ class Illustrator:
     brief: VisualBrief
     usage: SessionUsage
     cancelled: threading.Event = field(default_factory=threading.Event)
+
+    @classmethod
+    def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, usage: SessionUsage):
+        if profile.image_provider == "modelark":
+            key = modelark_key(profile, user)
+            if not key:
+                raise HTTPException(409, "Add your ModelArk API key under Illustrations in Providers.")
+            client = providers.client_for(MODELARK_URL, key)
+        return cls(client, profile, key, user.id, brief, usage)
 
     def generate(self, directive: str, suggested: bool = False) -> ImageData | FailedImage | None:
         prompt = directive if suggested else compose_prompt(directive, self.brief)

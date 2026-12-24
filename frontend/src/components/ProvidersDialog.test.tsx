@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, TrialStatus } from "../types";
-import { json, mockFetch, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
+import { bodyOf, json, mockFetch, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
 import { ProvidersDialog } from "./ProvidersDialog";
 
 beforeEach(() => {
@@ -27,6 +28,9 @@ const trialProfile = {
   key_store: "keychain",
   vision: false,
   image_model: null,
+  image_provider: "profile",
+  profile_image_model: null,
+  modelark_configured: false,
   image_size: "1024x1024",
   image_budget: 0,
   image_moderation: "low",
@@ -93,4 +97,34 @@ describe("ProvidersDialog during the free trial", () => {
     expect(await screen.findByText("Groq")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
   });
+});
+
+it("switches illustration providers independently and remembers the original model", async () => {
+  const user = userEvent.setup();
+  const venice = { ...ownProfile, name: "Venice", model: "chosen-chat", image_model: "seedream-v5-5" };
+  const path = "/api/profiles/own";
+  const direct = { ...venice, image_provider: "modelark", image_model: "dola-seedream-5-5-261028",
+    profile_image_model: venice.image_model, modelark_configured: true };
+  let saved = false;
+  const fetch = mockFetch((url) => {
+    if (url === path) saved = true;
+    if (url === path || url === "/api/profiles") return json({ active: "own", profiles: [saved ? direct : venice] });
+    if (url === "/api/profiles/models") return json({ models: ["chosen-chat"] });
+    return json({}, 404);
+  });
+  renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: "ModelArk" }));
+  const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  await user.type(screen.getByLabelText("ModelArk API key"), "stub-direct");
+  await user.click(save);
+  await screen.findByText("ModelArk · Seedream 5.5");
+  expect(bodyOf(fetch, path)).toMatchObject({ model: "chosen-chat", image_provider: "modelark",
+    image_model: direct.image_model, profile_image_model: venice.image_model, modelark_key: "stub-direct" });
+  expect(bodyOf(fetch, path)).not.toHaveProperty("key");
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  expect((screen.getByLabelText("ModelArk API key") as HTMLInputElement).value).toBe("");
+  await user.click(screen.getByRole("button", { name: "Venice" }));
+  expect((screen.getByLabelText("Image model (optional)") as HTMLInputElement).value).toBe("seedream-v5-5");
 });

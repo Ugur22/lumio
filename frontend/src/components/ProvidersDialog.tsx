@@ -5,10 +5,11 @@ import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { useTrial } from "../hooks/useTrial";
 import { useWebKeyActions, useWebStatus } from "../hooks/useWebSearch";
 import { formatTokens } from "../lib/context";
-import { detectPreset, hostOf, PRESETS, presetById, profileLabel } from "../lib/providers";
+import { detectPreset, hostOf, illustrationForm, MODELARK_MODEL, PRESETS, presetById, profileLabel } from "../lib/providers";
 import { bannerText, trialActive, trialBanner, TRIAL_LOCKED } from "../lib/trial";
 import type { KeyStore, ModelsResult, Profile } from "../types";
 import { CheckIcon, PlusIcon, RefreshIcon, TrashIcon } from "./icons";
+import { IllustrationFields } from "./IllustrationFields";
 import { ModelCombobox } from "./ModelCombobox";
 import { Button, CheckboxField, ConfirmDialog, Modal, PressButton, Select, TextField, TextInput, fieldClass, focusRing } from "./ui";
 
@@ -21,9 +22,6 @@ type View = { kind: "list" } | { kind: "form"; profile: Profile | null };
 type Notice = { kind: "ok" | "error"; text: string } | null;
 
 const MIN_WINDOW = 1000;
-const sizes: Profile["image_size"][] = ["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"];
-const options = (values: string[]) => values.map((value) => ({ value, label: value }));
-
 function keyHome(store: KeyStore): string {
   return store === "file" ? "saved on the server" : "in keychain";
 }
@@ -116,8 +114,9 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
               </div>
               {p.image_model && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  {p.image_provider === "modelark" && <span>ModelArk · Seedream 5.5</span>}
                   <span>{p.image_size}</span>
-                  {p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
+                  {p.image_provider !== "modelark" && p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
                 </div>
               )}
               {p.image_warning && <p role="alert" className="mt-1 text-xs text-warn-bar">{p.image_warning}</p>}
@@ -252,10 +251,9 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   const [model, setModel] = useState(profile?.model ?? "");
   const [needsKey, setNeedsKey] = useState(profile?.needs_key ?? true);
   const [vision, setVision] = useState(profile?.vision ?? false);
-  const [size, setSize] = useState<Profile["image_size"]>(profile?.image_size ?? "1024x1024");
-  const [moderation, setModeration] = useState<Profile["image_moderation"]>(profile?.image_moderation ?? "low");
-  const [budget, setBudget] = useState(String(profile?.image_budget ?? 0));
-  const [imageModel, setImageModel] = useState(profile?.image_model ?? "");
+  const [images, setImages] = useState(() => illustrationForm(profile));
+  const { direct, arkKey, size, moderation, budget } = images;
+  const imageModel = direct ? MODELARK_MODEL : images.model.trim();
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
   const [catalog, setCatalog] = useState<ModelsResult>();
@@ -288,10 +286,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     setModel(p.model);
     setNeedsKey(p.needsKey);
     setVision(p.vision);
-    setImageModel(p.imageModel ?? "");
-    setSize("1024x1024");
-    setModeration("low");
-    setBudget("0");
+    setImages(illustrationForm(null, p.imageModel));
     resetCatalog();
     setContextWindow("");
     setWindowTouched(false);
@@ -357,11 +352,15 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const typedKey = key.trim();
+    if (arkKey) setImages({ ...images, arkKey: "" });
     // Cleared before the request settles so the secret never lingers in the DOM or state.
     setKey("");
     return run(async () => {
       const body = {
-        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, image_model: imageModel.trim() || null,
+        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, image_model: imageModel || null,
+        image_provider: (direct ? "modelark" : "profile") as Profile["image_provider"],
+        ...(direct && { profile_image_model: images.model.trim() || null }),
+        ...(direct && arkKey.trim() && { modelark_key: arkKey.trim() }),
         ...(imageModel.trim() && { image_size: size, image_moderation: moderation, image_budget: Number(budget) }),
       };
       // Editing sends null to clear a size; creating just leaves it out.
@@ -392,11 +391,13 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
     baseUrl.trim() !== profile.base_url ||
     model.trim() !== profile.model ||
     vision !== profile.vision ||
-    (imageModel.trim() || null) !== (profile.image_model ?? null) ||
+    direct !== (profile.image_provider === "modelark") ||
+    arkKey.trim() !== "" ||
+    (imageModel || null) !== (profile.image_model ?? null) ||
     (Boolean(imageModel.trim()) && (size !== profile.image_size || moderation !== profile.image_moderation || Number(budget) !== profile.image_budget)) ||
     windowValue !== (profile.context_window ?? null);
 
-  const canSave = !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());
+  const canSave = (!direct || profile?.modelark_configured || arkKey.trim()) && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());
 
   return (
     <>
@@ -518,34 +519,8 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
           error={!windowValid && `Use a whole number of at least ${MIN_WINDOW.toLocaleString()}, or leave it blank.`}
         />
 
-        <TextField
-          label="Image model (optional)"
-          error={notice?.kind === "error" && notice.text.startsWith("Image model") && notice.text}
-          value={imageModel}
-          onChange={(e) => setImageModel(e.target.value)}
-          placeholder="e.g. grok-imagine-image-2.0"
-          spellCheck={false}
-          description="Lets the model illustrate its replies. Leave blank if this provider has no image generation; the Illustrate button then stays hidden."
-        />
-
-        {imageModel.trim() && (
-          <details className="rounded-xl border border-border px-3 py-2">
-            <summary className="cursor-pointer text-sm font-medium">Illustrations</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field className="flex flex-col gap-1">
-                <Label className="text-[13px] font-medium">Image size</Label>
-                <Select value={size} onChange={(v) => setSize(v as Profile["image_size"])} options={options(sizes)} />
-              </Field>
-              <Field className="flex flex-col gap-1">
-                <Label className="text-[13px] font-medium">Moderation</Label>
-                <Select value={moderation} onChange={(v) => setModeration(v as Profile["image_moderation"])} options={options(["low", "auto"])} />
-              </Field>
-              <TextField fieldClassName="sm:col-span-2" label="Image budget" type="number" min={0} step={1} required
-                description="Images per chat this session. Set to 0 for unlimited."
-                value={budget} onChange={(e) => setBudget(e.target.value)} />
-            </div>
-          </details>
-        )}
+        <IllustrationFields name={name} configured={Boolean(profile?.modelark_configured)} form={images} onChange={setImages}
+          error={notice?.kind === "error" && notice.text.startsWith("Image model") ? notice.text : undefined} />
 
         <CheckboxField
           label="Can read images"
@@ -575,7 +550,7 @@ function ProfileForm({ profile, onDone }: { profile: Profile | null; onDone: () 
       <ConfirmDialog
         open={confirmRemove}
         title={`Remove ${profile?.name ?? "provider"}?`}
-        description={`This also deletes its saved API key from ${profile?.key_store === "file" ? "the server" : "your keychain"}.`}
+        description={`This also deletes its saved API keys from ${profile?.key_store === "file" ? "the server" : "your keychain"}.`}
         confirmLabel="Remove"
         danger
         onConfirm={onDelete}

@@ -30,7 +30,7 @@ it("seeds missing names once, with blank appearances and no prose from the bible
 });
 
 const failed: FailedImage = {
-  id: "a".repeat(32), profile_id: "p", prompt: "original", suggested_prompt: "A safer scene",
+  id: "a".repeat(32), profile_id: "p", image_provider: "profile", prompt: "original", suggested_prompt: "A safer scene",
   recommended_model: "other", retryable: true, credits_refunded: false, status: 422, detail: "Rejected",
 };
 

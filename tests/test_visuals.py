@@ -45,6 +45,8 @@ def catalog(monkeypatch):
     client = TestClient(upstream)
     def get(url, **kwargs):
         calls.append((url, kwargs))
+        if url == illustration.MODELARK_URL + "/models":
+            return httpx2.Response(200, json={"data": [{"id": illustration.MODELARK_MODEL}]}, request=httpx2.Request("GET", url))
         return client.get(url, params=kwargs["params"])
     monkeypatch.setattr(httpx2, "get", get)
     return calls
@@ -219,3 +221,64 @@ def test_deployed_account_id_and_session_isolation(signed_in, monkeypatch, catal
     finally:
         with runtime.db._tx() as conn:
             conn.execute("DELETE FROM users WHERE id=?", (account.id,))
+
+
+def test_modelark_uses_a_separate_key_and_preserves_chat_and_venice(api, scene, catalog, monkeypatch, memory_keyring):
+    active = api.get("/api/profiles").json()["active"]
+    path = "/api/profiles/" + active
+    assert api.patch(path, json={"key": "stub-chat"}).status_code == 200
+    direct = {"image_provider": "modelark", "image_model": illustration.MODELARK_MODEL}
+    response = api.patch(path, json={**direct, "modelark_key": "stub-direct"})
+    assert response.status_code == 200, response.text
+    saved = response.json()["profiles"][-1]
+    assert saved["modelark_configured"] and saved["profile_image_model"] == "seedream-v5-5"
+    assert saved["model"] == PROFILE["model"] and saved["base_url"] == BASE
+    assert "stub-direct" not in response.text + runtime.settings.profiles_file.read_text()
+    assert catalog[-1][0] == illustration.MODELARK_URL + "/models"
+    assert catalog[-1][1]["headers"] == {"Authorization": "Bearer stub-direct"}
+    assert catalog[-1][1]["params"] == {}
+    connections = []
+
+    def direct_client(url, key):
+        connections.append((url, key))
+        return sdk
+
+    with OpenAI(base_url=BASE, api_key="stub-direct", http_client=TestClient(upstream)) as sdk:
+        monkeypatch.setattr(providers, "client_for", direct_client)
+        api.put(f"/api/chats/{scene}/visuals", json={"style": "gouache", "cast": {"Mira": "glass beads"}})
+        post(api, scene, content="draw [[fake:visuals]]", illustrate=True)
+        assert connections == [(illustration.MODELARK_URL, "stub-direct")]
+        assert RECEIVED[-1]["model"] == PROFILE["model"]
+        assert IMAGE_REQUESTS == [{"model": "dola-seedream-5-5-261028", "prompt": "Mira by the lighthouse\nMira: glass beads\nStyle: gouache",
+                                   "size": "1024x1024", "response_format": "b64_json"}]
+        assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.02
+        back = api.patch(path, json={"image_provider": "profile", "image_model": saved["profile_image_model"]})
+        assert back.status_code == 200 and back.json()["profiles"][-1]["modelark_configured"]
+        post(api, scene, content="draw [[fake:visuals]]", illustrate=True)
+        assert len(connections) == 1 and IMAGE_REQUESTS[-1]["model"] == "seedream-v5-5"
+        assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.05
+        assert api.patch(path, json=direct).status_code == 200
+    assert set(memory_keyring.store.values()) == {"stub-direct", "stub-chat"}
+    assert api.delete(path).status_code == 200 and not memory_keyring.store
+
+
+def test_modelark_rejects_missing_key_wrong_size_and_unlisted_model(api, image_catalog, memory_keyring):
+    direct = PROFILE | {"image_provider": "modelark", "image_model": illustration.MODELARK_MODEL, "key": "stub-chat"}
+    assert "ModelArk API key" in api.post("/api/profiles", json=direct).text
+    direct["modelark_key"] = "stub-direct"
+    assert "fixed image size" in api.post("/api/profiles", json=direct | {"image_size": "512x512"}).text
+    assert api.post("/api/profiles", json=direct | {"image_model": "seedream-v5-5"}).status_code == 422
+    missing = api.post("/api/profiles", json=direct)
+    assert missing.status_code == 422 and missing.json()["detail"][0]["loc"] == ["body", "image_model"]
+    assert not memory_keyring.store
+
+
+def test_modelark_bad_key_never_echoed_or_saved(api, memory_keyring, monkeypatch):
+    def unauthorized(url, **kwargs):
+        return httpx2.Response(401, text=kwargs["headers"]["Authorization"], request=httpx2.Request("GET", url))
+    monkeypatch.setattr(httpx2, "get", unauthorized)
+    direct = PROFILE | {"image_provider": "modelark", "image_model": illustration.MODELARK_MODEL}
+    for key in ("stub-invalid", {"malformed": "stub-invalid"}):
+        response = api.post("/api/profiles", json=direct | {"modelark_key": key})
+        assert response.status_code == 422 and "stub-invalid" not in response.text
+    assert not memory_keyring.store

@@ -775,6 +775,12 @@ export interface components {
              */
             image_moderation?: "low" | "auto";
             /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider?: "profile" | "modelark";
+            /**
              * Image Size
              * @default 1024x1024
              * @enum {string}
@@ -784,8 +790,12 @@ export interface components {
             key?: string | null;
             /** Model */
             model?: string | null;
+            /** Modelark Key */
+            modelark_key?: string | null;
             /** Name */
             name?: string | null;
+            /** Profile Image Model */
+            profile_image_model?: string | null;
             /** Vision */
             vision?: boolean | null;
         };
@@ -804,6 +814,12 @@ export interface components {
             detail: string;
             /** Id */
             id: string;
+            /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
             /** Profile Id */
             profile_id: string;
             /** Prompt */
@@ -1089,6 +1105,12 @@ export interface components {
              */
             image_moderation?: "low" | "auto";
             /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider?: "profile" | "modelark";
+            /**
              * Image Size
              * @default 1024x1024
              * @enum {string}
@@ -1098,6 +1120,8 @@ export interface components {
             key?: string | null;
             /** Model */
             model: string;
+            /** Modelark Key */
+            modelark_key?: string | null;
             /** Name */
             name: string;
             /**
@@ -1105,6 +1129,8 @@ export interface components {
              * @default true
              */
             needs_key?: boolean;
+            /** Profile Image Model */
+            profile_image_model?: string | null;
             /**
              * Vision
              * @default false
@@ -1155,6 +1181,12 @@ export interface components {
              */
             image_moderation: "low" | "auto";
             /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
+            /**
              * Image Size
              * @default 1024x1024
              * @enum {string}
@@ -1177,6 +1209,11 @@ export interface components {
             managed: boolean;
             /** Model */
             model: string;
+            /**
+             * Modelark Configured
+             * @default false
+             */
+            modelark_configured: boolean;
             /** Name */
             name: string;
             /**
@@ -1184,6 +1221,8 @@ export interface components {
              * @default true
              */
             needs_key: boolean;
+            /** Profile Image Model */
+            profile_image_model: string | null;
             /** Source */
             source: ("keychain" | "env" | "server") | null;
             /**

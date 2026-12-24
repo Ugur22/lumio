@@ -28,7 +28,7 @@ export function FailedImageCard({ chatId, failure }: { chatId: string; failure: 
       <figcaption className="flex items-center gap-2 font-medium">
         <ImageIcon width={18} height={18} /> Illustration failed {failure.status && `(${failure.status})`}
       </figcaption>
-      <p>{failure.detail} {failure.status === 402 && (
+      <p>{failure.detail} {failure.status === 402 && failure.image_provider !== "modelark" && (
         <a className="text-accent underline" href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">Manage credits</a>
       )}</p>
       {failure.credits_refunded != null && (
@@ -40,7 +40,7 @@ export function FailedImageCard({ chatId, failure }: { chatId: string; failure: 
         {failure.suggested_prompt && (
           <Button variant="secondary" disabled={busy} loading={retry.isPending} onClick={() => retry.mutate()}>Retry with suggestion</Button>
         )}
-        {failure.recommended_model && profile && profile.image_model !== failure.recommended_model && (
+        {failure.recommended_model && profile && profile.image_provider !== "modelark" && profile.image_model !== failure.recommended_model && (
           <Button variant="link" disabled={busy} onClick={() => setConfirm(true)}>Switch model to {failure.recommended_model}</Button>
         )}
       </div>

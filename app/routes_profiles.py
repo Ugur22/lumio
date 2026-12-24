@@ -56,7 +56,8 @@ def view(profile: Profile, user: UserView) -> ProfileView:
     key, source = profile_store.resolve_key(runtime.settings, user, profile)
     configured = key is not None or not profile.needs_key
     last4 = key[-4:] if key and len(key) >= 12 else None
-    return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind())
+    return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind(),
+                       modelark_configured=bool(illustration.modelark_key(profile, user)))
 
 
 def listing(user: UserView, store=None) -> ProfileList:
@@ -90,15 +91,35 @@ def refuse_key_redirect(profile: Profile, base_url: str | None) -> None:
 
 def save_profile(user: UserView, store, profile: Profile, body: NewProfile | EditProfile) -> ProfileList:
     key = body.key.get_secret_value().strip() if has_key(body.key) else None
+    direct = profile.image_provider == "modelark"
+    ark_key = body.modelark_key.get_secret_value().strip() if has_key(body.modelark_key) else None
+    if any(len(value) > 512 for value in (key, ark_key) if value):
+        raise HTTPException(422, "Enter a valid API key")
+    if direct:
+        if profile.image_model != illustration.MODELARK_MODEL:
+            raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model must be Seedream 5.5 for ModelArk."}])
+        if profile.image_size not in illustration.MODELARK_SIZES:
+            raise HTTPException(422, "Choose a fixed image size of at least 1024×1024 for ModelArk.")
+        image_key = ark_key or illustration.modelark_key(profile, user)
+        if not image_key:
+            raise HTTPException(422, "Enter your ModelArk API key under Illustrations.")
+    else:
+        if ark_key:
+            raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
+        profile.profile_image_model = None
     warning = None
-    if profile.image_model and urlsplit(profile.base_url).scheme == "https":
-        models = illustration.catalog(profile, key or providers.profile_key(profile, user))
+    if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
+        if not direct:
+            image_key = key or providers.profile_key(profile, user)
+        models = illustration.catalog(profile, image_key)
         if models is None:
             warning = "Could not verify the image model. Check the provider’s model list before illustrating."
             log.warning("Image model list unavailable for profile %s", profile.id)
         elif profile.image_model not in models:
             raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model not found in this provider’s image catalog."}])
     store_key(profile_store.profile_account(user, profile.id), key)
+    if ark_key:
+        store_key(profile_store.modelark_account(user, profile.id), ark_key)
     profile_store.save_store(runtime.settings, user, store)
     result = listing(user, store)
     if warning:
@@ -122,7 +143,7 @@ def create_profile(body: NewProfile, user: CurrentUser):
     while profile_id in taken:
         profile_id = new_profile_id()
     providers.ensure_public_url(body.base_url)
-    profile = Profile(id=profile_id, **body.model_dump(exclude={"key"}))
+    profile = Profile(id=profile_id, **body.model_dump(exclude={"key", "modelark_key"}))
     store.profiles.append(profile)
     store.active = store.active or profile.id
     return save_profile(user, store, profile, body)
@@ -136,7 +157,9 @@ def edit_profile(profile_id: ProfileId, body: EditProfile, user: CurrentUser):
         refuse_key_redirect(profile, body.base_url)
     if body.base_url is not None:
         providers.ensure_public_url(body.base_url)
-    for field, value in body.model_dump(exclude={"key"}, exclude_none=True, exclude_unset=True).items():
+    if body.image_provider == "modelark" and profile.image_provider == "profile":
+        profile.profile_image_model = profile.image_model
+    for field, value in body.model_dump(exclude={"key", "modelark_key"}, exclude_none=True, exclude_unset=True).items():
         setattr(profile, field, value)
     if "context_window" in body.model_fields_set:  # an explicit null clears it
         profile.context_window = body.context_window
@@ -153,6 +176,7 @@ def delete_profile(profile_id: ProfileId, user: CurrentUser):
     if store.active == profile_id:
         store.active = store.profiles[0].id if store.profiles else None
     secret_store.delete_key(profile_store.profile_account(user, profile_id))
+    secret_store.delete_key(profile_store.modelark_account(user, profile_id))
     if profile_id == profile_store.DEFAULT_ID and profile_store.is_local(user):
         secret_store.delete_key()
     profile_store.save_store(runtime.settings, user, store)

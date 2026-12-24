@@ -90,6 +90,9 @@ function Editor({ visuals, bible, chatId, profile, onClose }: Props & { visuals:
         </Button>
       </section>
       <section className="space-y-3 rounded-xl border border-border p-3">
+        {profile?.image_model && <p className="text-[13px] font-medium">
+          Illustrations via {profile.image_provider === "modelark" ? "ModelArk · Seedream 5.5" : profile.name}
+        </p>}
         <div className="flex flex-wrap justify-between gap-1 text-[13px] tabular-nums">
           <span>{visuals.images_generated} images this session</span>
           <span className="text-muted">Estimated spend {visuals.estimated_spend === null ? "unavailable" :

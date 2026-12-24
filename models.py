@@ -180,7 +180,11 @@ class ImagePart(ApiModel):
 ContentPart = Annotated[TextPart | ImagePart, Field(discriminator="type")]
 
 
+ImageProvider = Literal["profile", "modelark"]
+
+
 class FailedImage(ApiModel):
+    image_provider: ImageProvider = "profile"
     id: str
     profile_id: str
     prompt: str
@@ -303,6 +307,9 @@ ImageBudget = Annotated[int, Field(ge=0, strict=True)]
 
 
 class IllustrationSettings(ApiModel):
+    image_provider: ImageProvider = "profile"
+    # Retain the original model while direct generation is selected.
+    profile_image_model: str | None = Field(default=None, max_length=120)
     image_size: ImageSize = "1024x1024"
     image_moderation: ImageModeration = "low"
     image_budget: ImageBudget = 0
@@ -343,6 +350,7 @@ class ProfileStore(ApiModel):
 
 
 class ProfileView(Profile):
+    modelark_configured: bool = False
     image_warning: str | None = None
     configured: bool
     last4: str | None = None
@@ -360,6 +368,7 @@ class ProfileList(ApiModel):
 
 
 class NewProfile(IllustrationSettings):
+    modelark_key: SecretStr | None = None
     name: str = Field(min_length=1, max_length=60)
     base_url: str
     model: str = Field(min_length=1, max_length=120)
@@ -374,6 +383,7 @@ class NewProfile(IllustrationSettings):
 
 
 class EditProfile(IllustrationSettings):
+    modelark_key: SecretStr | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=120)

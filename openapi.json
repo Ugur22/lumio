@@ -446,6 +446,15 @@
             "title": "Image Moderation",
             "type": "string"
           },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
           "image_size": {
             "default": "1024x1024",
             "enum": [
@@ -487,6 +496,19 @@
             ],
             "title": "Model"
           },
+          "modelark_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelark Key"
+          },
           "name": {
             "anyOf": [
               {
@@ -499,6 +521,18 @@
               }
             ],
             "title": "Name"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
           },
           "vision": {
             "anyOf": [
@@ -554,6 +588,15 @@
             "title": "Id",
             "type": "string"
           },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
           "profile_id": {
             "title": "Profile Id",
             "type": "string"
@@ -602,6 +645,7 @@
           }
         },
         "required": [
+          "image_provider",
           "id",
           "profile_id",
           "prompt",
@@ -1282,6 +1326,15 @@
             "title": "Image Moderation",
             "type": "string"
           },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
           "image_size": {
             "default": "1024x1024",
             "enum": [
@@ -1316,6 +1369,19 @@
             "title": "Model",
             "type": "string"
           },
+          "modelark_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelark Key"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -1326,6 +1392,18 @@
             "default": true,
             "title": "Needs Key",
             "type": "boolean"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
           },
           "vision": {
             "default": false,
@@ -1448,6 +1526,15 @@
             "title": "Image Moderation",
             "type": "string"
           },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
           "image_size": {
             "default": "1024x1024",
             "enum": [
@@ -1505,6 +1592,11 @@
             "title": "Model",
             "type": "string"
           },
+          "modelark_configured": {
+            "default": false,
+            "title": "Modelark Configured",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -1515,6 +1607,18 @@
             "default": true,
             "title": "Needs Key",
             "type": "boolean"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
           },
           "source": {
             "anyOf": [
@@ -1539,6 +1643,8 @@
           }
         },
         "required": [
+          "image_provider",
+          "profile_image_model",
           "image_size",
           "image_moderation",
           "image_budget",
@@ -1550,6 +1656,7 @@
           "vision",
           "context_window",
           "image_model",
+          "modelark_configured",
           "image_warning",
           "configured",
           "last4",

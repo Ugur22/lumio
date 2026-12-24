@@ -26,9 +26,9 @@ app = FastAPI(**_no_docs)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if not request.url.path.startswith("/api/auth/"):
+    if not request.url.path.startswith(("/api/auth/", "/api/profiles")):
         return await request_validation_exception_handler(request, exc)
-    # FastAPI echoes the offending input back; for passwords and invite codes that would put a secret in a response.
+    # FastAPI can echo passwords, invite codes and provider keys inside the offending input.
     errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
     return JSONResponse({"detail": errors}, status_code=422)
 

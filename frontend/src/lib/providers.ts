@@ -65,3 +65,17 @@ export function hostOf(url: string): string {
     return url;
   }
 }
+
+export const MODELARK_MODEL = "dola-seedream-5-5-261028";
+
+export function illustrationForm(profile: Profile | null, presetModel = "") {
+  const direct = profile?.image_provider === "modelark";
+  return {
+    direct,
+    model: (direct ? profile.profile_image_model : profile?.image_model) ?? presetModel,
+    arkKey: "",
+    size: profile?.image_size ?? "1024x1024",
+    moderation: profile?.image_moderation ?? "low",
+    budget: String(profile?.image_budget ?? 0),
+  };
+}

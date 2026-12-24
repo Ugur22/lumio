@@ -144,13 +144,14 @@ def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: 
             raise HTTPException(404, "Failed image not found")
         seq, failure = match
         profile = providers.profile_for(chat, user)
-        if not profile.image_model or profile.id != failure.profile_id or providers.is_trial(profile):
+        if (not profile.image_model or profile.id != failure.profile_id or providers.is_trial(profile)
+                or profile.image_provider != failure.image_provider):
             raise HTTPException(409, "Select the original illustration provider to retry.")
         if not failure.suggested_prompt:
             raise HTTPException(422, "There is no suggested prompt.")
         usage = illustration.session(chat_id, session)
-        worker = illustration.Illustrator(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
-                                          user.id, VisualBrief(), usage)
+        worker = illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
+                                                   user, VisualBrief(), usage)
         result = worker.generate(failure.suggested_prompt, suggested=True)
         if isinstance(result, ImageData):
             ref = images.save_images(runtime.settings, chat_id, [result])[0].model_copy(update={"prompt": failure.prompt})
@@ -352,7 +353,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         worker = None
         if illustrate:
             brief = runtime.db.get_visuals(chat_id, owner=user.id)
-            worker = illustration.Illustrator(client, profile, key, user.id, brief, illustration.session(chat_id, session))
+            worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, illustration.session(chat_id, session))
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.
