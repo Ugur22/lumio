@@ -49,6 +49,12 @@ describe("smoke journey", () => {
       expect($button[0]!.getBoundingClientRect().bottom).to.be.at.most(list.bottom);
     });
     cy.screenshot("brainstorm-card", { capture: "viewport" });
+    cy.viewport(1000, 420);
+    cy.get("[data-image-bounds]").should(($list) => {
+      expect($list[0]!.scrollHeight).to.be.greaterThan($list[0]!.clientHeight);
+      const page = $list[0]!.ownerDocument.documentElement;
+      expect(page.scrollHeight).to.equal(page.clientHeight);
+    });
   });
 
   it("pictures a reply that came without a picture, with an edited description", () => {

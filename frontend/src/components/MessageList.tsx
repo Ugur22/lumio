@@ -125,7 +125,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
       // Blank chat: the heading hugs the composer below instead of floating at the top.
-      className={`flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 max-[720px]:px-4 [overflow-wrap:anywhere] ${turns.length === 0 ? "flex flex-col justify-end max-[720px]:justify-center" : ""}`}
+      className={`relative flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 max-[720px]:px-4 [overflow-wrap:anywhere] ${turns.length === 0 ? "flex flex-col justify-end max-[720px]:justify-center" : ""}`}
     >
       <div ref={content} className="mx-auto w-full max-w-[720px]">
         {turns.length === 0 ? (
