@@ -15,7 +15,6 @@ the prompt contains FAILING_PROMPT or the header is `error`.
 """
 
 import argparse
-import base64
 import json
 import re
 import time
@@ -23,8 +22,8 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-# Smallest valid PNG header plus filler: the app only sniffs the magic bytes.
-PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
+# A real 1x1 PNG: a browser reports one it cannot decode as failed, and the app then hides its Download link.
+PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12Pw768CAAKJAVkvaBT0AAAAAElFTkSuQmCC"
 PLAIN_PIECES = ["Hello ", "from the ", "fake upstream."]
 BRIEF = {"verdict": "ok", "subject": "A keeper", "action": "lighting a lamp", "clothing": "wool coat, maybe grey", "setting": "lighthouse at dusk",
          "framing": "wide shot", "light": "warm lamp glow", "style": "watercolor"}

@@ -1,18 +1,18 @@
+import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
-import { imageModelName, priceLabel, totalPrice } from "../lib/illustrations";
+import { aspectOf, imageModelName, priceLabel, totalPrice, withSize } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
 import { ImageIcon } from "./icons";
+import { PromptField } from "./PromptField";
+import { RatioPicker } from "./RatioPicker";
 import { SourcePicture } from "./SourcePicture";
-import { Button, TextArea } from "./ui";
+import { Button } from "./ui";
 
 export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: ProposedImage }) {
-  const { busy, generate, skip } = useProposalActions(chatId);
-  const working = useProposals((s) => s.working[offer.id]);
-  const error = useProposals((s) => s.errors[offer.id]);
-  const prompt = useProposals((s) => s.edits[offer.id]) ?? offer.prompt;
-  if (working === "generating") return <IllustratingBox />;
+  const { busy, working, error, prompt, size, price, generate, skip } = useProposal(chatId, offer);
+  if (working === "generating") return <IllustratingBox ratio={aspectOf(size)} />;
   return (
     <figure className="my-4 max-w-[62ch] space-y-3 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]">
       <figcaption className="flex items-center gap-2 font-medium">
@@ -22,12 +22,12 @@ export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: Pr
       {offer.edit_of && (
         <SourcePicture chatId={chatId} id={offer.edit_of} />
       )}
-      <TextArea aria-label={offer.edit_of ? "What to change" : "Picture description"} className="w-full" rows={3} maxLength={1500} value={prompt} disabled={busy}
-        onChange={(e) => useProposals.setState((s) => ({ edits: { ...s.edits, [offer.id]: e.target.value } }))} />
-      <p className="text-xs text-muted">{imageModelName(offer.model)} · {offer.size}</p>
+      <PromptField offer={offer} prompt={prompt} disabled={busy} />
+      <RatioPicker offer={offer} size={size} disabled={busy} />
+      <p className="text-xs text-muted">{imageModelName(offer.model)} · {size}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" disabled={busy || !prompt.trim()} onClick={() => void generate([offer])}>Generate · {priceLabel(offer.price)}</Button>
-        <Button disabled={busy} loading={working === "skipping"} onClick={() => void skip(offer)}>Skip</Button>
+        <Button variant="primary" disabled={busy || !prompt.trim()} onClick={() => void generate()}>Generate · {priceLabel(price)}</Button>
+        <Button disabled={busy} loading={working === "skipping"} onClick={() => void skip()}>Skip</Button>
       </div>
       {error && <p role="alert" className="text-warn-bar">{error}</p>}
     </figure>
@@ -36,10 +36,11 @@ export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: Pr
 
 export function GenerateAll({ chatId, offers }: { chatId: string; offers: ProposedImage[] }) {
   const { busy, generate } = useProposalActions(chatId);
+  const sizes = useProposals((s) => s.sizes);
   const blank = useProposals((s) => offers.some((o) => s.edits[o.id]?.trim() === ""));
   return (
     <Button variant="secondary" className="my-2" disabled={busy || blank} onClick={() => void generate(offers)}>
-      Generate all {offers.length} · {priceLabel(totalPrice(offers))}
+      Generate all {offers.length} · {priceLabel(totalPrice(offers.map((o) => withSize(o, sizes[o.id]))))}
     </Button>
   );
 }

@@ -491,7 +491,7 @@ def test_an_unclosed_opener_keeps_the_story_after_it_when_illustrating(api, fake
 
 
 def test_a_directive_longer_than_the_cap_counts_as_unclosed(api, fake_client):
-    evs, log = send_illustrated(api, fake_client, ["a [[image: " + "w " * 1000 + "]] b"])
+    evs, log = send_illustrated(api, fake_client, ["a [[image: " + "w " * story.MAX_DIRECTIVE_CHARS + "]] b"])
     assert log == [] and "never closed" in [d for n, d in evs if n == "illustration_failed"][0]["detail"]
     assert "[[image" not in evs[-1][1]["messages"][1]["content"]
 

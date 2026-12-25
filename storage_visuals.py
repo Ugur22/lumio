@@ -26,9 +26,10 @@ def append_card(msg: Message, offer: ProposedImage) -> None:
 
 
 def drop_waiting_card(msg: Message, offer_id: str) -> None:
-    waiting = [p for p in msg.proposed_images if p.id != offer_id]
-    if len(waiting) < len(msg.proposed_images):
-        msg.proposed_images = waiting
+    cards = len(msg.proposed_images) + len(msg.failed_images)
+    msg.proposed_images = [p for p in msg.proposed_images if p.id != offer_id]
+    msg.failed_images = [f for f in msg.failed_images if f.id != offer_id]
+    if len(msg.proposed_images) + len(msg.failed_images) < cards:
         msg.content = msg.content.replace(f"[[img:{offer_id}]]", "").rstrip()
 
 
@@ -90,6 +91,8 @@ class VisualsMixin:
                     msg.failed_images.append(result)
                 elif result:
                     msg.proposed_images.append(result)
+                if msg.brainstorm and msg.brainstorm.offer_id == image_id:
+                    msg.brainstorm = msg.brainstorm.model_copy(update={"offer_id": result.id if result else msg.brainstorm.id})
             if note:
                 msg.system_note = note
         return chat

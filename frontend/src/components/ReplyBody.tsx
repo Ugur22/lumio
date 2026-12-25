@@ -1,6 +1,6 @@
 import { splitReply, type Illustration } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, ProposedImage } from "../types";
-import { BrainstormCard, BrainstormPending } from "./BrainstormCard";
+import { BrainstormCard, BrainstormPending } from "./question-card/BrainstormCard";
 import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
 import { IllustratingBox } from "./IllustratingBox";
@@ -28,6 +28,8 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], brai
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
 
   let n = 0;
+  const inCard = segments.find((s) => s.kind === "brainstorm")?.storm.offer_id;
+  const standalone = proposedImages.filter((o) => o.id !== inCard);
   return (
     <>
       {segments.map((seg, i) => {
@@ -43,7 +45,7 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], brai
           return chatId && <ProposedImageCard key={seg.offer.id} chatId={chatId} offer={seg.offer} />;
         }
         if (seg.kind === "brainstorm") {
-          return chatId && seq !== undefined && <BrainstormCard key={seg.storm.id} chatId={chatId} seq={seq} storm={seg.storm} />;
+          return chatId && seq !== undefined && <BrainstormCard key={seg.storm.id} chatId={chatId} seq={seq} storm={seg.storm} result={seg.result} pictureAfter={seg.pictureAfter} />;
         }
         if (seg.kind === "asking") return <BrainstormPending key={i} />;
         if (seg.kind === "pending") {
@@ -59,7 +61,7 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], brai
           </figure>
         );
       })}
-      {chatId && proposedImages.length > 1 && <GenerateAll chatId={chatId} offers={proposedImages} />}
+      {chatId && standalone.length > 1 && <GenerateAll chatId={chatId} offers={standalone} />}
     </>
   );
 }

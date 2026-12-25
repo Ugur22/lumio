@@ -11,8 +11,8 @@ def active_path(api):
     return "/api/profiles/" + api.get("/api/profiles").json()["active"]
 
 
-def propose(api, cid):
-    evs = events(post(api, cid, content=MARK, illustrate=True, confirm_images=True))
+def propose(api, cid, mark=MARK):
+    evs = events(post(api, cid, content=mark, illustrate=True, confirm_images=True))
     return evs[-1][1]["messages"][-1]
 
 
@@ -149,3 +149,55 @@ def test_one_reply_never_offers_more_than_the_budget(api, fake_client, image_cat
     reply_with(fake_client, STORY)
     message = events(post(api, new_chat(api), content="go", illustrate=True, confirm_images=True))[-1][1]["messages"][-1]
     assert len(message["proposed_images"]) == 1
+
+
+@pytest.mark.parametrize(("published", "sent"), [(None, 4000), (32_000, 4000), (1500, 1500), ("many", 4000), (0, 4000)])
+def test_a_long_description_is_drawn_up_to_what_the_model_takes(api, scene, monkeypatch, published, sent):
+    long = "x" * 4000
+    monkeypatch.setattr("fake_upstream.ILLUSTRATE_PIECES", [f"[[image: {long}]]"])
+    known = illustration.catalog
+    monkeypatch.setattr(illustration, "catalog", lambda *a: {
+        name: spec | {"constraints": {"promptCharacterLimit": published}} for name, spec in known(*a).items()})
+    [offer] = propose(api, scene, "draw [[fake:illustrate]]")["proposed_images"]
+    assert offer["prompt"] == "x" * sent and offer["max_chars"] == (1500 if published == 1500 else 5000)
+    assert generate(api, scene, offer, prompt="x" * (offer["max_chars"] + 1)).status_code == 422 and not IMAGE_REQUESTS
+    response = generate(api, scene, offer)
+    assert response.status_code == 200, response.text
+    assert IMAGE_REQUESTS[-1]["prompt"] == response.json()["messages"][-1]["images"][0]["prompt"] == offer["prompt"]
+
+
+def test_a_description_over_the_limit_is_refused(api, scene):
+    [offer] = propose(api, scene)["proposed_images"]
+    assert generate(api, scene, offer, prompt="x" * 5001).status_code == 422 and not IMAGE_REQUESTS
+
+
+def test_a_picked_shape_is_drawn_at_its_own_price(api, scene, monkeypatch):
+    monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
+    [offer] = propose(api, scene)["proposed_images"]
+    prices = {s["size"]: s["price"] for s in offer["sizes"]}
+    assert prices == {"1792x1024": 0.06, "1536x1024": 0.04, "1024x1024": 0.03, "1024x1536": 0.04, "1024x1792": 0.06}
+    assert generate(api, scene, offer, size="1792x1024").status_code == 409 and not IMAGE_REQUESTS
+    assert generate(api, scene, offer, size="512x512", price=0.03).status_code == 422 and not IMAGE_REQUESTS
+    assert generate(api, scene, offer, size="1792x1024", price=0.06).status_code == 200
+    assert IMAGE_REQUESTS[-1]["size"] == "1792x1024"
+    assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.06
+    assert api.get("/api/profiles").json()["profiles"][-1]["image_size"] == "1024x1024"
+
+
+@pytest.mark.parametrize(("own", "sizes"), [("auto", ["auto", *illustration.CARD_SIZES]), ("512x512", ["1792x1024", "1536x1024", "512x512", "1024x1536", "1024x1792"])])
+def test_the_size_set_in_providers_is_always_among_the_shapes(api, scene, monkeypatch, own, sizes):
+    monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
+    api.patch(active_path(api), json={"image_size": own})
+    [offer] = propose(api, scene)["proposed_images"]
+    assert offer["size"] == own and [s["size"] for s in offer["sizes"]] == sizes
+
+
+def test_no_shapes_for_a_provider_that_takes_no_size(api, scene):
+    [offer] = propose(api, scene)["proposed_images"]
+    assert offer["sizes"] == [] and generate(api, scene, offer, size="1792x1024", price=0.06).status_code == 422 and not IMAGE_REQUESTS
+
+
+def test_a_card_from_before_the_shapes_can_still_be_accepted(api, scene, monkeypatch):
+    [offer] = propose(api, scene)["proposed_images"]
+    monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
+    assert generate(api, scene, offer).status_code == 200

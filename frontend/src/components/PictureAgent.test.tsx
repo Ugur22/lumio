@@ -12,7 +12,7 @@ import { ReplyBody } from "./ReplyBody";
 beforeEach(() => {
   stubMatchMedia();
   stubResizeObserver();
-  useProposals.setState({ working: {}, errors: {}, edits: {}, busy: {} });
+  useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} });
 });
 afterEach(() => {
   cleanup();
@@ -72,7 +72,7 @@ const id = "b".repeat(32);
 
 it("shows which picture a change starts from, and its price", () => {
   const offer: ProposedImage = { id, profile_id: "g", image_provider: "modelark", prompt: "make the hat blue", model: MODELARK_MODEL, size: "1024x1024",
-    price: 0.028, suggested: false, edit_of: source, scene: false, note: null };
+    price: 0.028, suggested: false, edit_of: source, scene: false, note: null, max_chars: 5000, sizes: [] };
   mockFetch(() => json({}));
   renderWithClient(<ReplyBody chatId="c" content={`[[img:${id}]]`} proposedImages={[offer]} />);
   expect(screen.getByText("Picture change ready to generate")).toBeTruthy();

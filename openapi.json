@@ -17,7 +17,7 @@
           "prompt": {
             "anyOf": [
               {
-                "maxLength": 1500,
+                "maxLength": 5000,
                 "type": "string"
               },
               {
@@ -25,6 +25,27 @@
               }
             ],
             "title": "Prompt"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "256x256",
+                  "512x512",
+                  "1024x1024",
+                  "1536x1024",
+                  "1024x1536",
+                  "1792x1024",
+                  "1024x1792"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
           }
         },
         "required": [
@@ -205,6 +226,11 @@
               }
             ],
             "title": "Step"
+          },
+          "stepwise": {
+            "default": false,
+            "title": "Stepwise",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2051,6 +2077,11 @@
             "title": "Image Provider",
             "type": "string"
           },
+          "max_chars": {
+            "default": 5000,
+            "title": "Max Chars",
+            "type": "integer"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -2094,6 +2125,14 @@
             "title": "Size",
             "type": "string"
           },
+          "sizes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SizeOffer"
+            },
+            "title": "Sizes",
+            "type": "array"
+          },
           "suggested": {
             "default": false,
             "title": "Suggested",
@@ -2111,7 +2150,9 @@
           "suggested",
           "edit_of",
           "scene",
-          "note"
+          "note",
+          "max_chars",
+          "sizes"
         ],
         "title": "ProposedImage",
         "type": "object"
@@ -2179,7 +2220,7 @@
           "prompt": {
             "anyOf": [
               {
-                "maxLength": 1500,
+                "maxLength": 5000,
                 "type": "string"
               },
               {
@@ -2198,6 +2239,31 @@
           "seq"
         ],
         "title": "SceneRequest",
+        "type": "object"
+      },
+      "SizeOffer": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "price"
+        ],
+        "title": "SizeOffer",
         "type": "object"
       },
       "Source": {
@@ -3272,7 +3338,7 @@
     },
     "/api/chats/{chat_id}/brainstorm": {
       "post": {
-        "description": "Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only\ndoes the second part, which is how a step that failed is tried again.",
+        "description": "Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only\ndoes the second part, which is how a step that failed is tried again. With `stepwise`, the call that settles the last\nquestion returns before the description is written, and the next call without an answer writes it.",
         "operationId": "answer_brainstorm_api_chats__chat_id__brainstorm_post",
         "parameters": [
           {

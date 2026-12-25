@@ -261,7 +261,8 @@ def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, so
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
     payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
     if profile.image_provider == "modelark":
-        payload.update(size=profile.image_size, **({"extra_body": {"image": source}} if source else {}))
+        # ModelArk prints "AI generated" on every picture unless told not to, and once more on each change to it.
+        payload.update(size=profile.image_size, extra_body={"watermark": False} | ({"image": source} if source else {}))
     elif is_venice(profile):
         # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
         payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})

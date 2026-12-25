@@ -28,7 +28,8 @@ def ask(storm: Brainstorm, chat: Chat, seq: int, profile: Profile, user: UserVie
 @router.post("/api/chats/{chat_id}/brainstorm")
 def answer_brainstorm(chat_id: ChatId, body: BrainstormAnswer, user: CurrentUser, session: SessionId) -> Chat:
     """Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only
-    does the second part, which is how a step that failed is tried again."""
+    does the second part, which is how a step that failed is tried again. With `stepwise`, the call that settles the last
+    question returns before the description is written, and the next call without an answer writes it."""
     with chat_edit(chat_id, user) as lease:
         chat = load_chat(chat_id, user)
         storm = chat.messages[body.seq].brainstorm if body.seq < len(chat.messages) else None
@@ -38,6 +39,7 @@ def answer_brainstorm(chat_id: ChatId, body: BrainstormAnswer, user: CurrentUser
         providers.require_chat_model(profile, "ask about a picture")
         if storm.edit_of:
             require_editable(profile, chat, storm.edit_of)
+        was_due = storm.description_due
         if body.step is not None:
             if body.step >= len(storm.steps):
                 raise HTTPException(409, "This question has changed. Reload the chat.")
@@ -63,6 +65,8 @@ def answer_brainstorm(chat_id: ChatId, body: BrainstormAnswer, user: CurrentUser
             chat = runtime.db.save_brainstorm(lease, body.seq, storm)
             if not storm.description_due:
                 return chat
+        if body.stepwise and not was_due:
+            return chat
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         wish = story.brainstorm_text(storm)
         note = None

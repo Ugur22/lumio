@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Attachment } from "../lib/images";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, SparklesIcon } from "./icons";
+import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon } from "./icons";
 import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
@@ -145,7 +145,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
         {canIllustrate && (
           <li>
             <button type="button" aria-pressed={illustrate} onClick={onIllustrate} className={`${sheetRow} group/row`}>
-              <SparklesIcon width={24} height={24} className="flex-none text-muted" />
+              <BrushIcon width={24} height={24} className="flex-none text-muted" />
               <SheetText title="Illustrate the reply" hint="Adds pictures until you turn it off." />
               <span aria-hidden="true" className={sw} />
             </button>

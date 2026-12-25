@@ -33,6 +33,10 @@ from models import (
     UserView,
 )
 
+# These models get the system prompt whole, so the provider can cache it, and only the newest messages after it.
+RECENT_ONLY_MODELS = {"arlen-1"}
+RECENT_ONLY_COUNT = 4
+
 # Origin == Host on a server (the cookie's SameSite=Lax is the first line of defence); reads are exempt.
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 # Every chat route is scoped to the caller: another user's chat answers 404 exactly like a missing one.
@@ -286,6 +290,8 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             history.append({"role": "user", "content": message})
             system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms)
             messages = [{"role": "system", "content": system}, *history]
+            if profile.model in RECENT_ONLY_MODELS:
+                messages = [messages[0], *messages[1:][-RECENT_ONLY_COUNT:]]
             sampling = providers.sampling_params(chat)
         if not profile.image_only:
             try:

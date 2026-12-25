@@ -1,5 +1,5 @@
 import { Tip, toolBase, toolOff, toolOn } from "./ComposerParts";
-import { GlobeIcon, PaperclipIcon, SparklesIcon } from "./icons";
+import { GlobeIcon, PaperclipIcon, BrushIcon } from "./icons";
 import { PressButton } from "./ui";
 
 interface Props {
@@ -51,7 +51,7 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
             press={0.94}
             className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${illustrate ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
           >
-            <SparklesIcon />
+            <BrushIcon />
             {illustrate && <span className="text-[13px] font-medium">Illustrate on</span>}
           </PressButton>
           <Tip id="illustrate-tip" title={illustrate ? "Illustrations are on" : "Illustrate the reply"}>

@@ -7,7 +7,8 @@ import type { FailedImage } from "../types";
 import { ImageIcon } from "./icons";
 import { Button, ConfirmDialog } from "./ui";
 
-export function FailedImageCard({ chatId, failure }: { chatId: string; failure: FailedImage }) {
+// `bare` drops the box, for when the question card already provides one.
+export function FailedImageCard({ chatId, failure, bare = false }: { chatId: string; failure: FailedImage; bare?: boolean }) {
   const qc = useQueryClient();
   const profiles = useProfiles();
   const profile = profiles.data?.profiles.find((p) => p.id === failure.profile_id);
@@ -24,7 +25,7 @@ export function FailedImageCard({ chatId, failure }: { chatId: string; failure: 
   const busy = change.isPending || retry.isPending;
   const error = change.error ?? retry.error;
   return (
-    <figure className="my-4 max-w-[62ch] space-y-2 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]">
+    <figure className={bare ? "space-y-2" : "my-4 max-w-[62ch] space-y-2 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]"}>
       <figcaption className="flex items-center gap-2 font-medium">
         <ImageIcon width={18} height={18} /> Illustration failed {failure.status && `(${failure.status})`}
       </figcaption>

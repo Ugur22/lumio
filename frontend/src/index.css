@@ -88,7 +88,49 @@ button,
   }
 }
 
+@keyframes scene-line {
+  from {
+    stroke-dashoffset: 1.02;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes scene-wash {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+@keyframes scene {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
 @layer components {
+  /* The placeholder of a picture being made (DrawingScene). `scene` ends last and hands over to the next drawing. */
+  @media (prefers-reduced-motion: no-preference) {
+    .scene {
+      transform-origin: 60px 64px;
+      animation: scene 8s linear both;
+    }
+    .scene-line {
+      /* The gap is longer than the path, so no round cap shows before the pencil starts. */
+      stroke-dasharray: 1 2;
+      animation: scene-line 1.8s cubic-bezier(0.6, 0, 0.3, 1) both;
+    }
+    .scene-wash {
+      animation: scene-wash 1.8s ease-out both;
+    }
+  }
   /* The live end of a streaming reply. A pseudo-element on the last block keeps it out of the Markdown/sanitize
      pipeline, so the stored text and the rendered tree stay exactly what they were. Blocks that cannot hold an
      inline caret (code, tables, styled boxes) go without until text follows them. */

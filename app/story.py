@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 import images
 import web
 from app import runtime
-from models import Brainstorm, Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
+from models import MAX_PICTURE_CHARS, Brainstorm, Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
 
 # Left out of the prompt when illustrating: asked to "draw" a chat, the model mocked it as HTML instead of emitting an image marker.
 HTML_NOTE = (
@@ -56,6 +56,12 @@ ILLUSTRATE_NOTE = (
     "from that line: never draw or mock one with HTML, a code fence or text. When the user asks "
     "you to draw, show or picture something, answer with that line (and at most a sentence) "
     "instead of describing it."
+)
+
+# Lower than MAX_DIRECTIVE_CHARS, because models count characters loosely.
+PICTURE_LIMIT_NOTE = (
+    "Keep every [[image: ...]] line under 4,000 characters, about 600 words, as one paragraph without blank lines, and always "
+    "close it with ]]. A longer one is thrown away and no picture is made, so keep what matters most and leave out the rest."
 )
 
 _PARTNER = "You are a creative partner who can also make real pictures. Talking is the default: chat, answer questions, "
@@ -129,7 +135,7 @@ NO_IMAGES_NOTE = (
 
 _IMG_REF = re.compile(r"\[\[img:([0-9a-f]{32})\]\]")
 OPENER = "[[image:"
-MAX_DIRECTIVE_CHARS = 1500
+MAX_DIRECTIVE_CHARS = MAX_PICTURE_CHARS
 MAX_LISTED_PICTURES = 20
 LISTED_PICTURE_CHARS = 300
 
@@ -175,6 +181,22 @@ def scan_directives(text: str, pos: int = 0, final: bool = True) -> tuple[list[t
         events.append((start, cut, None))
         pos = cut
     return events, None
+
+
+def unclosed_reason(text: str, start: int, cut_off: bool) -> str:
+    """Why the directive at start never closed, in the order scan_directives gives up on one."""
+    lo, hard = start + len(OPENER), start + MAX_DIRECTIVE_CHARS
+    if text.find("\n\n", lo, hard) >= 0:
+        why = "it contains a blank line"
+    elif text.find(OPENER, lo, hard) >= 0:
+        why = "another picture started before it ended"
+    elif len(text) >= hard:
+        why = f"it is longer than {MAX_DIRECTIVE_CHARS:,} characters"
+    elif cut_off:
+        why = "the reply hit its length limit"
+    else:
+        why = "the reply ended without the closing ]]"
+    return f"the picture description was never closed: {why}"
 
 
 def strip_directives(text: str) -> str:
@@ -299,7 +321,7 @@ def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_
         listed = picture_list(chat) if edits else ""
         if listed:
             notes += [EDIT_NOTE, BRAINSTORM_EDIT_NOTE] if brainstorm else [EDIT_NOTE]
-        parts["system"] += " " + " ".join(notes)
+        parts["system"] += " " + " ".join([*notes, PICTURE_LIMIT_NOTE])
         if listed:
             parts["system"] += f"\n\nPictures in this chat:\n{listed}"
     elif has_picture_markers(chat):

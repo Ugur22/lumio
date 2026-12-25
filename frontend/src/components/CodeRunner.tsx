@@ -5,7 +5,7 @@ import { atCap, buildStdin, CAP_NOTE, DIVERGED_NOTE, FEEDBACK_NOTE } from "../li
 import { describeStatus, isBusy, type RunState } from "../lib/runner/state";
 import { needsInput } from "../lib/runner/stdin";
 import { useCodeActions } from "./CodeActionsContext";
-import { CloseIcon, PlayIcon, SparklesIcon, SpinnerIcon, StopIcon } from "./icons";
+import { CloseIcon, PlayIcon, SpinnerIcon, StopIcon, WrenchIcon } from "./icons";
 import { Button } from "./ui";
 
 // The code block is dark in both themes, so these are fixed colours like the ones in Markup.
@@ -167,7 +167,7 @@ export function OutputPanel({
               title={actions.busy ? "Wait for the current reply to finish" : "Ask the model to fix this code"}
               className={blockButton}
             >
-              <SparklesIcon width={12} height={12} />
+              <WrenchIcon width={12} height={12} />
               Fix with AI
             </Button>
           )}

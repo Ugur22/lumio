@@ -8,7 +8,7 @@ import { bodyOf, json, mockFetch, renderWithClient } from "../test/helpers";
 import type { ProposedImage } from "../types";
 import { ReplyBody } from "./ReplyBody";
 
-beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, busy: {} }));
+beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -16,7 +16,7 @@ afterEach(() => {
 
 const offer = (digit: string, price: number | null = 0.02): ProposedImage => ({
   id: digit.repeat(32), profile_id: "p", image_provider: "modelark", prompt: `scene ${digit}`,
-  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false, edit_of: null, scene: false, note: null,
+  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false, edit_of: null, scene: false, note: null, max_chars: 5000, sizes: [],
 });
 const generatePath = (o: ProposedImage) => `/api/chats/c/images/${o.id}/generate`;
 
@@ -81,4 +81,30 @@ it("does not generate all while one description is empty", async () => {
   show([offer("a"), offer("b")]);
   await userEvent.clear(screen.getByDisplayValue("scene a"));
   expect((screen.getByRole("button", { name: /Generate all/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+const shapes = [{ size: "1792x1024", price: 0.06 }, { size: "1024x1024", price: 0.02 }, { size: "1024x1792", price: 0.06 }];
+
+it("changes the price with the shape and sends both", async () => {
+  const one = { ...offer("a"), sizes: shapes };
+  const { fetch } = show([one, offer("b")]);
+  expect(screen.getByRole("radio", { name: "Square 1:1" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(screen.getByRole("radio", { name: "Wide 16:9" }));
+  expect(screen.getByText("Seedream 5.5 · 1792x1024")).toBeTruthy();
+  expect(screen.getByText("Fills a computer or TV screen")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Generate all 2 · about $0.08" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.06" }));
+  await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.06, prompt: "scene a", size: "1792x1024" }));
+});
+
+it("picks a shape with the arrow keys", async () => {
+  show([{ ...offer("a"), sizes: shapes }]);
+  screen.getByRole("radio", { name: "Square 1:1" }).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByRole("radio", { name: "Phone 9:16" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it("shows no shapes when the provider takes no size", () => {
+  show([offer("a")]);
+  expect(screen.queryByRole("radiogroup")).toBeNull();
 });

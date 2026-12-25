@@ -19,18 +19,21 @@ import images
 import profile_store
 import secret_store
 from app import providers, runtime, story
+from app.image_usage import BUDGET_REACHED as BUDGET_REACHED
+from app.image_usage import SessionUsage, session
+from app.image_usage import forget as forget
 from app.logs import log
-from models import Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, UserView, VisualBrief, Visuals
+from models import MAX_PICTURE_CHARS, Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SizeOffer, UserView, VisualBrief
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
 MODELARK_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
-PROMPT_LIMIT = 1500
+CARD_SIZES = ("1792x1024", "1536x1024", "1024x1024", "1024x1536", "1024x1792")
+PROMPT_LIMIT = MAX_PICTURE_CHARS
 EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
 _HASH_NUMBER = r"#\s*(\d{1,6})\b[\s:;,.–—-]*"
 _BARE_NUMBER_WITH_COLON = r"(\d{1,6})\s*:\s*"
 _EDIT = re.compile(rf"edit\s*(?:{_HASH_NUMBER}|{_BARE_NUMBER_WITH_COLON})(.*)", re.I | re.S)
-BUDGET_REACHED = "Illustration budget reached. Raise it in Visuals to continue."
 ROOM_KEPT_FOR_DIRECTIVE = 600
 _markdown = MarkdownIt().enable("strikethrough")
 
@@ -44,7 +47,7 @@ def fit(lines: list[str], room: int) -> list[str]:
     return [line[: sizes[i]] for i, line in enumerate(lines)]
 
 
-def compose_prompt(directive: str, brief: VisualBrief) -> str:
+def compose_prompt(directive: str, brief: VisualBrief, limit: int = PROMPT_LIMIT) -> str:
     pieces = []
     for token in _markdown.parse(directive):
         if token.type in ("fence", "code_block"):
@@ -62,10 +65,10 @@ def compose_prompt(directive: str, brief: VisualBrief) -> str:
     if brief.style.strip():
         look.append(f"Style: {brief.style.strip()}")
     full = len("\n".join([text, *look]))
-    look = fit(look, PROMPT_LIMIT - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
-    text = text[: PROMPT_LIMIT - sum(len(line) + 1 for line in look)]
-    if full > PROMPT_LIMIT:
-        log.debug("Illustration prompt truncated, dropped %d characters", full - PROMPT_LIMIT)
+    look = fit(look, limit - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
+    text = text[: limit - sum(len(line) + 1 for line in look)]
+    if full > limit:
+        log.debug("Illustration prompt truncated, dropped %d characters", full - limit)
     return "\n".join([text, *look])
 
 
@@ -174,6 +177,17 @@ def price(profile: Profile, key: str | None, edit: bool = False) -> float | None
         return None
 
 
+def prompt_limit(profile: Profile, key: str | None) -> int:
+    """Venice publishes a limit per image model and refuses a longer prompt."""
+    if profile.image_provider == "modelark":
+        return PROMPT_LIMIT
+    try:
+        limit = int((catalog(profile, key) or {})[profile.image_model]["constraints"]["promptCharacterLimit"])
+    except (HTTPException, KeyError, TypeError, ValueError, OverflowError):
+        return PROMPT_LIMIT
+    return min(limit, PROMPT_LIMIT) if limit > 0 else PROMPT_LIMIT
+
+
 def image_failure(error: Exception, profile: Profile, key: str | None, prompt: str) -> FailedImage:
     status, detail = providers.provider_error_parts(error, key, 2000)
     try:
@@ -213,69 +227,22 @@ def image_failure(error: Exception, profile: Profile, key: str | None, prompt: s
     return failure
 
 
+def size_offers(profile: Profile, key: str | None, edit: bool) -> list[SizeOffer]:
+    """The shapes to choose from with their prices; none for a provider that is never sent a size."""
+    if profile.image_provider != "modelark" and not providers.is_venice(profile):
+        return []
+    own = profile.image_size
+    sizes = [own if size == "1024x1024" and own in ("256x256", "512x512") else size for size in CARD_SIZES]
+    if own == "auto":
+        sizes.insert(0, own)
+    return [SizeOffer(size=size, price=price(profile.model_copy(update={"image_size": size}), key, edit)) for size in sizes]
+
+
 def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False, edit_of: str | None = None) -> ProposedImage:
-    return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt,
+    limit = prompt_limit(profile, key)
+    return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt[:limit], max_chars=limit,
                          model=profile.image_model, size=profile.image_size, price=price(profile, key, bool(edit_of)), suggested=suggested,
-                         edit_of=edit_of)
-
-
-@dataclass
-class SessionUsage:
-    count: int = 0
-    pending: int = 0
-    spent: float | None = 0
-    notified: int = 0
-    changed: threading.Condition = field(default_factory=threading.Condition)
-
-    def view(self, brief: VisualBrief) -> Visuals:
-        with self.changed:
-            return Visuals(**brief.model_dump(), images_generated=self.count, estimated_spend=self.spent)
-
-    def wait_for_slot(self, limit: int) -> bool:
-        with self.changed:
-            while self.count < limit <= self.count + self.pending:
-                self.changed.wait()
-            if limit and self.count >= limit:
-                return False
-            self.pending += 1
-            return True
-
-    def release(self) -> None:
-        with self.changed:
-            self.pending -= 1
-            self.changed.notify_all()
-
-    def charge(self, cost: float | None, generated: bool) -> None:
-        with self.changed:
-            self.count += int(generated)
-            self.spent = None if cost is None or self.spent is None else round(self.spent + cost, 8)
-
-    def full(self, limit: int, extra: int = 0) -> bool:
-        with self.changed:
-            return bool(limit) and self.count + extra >= limit
-
-    def require_room(self, limit: int) -> None:
-        if self.full(limit):
-            raise HTTPException(409, BUDGET_REACHED)
-
-    def note(self, limit: int) -> str | None:
-        with self.changed:
-            if limit and self.count >= limit and self.notified != limit:
-                return f"Illustration budget reached ({limit}). Raise it in Visuals to continue."
-        return None
-
-
-_sessions: dict[tuple[str, str], SessionUsage] = {}
-
-
-def session(chat_id: str, session_id: str) -> SessionUsage:
-    return _sessions.setdefault((chat_id, session_id), SessionUsage())
-
-
-def forget(chat_id: str) -> None:
-    for key in list(_sessions):
-        if key[0] == chat_id:
-            _sessions.pop(key, None)
+                         edit_of=edit_of, sizes=size_offers(profile, key, bool(edit_of)))
 
 
 @dataclass
@@ -339,7 +306,8 @@ class Illustrator:
 
     def generate(self, directive: str, edit_of: str | None = None, suggested: bool = False) -> ImageData | FailedImage | None:
         # The picture being changed already has the cast and style; repeating them would invite other changes.
-        prompt = directive if suggested or edit_of else compose_prompt(directive, self.brief)
+        limit = prompt_limit(self.profile, self.key)
+        prompt = directive[:limit] if suggested or edit_of else compose_prompt(directive, self.brief, limit)
         source = None
         if edit_of:
             ref = runtime.db.find_image(self.chat_id, edit_of, owner=self.owner)
