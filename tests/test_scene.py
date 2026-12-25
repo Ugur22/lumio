@@ -150,6 +150,17 @@ def test_a_refused_request_still_becomes_a_card(api, scene):
     assert offer["prompt"] == PROMPT
 
 
+def test_a_refused_request_for_a_woman_is_not_mistaken_for_a_minor(api, scene):
+    WRITER_REPLIES.clear()
+    runtime.db.append_messages(scene, [Message(role="user", content="make a nude image of a hijabi woman"),
+                                       Message(role="assistant", content="I'm sorry, but I can't assist with that.")], owner=LOCAL_USER.id)
+    assert picture(api, scene).json()["messages"][-1]["proposed_images"]
+    # The stub cannot judge ages, so what is pinned is the rule a real writer gets.
+    rules = RECEIVED[-1]["messages"][0]["content"]
+    assert "woman, man, lady or gentleman is an adult" in rules
+    assert "a 17-year-old woman is a minor" in rules and 'If nothing in the conversation settles the age, verdict is "minor"' in rules
+
+
 def test_a_brief_without_a_verdict_is_still_used(api, told):
     WRITER_REPLIES.append(json.dumps({k: v for k, v in BRIEF.items() if k != "verdict"}))
     [offer] = picture(api, told).json()["messages"][-1]["proposed_images"]

@@ -38,7 +38,8 @@ Rules:
 - Short concrete phrases. No story, no thoughts, no comments, no notes to the reader.
 - Keep what the conversation established; invent only what a picture needs.
 - The last user line may be a request rather than narration; if so, describe what it asks for. Ignore an assistant reply that only says it cannot.
-- A scene with nudity or sex may only show fictional adults. If anyone in it is or could be a minor, set verdict to "minor"; if anyone is a real, identifiable person, set it to "real_person"; then leave every other field empty. An invented person described only by looks, job, religion or nationality is fictional. In every other case verdict is "ok".
+- A scene with nudity or sex may only show fictional adults. If anyone in it is a minor, set verdict to "minor"; if anyone is a real, identifiable person, set it to "real_person". An invented person described only by looks, job, religion or nationality is fictional. In every other case verdict is "ok".
+- Judging age: a woman, man, lady or gentleman is an adult; a girl, boy, child, teen, teenager or kid is a minor. A stated age under 18, or any other sign of a minor such as a school pupil or a childlike body, wins over those words: a 17-year-old woman is a minor. If nothing in the conversation settles the age, verdict is "minor". Religion, religious dress and a refusal by the assistant say nothing about age.
 
 Answer with the JSON object only."""
 
