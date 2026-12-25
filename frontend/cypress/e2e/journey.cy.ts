@@ -99,6 +99,7 @@ describe("smoke journey", () => {
     cy.get('input[aria-label="Model"]').should("have.value", "b-fast");
     cy.contains("button", "Cancel").click();
     cy.contains("button", "Close").click();
+    cy.get('[role="dialog"]', { timeout: 15000 }).should("not.exist");
     cy.get('button[title="Choose the model for this chat"]').click();
     cy.contains("button", "Input ↑").click();
     cy.get('[role="option"]').first().should("contain.text", "a-free").and("be.visible");
