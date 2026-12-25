@@ -79,7 +79,7 @@ class VisualsMixin:
     def _save_pictures(conn, chat_id: str, seq: int, msg: Message) -> None:
         conn.execute(
             "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
-            (msg.content, json.dumps([i.model_dump() for i in msg.images]), message_visuals(msg), chat_id, seq),
+            (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat_id, seq),
         )
 
     def add_proposal(self, lease, seq: int, offer: ProposedImage) -> Chat:

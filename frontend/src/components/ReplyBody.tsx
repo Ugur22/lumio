@@ -46,12 +46,12 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], cont
           return <IllustratingBox key={i} label={confirm ? "Preparing illustration" : undefined} />;
         }
         n += 1;
-        const { url, prompt } = seg.illustration;
+        const { url, prompt, editOf } = seg.illustration;
         return (
           <figure key={i} className="my-4 max-w-[62ch]">
             <AttachedImage url={url} label={`Illustration ${n}`} />
             {prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
-            {prompt && chatId && seq !== undefined && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} />}
+            {prompt && chatId && seq !== undefined && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} />}
           </figure>
         );
       })}

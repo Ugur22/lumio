@@ -143,17 +143,22 @@ async def stream_reply(
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
         ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(prompt: str) -> ImageRef | FailedImage | ProposedImage | None:
-        data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt)
+    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | None:
+        try:
+            prompt, edit_of = illustrate.resolve(directive)
+            data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt, edit_of)
+        except LookupError as e:
+            data = illustrate.missing(directive, str(e))
         if data is None or isinstance(data, ProposedImage):
             return data
         if isinstance(data, FailedImage):
-            if data.status in (401, 402, 403, 422, 429, 503):
+            # Without a chat model the picture is the whole reply, so every failure is kept: the turn would be blank otherwise.
+            if illustrate.profile.image_only or data.status in (401, 402, 403, 410, 422, 429, 503):
                 ready.append(sse("illustration_failed", data.model_dump()))
                 return data
             ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
-        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt})
+        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt, "edit_of": edit_of})
         stored.append(ref)
         ready.append(sse("image", ref.model_dump()))
         return ref
@@ -331,7 +336,10 @@ async def stream_reply(
             # Reached unfinished when the job is cancelled: keep what was written, without directives or images.
             if not finished:
                 last = sse("error", {"detail": "The reply was stopped before anything was written."})
-                if "".join(parts).strip():
+                if illustrate and illustrate.profile.image_only:
+                    # The text is only the picture request, so there is nothing to keep and a saved turn would be blank.
+                    last = sse("error", {"detail": "Stopped before the picture was ready. It may still be billed if it was already being drawn."})
+                elif "".join(parts).strip():
                     if "[[image:" in "".join(parts):
                         log.warning("Illustrations dropped from a stopped reply in chat %s", chat.id)
                     try:

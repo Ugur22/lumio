@@ -48,7 +48,6 @@ export function App() {
   // A blank chat's model pick; not persisted, it only lives until the chat exists.
   const [pendingModel, setPendingModel] = useState<ChatModelBody | null>(null);
 
-  const context = useChatContext(currentId);
   const pendingHere = useStream((s) => s.pending?.chatId === currentId);
   // One Composer instance serves both layouts, so a draft survives the move to the bottom.
   const blank = !pendingHere && (currentId === null || (chat.isSuccess && chat.data.messages.length === 0));
@@ -105,8 +104,10 @@ export function App() {
   const activeProfile = effectiveProfile(profiles, chat.data?.profile_id).profile;
   const trial = useTrial().data;
   const managed = isManaged(activeProfile);
+  const imageOnly = activeProfile?.image_only ?? false;
+  const context = useChatContext(imageOnly ? null : currentId);
 
-  const showHint = illustrationToggle[0] && Boolean(activeProfile?.image_model) && !managed;
+  const showHint = (illustrationToggle[0] || imageOnly) && Boolean(activeProfile?.image_model) && !managed;
   const visuals = useVisuals(currentId, visualsOpen || showHint);
   const setChatModel = useSetChatModel();
 
@@ -320,7 +321,7 @@ export function App() {
           onSetWindow={() => setSettingsOpen(true)}
           onSummarize={managed ? undefined : () => setStory({ open: true, tab: "summary" })}
         />
-        {blank && phone && !locked && (
+        {blank && phone && !locked && !imageOnly && (
           <QuickActions
             focused={focused}
             canAttach={activeProfile?.vision ?? false}
@@ -339,6 +340,7 @@ export function App() {
             canIllustrate={Boolean(activeProfile?.image_model)}
             illustrationToggle={illustrationToggle}
             managed={managed}
+            imageOnly={imageOnly}
             locked={locked}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
@@ -347,7 +349,7 @@ export function App() {
             onSend={onSend}
           />
         </animated.div>
-        {(centered || fading) && !locked && (
+        {(centered || fading) && !locked && !imageOnly && (
           <Starters
             ref={tiles}
             leavingAt={centered ? undefined : tilesTop.current}

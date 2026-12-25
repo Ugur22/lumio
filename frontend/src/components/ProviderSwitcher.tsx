@@ -21,6 +21,8 @@ interface Props {
   onManage: () => void;
 }
 
+const IMAGE_ONLY = "Each message becomes a picture. Switch to another provider to chat.";
+
 export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManage }: Props) {
   const { data } = useProfiles();
   const chat = useChat(chatId).data;
@@ -71,6 +73,7 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
     onPickWithWindows: pick,
     onManage,
   };
+  const chipModel = active.image_only ? "Images only" : modelProps.current;
   const providerSelect = (
     <Select
       variant="compact"
@@ -89,13 +92,13 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
         <button
           type="button"
           disabled={chatId !== null && !chat}
-          aria-label={`Provider and model: ${profileLabel(active)}, ${modelProps.current}`}
+          aria-label={`Provider and model: ${profileLabel(active)}, ${chipModel}`}
           onClick={() => setSheetOpen(true)}
           // The pill is visually small, so the pseudo-element extends the tap area to 44px.
           className={`relative inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-muted after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] hover:text-text disabled:opacity-60 ${focusRing}`}
         >
           <span className="truncate">
-            {profileLabel(active)} · {modelProps.current}
+            {profileLabel(active)} · {chipModel}
           </span>
           <ChevronDownIcon width={12} height={12} aria-hidden="true" className="flex-none" />
         </button>
@@ -110,6 +113,8 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
             {providerSelect}
             {active.managed ? (
               <p className="text-[13px]">The free trial uses {active.model}. You can pick a model once you add your own provider.</p>
+            ) : active.image_only ? (
+              <p className="text-[13px]">{IMAGE_ONLY}</p>
             ) : (
               <InlineModelPicker
                 {...modelProps}
@@ -143,6 +148,10 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
         // Listing models is a provider action the trial does not allow, so the model is shown, not offered.
         <span className="truncate" title="Fixed during the free trial">
           {active.model}
+        </span>
+      ) : active.image_only ? (
+        <span className="truncate" title={IMAGE_ONLY}>
+          {chipModel}
         </span>
       ) : (
         <ModelPicker

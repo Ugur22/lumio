@@ -187,8 +187,8 @@ export const api = {
   generateImage: (id: string, imageId: string, price: number | null, prompt: string) =>
     request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt }) }),
   // Adds a price card to reply `seq`. Without `prompt`, the scene writer model describes it.
-  pictureScene: (id: string, seq: number, prompt?: string) =>
-    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt }) }),
+  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string) =>
+    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt, edit_of: editOf }) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),

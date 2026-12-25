@@ -35,6 +35,8 @@ class ProposedImage(ApiModel):
     price: float | None
     # A provider's replacement prompt is sent as is, without the chat's cast and style.
     suggested: bool = False
+    # The picture of this chat that is sent along to be changed; None draws a new one.
+    edit_of: str | None = None
     # Asked for with "Picture this scene": the chat model did not write it, so its history leaves it out.
     scene: bool = False
     # Shown on the card, such as why the description is the user's own message.
@@ -53,6 +55,8 @@ class SceneRequest(ApiModel):
     seq: int = Field(ge=0)
     # Use this description instead of asking the writer, to redo a picture.
     prompt: str | None = Field(default=None, max_length=1500)
+    # With `prompt`: change this picture instead of drawing a new one. Left out, a redo follows the picture it repeats.
+    edit_of: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -87,6 +91,10 @@ class IllustrationSettings(ApiModel):
     image_budget: ImageBudget = 0
     # Show each picture's price and wait for a click, for clients that can (NewMessage.confirm_images).
     image_confirm: bool = True
+    # With Illustrate on, make pictures only when the user asks, instead of at scenic moments of the reply.
+    image_on_request: bool = False
+    # Id of the images-only provider whose ModelArk key is used; "" means the key saved with this provider.
+    image_key_profile: str = Field(default="", max_length=32)
     # Who writes the description for "Picture this scene": a provider id and a model, or "" to choose automatically.
     scene_writer: str = Field(default="", max_length=64)
     scene_writer_model: str = Field(default="", max_length=120)

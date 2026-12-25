@@ -839,6 +839,11 @@ export interface components {
              * @default true
              */
             image_confirm?: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile?: string;
             /** Image Model */
             image_model?: string | null;
             /**
@@ -847,6 +852,11 @@ export interface components {
              * @enum {string}
              */
             image_moderation?: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request?: boolean;
             /**
              * Image Provider
              * @default profile
@@ -942,6 +952,10 @@ export interface components {
          * @description A stored image. The bytes live in `images_dir`, so chat files stay small.
          */
         ImageRef: {
+            /** Created */
+            created: string | null;
+            /** Edit Of */
+            edit_of: string | null;
             /** Id */
             id: string;
             /**
@@ -1199,6 +1213,11 @@ export interface components {
              * @default true
              */
             image_confirm?: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile?: string;
             /** Image Model */
             image_model?: string | null;
             /**
@@ -1207,6 +1226,16 @@ export interface components {
              * @enum {string}
              */
             image_moderation?: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request?: boolean;
+            /**
+             * Image Only
+             * @default false
+             */
+            image_only?: boolean;
             /**
              * Image Provider
              * @default profile
@@ -1290,6 +1319,11 @@ export interface components {
              * @default true
              */
             image_confirm: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile: string;
             /** Image Model */
             image_model: string | null;
             /**
@@ -1298,6 +1332,16 @@ export interface components {
              * @enum {string}
              */
             image_moderation: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request: boolean;
+            /**
+             * Image Only
+             * @default false
+             */
+            image_only: boolean;
             /**
              * Image Provider
              * @default profile
@@ -1364,6 +1408,8 @@ export interface components {
          * @description An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.
          */
         ProposedImage: {
+            /** Edit Of */
+            edit_of: string | null;
             /** Id */
             id: string;
             /**
@@ -1416,6 +1462,8 @@ export interface components {
         };
         /** SceneRequest */
         SceneRequest: {
+            /** Edit Of */
+            edit_of?: string | null;
             /** Prompt */
             prompt?: string | null;
             /** Seq */

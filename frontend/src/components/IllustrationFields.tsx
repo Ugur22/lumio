@@ -7,22 +7,72 @@ import { CheckboxField, Select, TextField, focusRing } from "./ui";
 const fixedSizes: Profile["image_size"][] = ["1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"];
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 
-interface Props {
+type Form = ReturnType<typeof illustrationForm>;
+interface FormProps {
+  form: Form;
+  onChange: (form: Form) => void;
+}
+
+function SizeField({ form, onChange, sizes }: FormProps & { sizes: string[] }) {
+  return (
+    <Field className="flex flex-col gap-1">
+      <Label className="text-[13px] font-medium">Image size</Label>
+      <Select value={form.size} onChange={(value) => onChange({ ...form, size: value as Profile["image_size"] })} options={options(sizes)} />
+    </Field>
+  );
+}
+
+function BudgetField({ form, onChange, className }: FormProps & { className?: string }) {
+  return (
+    <TextField fieldClassName={className} label="Image budget" type="number" min={0} step={1} required
+      description="Images per chat this session. Set to 0 for unlimited."
+      value={form.budget} onChange={(e) => onChange({ ...form, budget: e.target.value })} />
+  );
+}
+
+function ConfirmField({ form, onChange }: FormProps) {
+  return (
+    <CheckboxField className="sm:col-span-2" label="Ask before generating"
+      description="Shows the price of each picture and waits for your click."
+      checked={form.confirm} onChange={(value) => onChange({ ...form, confirm: value })} />
+  );
+}
+
+// The settings of a provider without a chat model.
+export function ImageOnlyFields(props: FormProps) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <p className="text-[13px] text-muted sm:col-span-2">
+        Your message goes straight to Seedream 5.5 at BytePlus, about $0.02 per image. It draws only: it can&apos;t chat and doesn&apos;t
+        see earlier messages, so describe the whole picture each time.
+      </p>
+      <SizeField {...props} sizes={fixedSizes} />
+      <BudgetField {...props} />
+      <ConfirmField {...props} />
+    </div>
+  );
+}
+
+const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture, $0.028 to change one. BytePlus receives the picture prompt with matching cast and style, and the picture being changed. Chat stays with your chat provider.";
+
+interface Props extends FormProps {
   name: string;
   // Only Venice and ModelArk are sent a size, and only Venice a moderation level.
   venice: boolean;
   configured: boolean;
-  form: ReturnType<typeof illustrationForm>;
-  onChange: (form: Props["form"]) => void;
   error?: string;
 }
 
 export function IllustrationFields({ name, venice, configured, form, onChange, error }: Props) {
-  const { direct, model, size, budget, moderation, arkKey, confirm, writer, writerModel } = form;
-  const writers = (useProfiles().data?.profiles ?? []).filter((p) => !p.managed).map((p) => ({ value: p.id, label: p.name }));
+  const { direct, model, size, moderation, arkKey, keyFrom, writer, writerModel } = form;
+  const profiles = useProfiles().data?.profiles ?? [];
+  const sharedKeys = profiles.filter((p) => p.image_only).map((p) => ({ value: p.id, label: `Use the key of ${p.name}` }));
+  const sharing = sharedKeys.some((k) => k.value === keyFrom);
+  const writers = profiles.filter((p) => !p.managed && !p.image_only).map((p) => ({ value: p.id, label: p.name }));
   function selectProvider(next: boolean) {
     if (next === direct) return;
-    onChange({ ...form, direct: next, arkKey: "", size: next && !fixedSizes.includes(size) ? "1024x1024" : size });
+    // A Seedream provider that is already set up saves pasting its key again.
+    onChange({ ...form, direct: next, arkKey: "", keyFrom: next && !configured ? (sharedKeys[0]?.value ?? "") : keyFrom, size: next && !fixedSizes.includes(size) ? "1024x1024" : size });
   }
   return (
     <>
@@ -36,11 +86,20 @@ export function IllustrationFields({ name, venice, configured, form, onChange, e
           ))}
         </div>
       </div>
-      {direct ? (
+      {direct && sharedKeys.length > 0 && (
+        <Field className="flex flex-col gap-1">
+          <Label className="text-[13px] font-medium">ModelArk key</Label>
+          <Select value={sharing ? keyFrom : ""} onChange={(value) => onChange({ ...form, keyFrom: value, arkKey: "" })}
+            options={[...sharedKeys, { value: "", label: "Use a separate key" }]} />
+        </Field>
+      )}
+      {direct && sharing ? (
+        <p className="text-[12px] text-muted">{SEEDREAM_NOTE}</p>
+      ) : direct ? (
         <TextField label="ModelArk API key" type="password" autoComplete="off" spellCheck={false}
           placeholder={configured ? "Saved · enter a new key to replace" : "Paste your BytePlus API key"}
-          value={arkKey} onChange={(e) => onChange({ ...form, arkKey: e.target.value })} error={error}
-          description="Seedream 5.5 · about $0.02 per image. BytePlus receives the illustration prompt, including matching cast and style. Chat stays with your chat provider." />
+          value={arkKey} onChange={(e) => onChange({ ...form, arkKey: e.target.value, keyFrom: "" })} error={error}
+          description={SEEDREAM_NOTE} />
       ) : (
         <TextField label="Image model (optional)" error={error} value={model}
           onChange={(e) => onChange({ ...form, model: e.target.value })}
@@ -52,11 +111,7 @@ export function IllustrationFields({ name, venice, configured, form, onChange, e
           <summary className="cursor-pointer text-sm font-medium">Illustrations</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {(direct || venice) && (
-              <Field className="flex flex-col gap-1">
-                <Label className="text-[13px] font-medium">Image size</Label>
-                <Select value={size} onChange={(value) => onChange({ ...form, size: value as Profile["image_size"] })}
-                  options={options(direct ? fixedSizes : ["auto", "256x256", "512x512", ...fixedSizes])} />
-              </Field>
+              <SizeField form={form} onChange={onChange} sizes={direct ? fixedSizes : ["auto", "256x256", "512x512", ...fixedSizes]} />
             )}
             {!direct && venice && (
               <Field className="flex flex-col gap-1">
@@ -65,12 +120,11 @@ export function IllustrationFields({ name, venice, configured, form, onChange, e
                   options={options(["low", "auto"])} />
               </Field>
             )}
-            <TextField fieldClassName={direct ? "" : "sm:col-span-2"} label="Image budget" type="number" min={0} step={1} required
-              description="Images per chat this session. Set to 0 for unlimited."
-              value={budget} onChange={(e) => onChange({ ...form, budget: e.target.value })} />
-            <CheckboxField className="sm:col-span-2" label="Ask before generating"
-              description="Shows the price of each picture and waits for your click."
-              checked={confirm} onChange={(value) => onChange({ ...form, confirm: value })} />
+            <BudgetField form={form} onChange={onChange} className={direct ? "" : "sm:col-span-2"} />
+            <ConfirmField form={form} onChange={onChange} />
+            <CheckboxField className="sm:col-span-2" label="Only when I ask"
+              description="With Illustrate on, the chat model makes or changes a picture when you ask for it, not at every scenic moment."
+              checked={form.onRequest} onChange={(value) => onChange({ ...form, onRequest: value })} />
             <Field className="flex flex-col gap-1">
               <Label className="text-[13px] font-medium">Scene writer</Label>
               <Select value={writers.some((w) => w.value === writer) ? writer : ""} onChange={(value) => onChange({ ...form, writer: value, writerModel: "" })}

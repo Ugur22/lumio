@@ -62,7 +62,7 @@ def test_a_changed_price_asks_again(api, scene):
 
 
 def test_an_unknown_price_can_be_accepted(api, scene, monkeypatch):
-    monkeypatch.setattr(illustration, "price", lambda profile, key: None)
+    monkeypatch.setattr(illustration, "price", lambda profile, key, edit=False: None)
     [offer] = propose(api, scene)["proposed_images"]
     assert offer["price"] is None
     assert generate(api, scene, offer).status_code == 200

@@ -193,12 +193,13 @@ def test_the_api_documents_the_new_routes(trial_on):
     assert "trial_api_key" not in json.dumps(schema)
 
 
-def test_a_provider_list_is_capped_at_five(api):
+def test_a_provider_list_is_capped_at_ten(api):
+    assert providers.MAX_PROFILES == 10
     have = len(api.get("/api/profiles").json()["profiles"])  # the env key's legacy profile counts
     for n in range(providers.MAX_PROFILES - have):
         assert api.post("/api/profiles", json={"name": f"P{n}", "base_url": "https://api.example.com/v1", "model": "m"}).status_code == 201
 
-    assert api.post("/api/profiles", json={"name": "P6", "base_url": "https://api.example.com/v1", "model": "m"}).status_code == 409
+    assert api.post("/api/profiles", json={"name": "One too many", "base_url": "https://api.example.com/v1", "model": "m"}).status_code == 409
 
 
 def test_a_busy_hasher_answers_503_without_saying_whether_the_user_exists(monkeypatch):

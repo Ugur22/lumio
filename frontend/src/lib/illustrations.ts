@@ -7,6 +7,8 @@ export interface Illustration {
   id: string;
   url: string;
   prompt: string | null;
+  // The picture this one was changed from, when it was not drawn from scratch.
+  editOf?: string | null;
 }
 
 export type Segment =

@@ -462,6 +462,12 @@
             "title": "Image Confirm",
             "type": "boolean"
           },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -482,6 +488,11 @@
             ],
             "title": "Image Moderation",
             "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
           },
           "image_provider": {
             "default": "profile",
@@ -751,6 +762,29 @@
       "ImageRef": {
         "description": "A stored image. The bytes live in `images_dir`, so chat files stay small.",
         "properties": {
+          "created": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -787,7 +821,9 @@
           "id",
           "media_type",
           "prompt",
-          "scene"
+          "scene",
+          "edit_of",
+          "created"
         ],
         "title": "ImageRef",
         "type": "object"
@@ -1379,6 +1415,12 @@
             "title": "Image Confirm",
             "type": "boolean"
           },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1399,6 +1441,16 @@
             ],
             "title": "Image Moderation",
             "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
+          },
+          "image_only": {
+            "default": false,
+            "title": "Image Only",
+            "type": "boolean"
           },
           "image_provider": {
             "default": "profile",
@@ -1596,6 +1648,12 @@
             "title": "Image Confirm",
             "type": "boolean"
           },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1616,6 +1674,16 @@
             ],
             "title": "Image Moderation",
             "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
+          },
+          "image_only": {
+            "default": false,
+            "title": "Image Only",
+            "type": "boolean"
           },
           "image_provider": {
             "default": "profile",
@@ -1752,6 +1820,8 @@
           "image_moderation",
           "image_budget",
           "image_confirm",
+          "image_on_request",
+          "image_key_profile",
           "scene_writer",
           "scene_writer_model",
           "id",
@@ -1762,6 +1832,7 @@
           "vision",
           "context_window",
           "image_model",
+          "image_only",
           "modelark_configured",
           "image_warning",
           "configured",
@@ -1776,6 +1847,17 @@
       "ProposedImage": {
         "description": "An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.",
         "properties": {
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1846,6 +1928,7 @@
           "size",
           "price",
           "suggested",
+          "edit_of",
           "scene",
           "note"
         ],
@@ -1900,6 +1983,18 @@
       },
       "SceneRequest": {
         "properties": {
+          "edit_of": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
           "prompt": {
             "anyOf": [
               {

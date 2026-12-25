@@ -44,7 +44,7 @@ export function useProposalActions(chatId: string) {
         call: () => api.generateImage(chatId, o.id, o.price, useProposals.getState().edits[o.id] ?? o.prompt),
       }))),
     skip: (offer: ProposedImage) => run("skipping", [{ key: offer.id, call: () => api.skipImage(chatId, offer.id) }]),
-    picture: (seq: number, prompt?: string) =>
-      run("writing", [{ key: sceneKey(chatId, seq), call: () => api.pictureScene(chatId, seq, prompt) }]),
+    picture: (seq: number, prompt?: string, editOf?: string) =>
+      run("writing", [{ key: sceneKey(chatId, seq), call: () => api.pictureScene(chatId, seq, prompt, editOf) }]),
   };
 }

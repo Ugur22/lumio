@@ -11,9 +11,9 @@ from openai import OpenAIError
 
 import images
 import storage
-from app import auth, illustration, jobs, providers, runtime, scene
+from app import auth, illustration, jobs, providers, runtime, scene, story
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
-from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals
+from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow
 
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 
@@ -50,9 +50,6 @@ def put_cast(chat_id: ChatId, user: CurrentUser, session: SessionId, name: str, 
     return illustration.session(chat_id, session).view(brief)
 
 
-BUDGET_REACHED = "Illustration budget reached. Raise it in Visuals to continue."
-
-
 def find_placeholder(chat: Chat, field: str, image_id: str) -> tuple[int, FailedImage | ProposedImage]:
     match = next(((i, p) for i, m in enumerate(chat.messages) for p in getattr(m, field) if p.id == image_id), None)
     if not match:
@@ -76,14 +73,15 @@ def chat_edit(chat_id: str, user: UserView) -> Iterator[storage.Lease]:
 
 def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, brief: VisualBrief) -> illustration.Illustrator:
     return illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
-                                             user, brief, illustration.session(chat_id, session))
+                                             user, brief, chat_id, session)
 
 
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
-                 worker: illustration.Illustrator, from_scene: bool = False) -> Chat:
+                 worker: illustration.Illustrator, offer: ProposedImage | None = None) -> Chat:
     """Saves what came of a failed or proposed image. The new file is deleted again if the chat cannot be updated."""
     if isinstance(result, ImageData):
-        result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(update={"prompt": prompt, "scene": from_scene})
+        result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(
+            update={"prompt": prompt} | ({"scene": offer.scene, "edit_of": offer.edit_of, "created": utcnow()} if offer else {}))
     budget = worker.profile.image_budget
     try:
         note = worker.usage.note(budget)
@@ -112,12 +110,12 @@ def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: 
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         if propose:
             if worker.usage.full(profile.image_budget):
-                raise HTTPException(409, BUDGET_REACHED)
+                raise HTTPException(409, illustration.BUDGET_REACHED)
             quote = illustration.proposal(profile, worker.key, failure.suggested_prompt, suggested=True)
             return runtime.db.replace_placeholder(lease, seq, image_id, quote)
         result = worker.generate(failure.suggested_prompt, suggested=True)
         if result is None and not worker.usage.note(profile.image_budget):
-            raise HTTPException(409, BUDGET_REACHED)
+            raise HTTPException(409, illustration.BUDGET_REACHED)
         return store_result(lease, seq, image_id, result, failure.prompt, worker)
 
 
@@ -141,8 +139,10 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         profile = providers.profile_for(chat, user)
         if not profile.image_model or providers.is_trial(profile):
             raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+        if offer.edit_of:
+            illustration.require_edits(profile)
         worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
-        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested).model_copy(
+        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of).model_copy(
             update={"id": offer.id, "note": offer.note, "scene": offer.scene})
         if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
             raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
@@ -150,15 +150,15 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
             runtime.db.replace_placeholder(lease, seq, image_id, current)
         if current != offer or body.price != offer.price:
             raise HTTPException(409, "The price or image model changed. Check the card and generate again.")
-        prompt = offer.prompt if body.prompt is None else scene.one_line(body.prompt)
+        prompt = offer.prompt if body.prompt is None else story.one_line(body.prompt)
         if not prompt:
             raise HTTPException(422, "Describe the picture first.")
-        result = worker.generate(prompt, suggested=offer.suggested)
+        result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested)
         if result is None:
-            raise HTTPException(409, BUDGET_REACHED)
+            raise HTTPException(409, illustration.BUDGET_REACHED)
         if isinstance(result, FailedImage) and not result.suggested_prompt:
             raise HTTPException(502, failure_text(result))
-        return store_result(lease, seq, image_id, result, prompt, worker, offer.scene)
+        return store_result(lease, seq, image_id, result, prompt, worker, offer)
 
 
 OWN_WORDS = ("The writer model gave no usable description, so this is taken from your own message. Edit it before you generate, "
@@ -175,11 +175,22 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
         profile = providers.profile_for(chat, user)
         if not profile.image_model or providers.is_trial(profile):
             raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+        prompt, note = story.one_line(body.prompt or ""), None
+        # A redo starts from the description of a picture of this reply: it is a change if that one was, and as much the
+        # chat model's own. Clients that predate changes do not send edit_of.
+        repeated = next((r for r in chat.messages[body.seq].images if prompt and r.prompt and story.one_line(r.prompt) == prompt
+                         and body.edit_of in (None, r.edit_of)), None)
+        edit_of = body.edit_of or (repeated.edit_of if repeated else None)
+        if edit_of:
+            illustration.require_edits(profile)
+            if not any(ref.id == edit_of for ref in story.pictures(chat)):
+                raise HTTPException(404, "The picture to change is no longer in this chat.")
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         if worker.usage.full(profile.image_budget):
-            raise HTTPException(409, BUDGET_REACHED)
-        prompt, note = scene.one_line(body.prompt or ""), None
+            raise HTTPException(409, illustration.BUDGET_REACHED)
         if not prompt:
+            if edit_of:
+                raise HTTPException(422, "Say what to change first.")
             writer = scene.writer_for(profile, user)
             try:
                 prompt = scene.write_brief(providers.get_client(writer, user), writer.model, scene.scene_text(chat, body.seq))
@@ -192,7 +203,8 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
                 prompt, note = scene.own_words(chat, body.seq), OWN_WORDS
         if not prompt:
             raise HTTPException(422, "There is nothing to picture in this reply.")
-        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT]).model_copy(update={"note": note, "scene": True})
+        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_of=edit_of).model_copy(
+            update={"note": note, "scene": repeated.scene if repeated else True})
         return runtime.db.add_proposal(lease, body.seq, offer)
 
 

@@ -35,7 +35,7 @@ TRIAL_PROMPT_CHARS = 60_000
 # DeepSeek thinks unless told not to, and hidden reasoning eats the clamped max_tokens, leaving an empty reply.
 TRIAL_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 TRIAL_MAX_CHATS = 50
-MAX_PROFILES = 5
+MAX_PROFILES = 10
 VENICE_HOST = "api.venice.ai"
 
 
@@ -75,6 +75,11 @@ def no_provider(user: UserView) -> HTTPException:
 
 def is_trial(profile: Profile) -> bool:
     return isinstance(profile, profile_store.TrialProfile)
+
+
+def require_chat_model(profile: Profile, purpose: str) -> None:
+    if profile.image_only:
+        raise HTTPException(409, f"{profile.name} only makes pictures. Switch this chat to a chat provider to {purpose}.")
 
 
 def active_profile(user: UserView) -> Profile:
@@ -253,11 +258,12 @@ def sniff_media_type(raw: bytes) -> str | None:
     return None
 
 
-def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str) -> ImageData:
+def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | None = None) -> ImageData:
+    """Draws `prompt`, or with `source` (a data URL, ModelArk only) changes that picture as it says."""
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
     payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
     if profile.image_provider == "modelark":
-        payload.update(size=profile.image_size)
+        payload.update(size=profile.image_size, **({"extra_body": {"image": source}} if source else {}))
     elif is_venice(profile):
         # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
         payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})

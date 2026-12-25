@@ -4,7 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, TrialStatus } from "../types";
-import { bodyOf, json, mockFetch, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
+import { bodyOf, json, mockFetch, modelsRefreshed, ownProfile, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
 import { ProvidersDialog } from "./ProvidersDialog";
 
 beforeEach(() => {
@@ -16,32 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const trialProfile = {
-  id: "trial",
-  name: "internal-trial-name",
-  base_url: "https://managed.example/v1",
-  model: "deepseek-flash",
-  needs_key: false,
-  configured: true,
-  last4: null,
-  source: "server",
-  key_store: "keychain",
-  vision: false,
-  image_model: null,
-  image_provider: "profile",
-  profile_image_model: null,
-  modelark_configured: false,
-  image_size: "1024x1024",
-  image_budget: 0,
-  image_confirm: true,
-  scene_writer: "",
-  scene_writer_model: "",
-  image_moderation: "low",
-  image_warning: null,
-  context_window: null,
-  managed: true,
-} satisfies Profile;
-const ownProfile = { ...trialProfile, id: "own", name: "Groq", base_url: "https://api.groq.com/openai/v1", model: "llama", needs_key: true, last4: "wxyz", source: "keychain", managed: false } satisfies Profile;
+const trialProfile = { ...ownProfile, id: "trial", name: "internal-trial-name", base_url: "https://managed.example/v1", model: "deepseek-flash", needs_key: false, last4: null, source: "server", managed: true } satisfies Profile;
 
 const running: TrialStatus = { enrolled: true, limit: 5, used: 2, remaining: 3, ended: false };
 const ended: TrialStatus = { enrolled: true, limit: 5, used: 5, remaining: 0, ended: true };
@@ -117,6 +92,7 @@ it("switches illustration providers independently and remembers the original mod
   });
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await modelsRefreshed();
   await user.click(screen.getByRole("button", { name: "ModelArk" }));
   const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
@@ -138,6 +114,7 @@ it("saves the choice to stop asking before each picture", async () => {
   const fetch = mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", models: [], profiles: [venice] }) : json({}, 404)));
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await modelsRefreshed();
   await user.click(screen.getByText("Illustrations"));
   const ask = screen.getByRole("checkbox", { name: "Ask before generating" });
   expect(ask.getAttribute("aria-checked")).toBe("true");
@@ -159,6 +136,7 @@ it("keeps the ModelArk key after a failed save so it can be sent again", async (
   });
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await modelsRefreshed();
   await user.click(screen.getByRole("button", { name: "ModelArk" }));
   await user.type(screen.getByLabelText("ModelArk API key"), "stub-direct");
   const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
@@ -177,6 +155,7 @@ it.each([["https://api.venice.ai/api/v1", true], ["https://api.x.ai/v1", false]]
   mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", models: [], profiles: [own] }) : json({}, 404)));
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await modelsRefreshed();
   await user.click(screen.getByText("Illustrations"));
   expect(Boolean(screen.queryByText("Image size"))).toBe(shown);
   expect(Boolean(screen.queryByText("Moderation"))).toBe(shown);

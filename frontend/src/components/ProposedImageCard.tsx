@@ -1,3 +1,4 @@
+import { imageUrl } from "../api";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { imageModelName, priceLabel, totalPrice } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
@@ -15,10 +16,13 @@ export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: Pr
   return (
     <figure className="my-4 max-w-[62ch] space-y-3 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]">
       <figcaption className="flex items-center gap-2 font-medium">
-        <ImageIcon width={18} height={18} aria-hidden="true" /> Illustration ready to generate
+        <ImageIcon width={18} height={18} aria-hidden="true" /> {offer.edit_of ? "Picture change ready to generate" : "Illustration ready to generate"}
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
-      <TextArea aria-label="Picture description" rows={3} maxLength={1500} value={prompt} disabled={busy}
+      {offer.edit_of && (
+        <img src={imageUrl(chatId, offer.edit_of)} alt="The picture that will be changed" className="max-h-28 rounded-lg border border-border" />
+      )}
+      <TextArea aria-label={offer.edit_of ? "What to change" : "Picture description"} rows={3} maxLength={1500} value={prompt} disabled={busy}
         onChange={(e) => useProposals.setState((s) => ({ edits: { ...s.edits, [offer.id]: e.target.value } }))} />
       <p className="text-xs text-muted">{imageModelName(offer.model)} · {offer.size}</p>
       <div className="flex flex-wrap items-center gap-3">

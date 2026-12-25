@@ -16,7 +16,7 @@ afterEach(() => {
 
 const offer = (digit: string, price: number | null = 0.02): ProposedImage => ({
   id: digit.repeat(32), profile_id: "p", image_provider: "modelark", prompt: `scene ${digit}`,
-  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false, scene: false, note: null,
+  model: "dola-seedream-5-5-261028", size: "1024x1024", price, suggested: false, edit_of: null, scene: false, note: null,
 });
 const generatePath = (o: ProposedImage) => `/api/chats/c/images/${o.id}/generate`;
 

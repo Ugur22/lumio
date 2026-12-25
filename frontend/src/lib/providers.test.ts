@@ -8,6 +8,7 @@ describe("detectPreset", () => {
     ["sk-ant-api03-abc", "anthropic"],
     ["gsk_abc", "groq"],
     ["xai-abc123", "xai"],
+    ["ak_abc123", "abliteration"],
     ["sk-proj-abc", "openai"],
     ["sk-abc", "openai"],
   ])("%s -> %s", (key, id) => {

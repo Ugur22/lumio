@@ -146,6 +146,7 @@ def summarize_chat(chat_id: ChatId, user: CurrentUser):
     profile = providers.profile_for(chat, user)
     if providers.is_trial(profile):
         raise HTTPException(403, "Summaries are not available during the free trial.")
+    providers.require_chat_model(profile, "summarize it")
     client = providers.get_client(profile, user)
     transcript = "\n\n".join(
         f"{m.role}: {web.clip(m.content.strip(), story.SUMMARY_MESSAGE_CHARS)}" for m in chat.messages[chat.summary_upto : upto]
@@ -247,41 +248,49 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             system, history = providers.trial_prompt(chat, body)
         if body.images and not profile.vision:
             raise HTTPException(422, f"{profile.name} can't read images. Switch to a vision-capable provider.")
-        illustrate = body.illustrate and not trial
+        illustrate = (body.illustrate or profile.image_only) and not trial
         if illustrate and not profile.image_model:
             raise HTTPException(422, f"{profile.name} has no image model. Set one in Providers.")
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
+        edits = illustrate and illustration.can_edit(profile)
+        sources, notes, query = [], [], None
         worker = None
         if illustrate:
             brief = runtime.db.get_visuals(chat_id, owner=user.id)
-            worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, illustration.session(chat_id, session))
+            worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
             worker.confirm = body.confirm_images and profile.image_confirm
+            worker.pictures = story.pictures(chat) if edits else []
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.
             call = providers.reserve_trial(user)
-            sources, notes, query = [], [], None
             messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": body.content}]
             sampling = providers.trial_sampling(chat)
+        elif profile.image_only:
+            if worker.usage.full(profile.image_budget):
+                raise HTTPException(409, illustration.BUDGET_REACHED)
+            # Pasted links and the Web toggle are ignored: there is no model to read a page.
+            stream = illustration.DirectReply(body.content)
         else:
             # Gathered before the model call; the pages are plain prompt text, so any provider works.
             tavily_key = secret_store.get_key(profile_store.tavily_account(user)) if body.web else None
-            query = None
             if tavily_key and body.content.strip():
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
             # A picture-only turn can also be blank when the budget blocked it or the provider rejected it.
-            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate))
+            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits))
             uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            messages = [{"role": "system", "content": story.system_for(chat, body.content, illustrate)}, *history]
+            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits)
+            messages = [{"role": "system", "content": system}, *history]
             sampling = providers.sampling_params(chat)
-        try:
-            stream = providers.open_stream(client, profile, messages, sampling)
-        except OpenAIError as e:
-            raise HTTPException(502, providers.client_error(e, key))
+        if not profile.image_only:
+            try:
+                stream = providers.open_stream(client, profile, messages, sampling)
+            except OpenAIError as e:
+                raise HTTPException(502, providers.client_error(e, key))
     except storage.ChatNotFound:
         lease.release()
         if call:

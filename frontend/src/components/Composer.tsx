@@ -14,10 +14,11 @@ import { continueList, shiftList, type Edit } from "../lib/lists";
 import { ACCEPT_ATTR, prepareImage, rejectReason, type Attachment } from "../lib/images";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { trialBanner } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, PlusIcon, SendIcon, SparklesIcon, StopIcon } from "./icons";
-import { AddSheet, chip, Tip, toolBase, toolOff, toolOn, TrialBannerView } from "./ComposerParts";
+import { CloseIcon, PlusIcon, SendIcon, StopIcon } from "./icons";
+import { AddSheet, chip, Thumbs, TrialBannerView } from "./ComposerParts";
+import { ComposerTools } from "./ComposerTools";
 import type { TrialStatus } from "../types";
-import { Button, PressButton } from "./ui";
+import { PressButton } from "./ui";
 
 export interface ComposerHandle {
   focus: () => void;
@@ -38,6 +39,8 @@ interface Props {
   illustrationToggle?: [boolean, (on: boolean) => void];
   // The active provider is the free trial's: no images, web search or illustrations, and the count shows above the card.
   managed?: boolean;
+  // The active provider only makes pictures: every message is a picture's description, and the tools do not apply.
+  imageOnly?: boolean;
   trial?: TrialStatus;
   // Opens Providers; offered when the trial has ended.
   onAddProvider?: () => void;
@@ -56,7 +59,7 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, managed = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, managed = false, imageOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
@@ -100,21 +103,24 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
       setValue(text);
       input.current?.focus();
     },
-    enableWeb: () => setWeb(!managed && !locked),
+    enableWeb: () => setWeb(!plain && !locked),
     openPicker,
   }));
 
+  // No tools at all; what was switched on for another provider must neither show nor be sent.
+  const plain = managed || imageOnly;
   // Images picked on a vision model and then left behind by a provider switch can't be sent.
   const blocked = !vision && attachments.length > 0;
   const banner = managed ? trialBanner(trial) : null;
   // Sending would only bounce off a 402, so the button says no before the request does.
   const ended = banner?.kind === "ended";
-  // The toggles are hidden for the trial, so a leftover "on" from another provider must neither show nor be sent.
-  const webOn = web && !managed;
+  const webOn = web && !plain;
   const ready = (value.trim() !== "" || attachments.length > 0) && !disabled && !locked && !blocked && !ended && preparing === 0;
   const inList = /^\s*([-*]|\d+\.) +\S/.test(value.slice(value.lastIndexOf("\n") + 1));
   const unsupported = managed
     ? "Images are not part of the free trial. Add your own provider to use them."
+    : imageOnly
+    ? `${providerName ?? "This provider"} draws from text only, so images can't be attached.`
     : `${providerName ?? "This provider"} can't read images. Switch to a vision-capable provider, or turn on "Can read images" for it in Providers.`;
 
   function openPicker() {
@@ -166,7 +172,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     setAttachments([]);
     setNotice(null);
     // A leftover "on" from a provider without an image model must not reach the server (it answers 422).
-    onSend(text, sending, webOn, canIllustrate && !managed && illustrate);
+    onSend(text, sending, webOn, imageOnly || (canIllustrate && !managed && illustrate));
   }
 
   function apply(e: KeyboardEvent<HTMLTextAreaElement>, edit: Edit | null) {
@@ -263,37 +269,9 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
             {vision ? "Drop images to attach" : managed ? "Images are not part of the free trial" : `${providerName ?? "This provider"} can't read images`}
           </div>
         )}
-        {(attachments.length > 0 || preparing > 0) && (
-          <ul className="mb-2 flex flex-wrap gap-2 px-1 pt-1" aria-label="Attached images">
-            {attachments.map((a, i) => (
-              <li key={a.id} className="group/thumb relative">
-                <img
-                  src={a.preview}
-                  alt={`Attached image ${i + 1}`}
-                  className="size-16 rounded-lg border border-border object-cover"
-                />
-                <Button variant="bare"
-                  type="button"
-                  aria-label={`Remove image ${i + 1}`}
-                  onClick={() => remove(a.id)}
-                  className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-border bg-surface text-muted shadow-soft hover:text-text"
-                >
-                  <CloseIcon width={11} height={11} />
-                </Button>
-              </li>
-            ))}
-            {Array.from({ length: preparing }, (_, i) => (
-              <li
-                key={`prep-${i}`}
-                role="status"
-                aria-label="Preparing image"
-                className="size-16 animate-pulse rounded-lg border border-border bg-bubble"
-              />
-            ))}
-          </ul>
-        )}
+        <Thumbs attachments={attachments} preparing={preparing} onRemove={remove} />
         <div className={phone ? "flex items-end gap-1" : undefined}>
-          {phone && !managed && (
+          {phone && !plain && (
             <PressButton
               type="button"
               aria-label="Add to message"
@@ -311,7 +289,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                 Web on <CloseIcon width={12} height={12} />
               </button>
             )}
-            {phone && !managed && canIllustrate && illustrate && (
+            {phone && !plain && canIllustrate && illustrate && (
               <button type="button" aria-label="Turn off illustrate" onClick={() => setIllustrate(false)} className={chip}>
                 Illustrate on <CloseIcon width={12} height={12} />
               </button>
@@ -331,6 +309,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
               placeholder={
                 locked
                   ? "Add a provider to start chatting"
+                  : imageOnly
+                  ? "Describe the picture you want…"
                   : attachments.length > 0
                   ? "Ask something about the image…"
                   : webOn
@@ -347,74 +327,9 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         {!phone && (
           <div className="mt-1 flex items-center justify-between gap-2">
             <div className="relative flex min-w-0 items-center gap-1">
-              {!managed && (
-              <>
-              <div className="group/tip flex-none">
-                <PressButton
-                  type="button"
-                  aria-pressed={web}
-                  disabled={locked}
-                  aria-label="Search the web"
-                  aria-describedby="web-tip"
-                  onClick={() => setWeb((on) => !on)}
-                  hover={1.04}
-                  press={0.94}
-                  className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${web ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
-                >
-                  <GlobeIcon />
-                  {web && <span className="text-[13px] font-medium">Web on</span>}
-                </PressButton>
-                <Tip id="web-tip" title={web ? "Web search is on" : "Search the web"}>
-                  {web
-                    ? "Each message is looked up online first. Click to turn it off."
-                    : "Looks your message up online and reads the top results before answering. Links you paste are always read."}
-                </Tip>
-              </div>
-              {canIllustrate && (
-                <div className="group/tip flex-none">
-                  <PressButton
-                    type="button"
-                    aria-pressed={illustrate}
-                    disabled={locked}
-                    aria-label="Illustrate the reply"
-                    aria-describedby="illustrate-tip"
-                    onClick={() => setIllustrate(!illustrate)}
-                    hover={1.04}
-                    press={0.94}
-                    className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${illustrate ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
-                  >
-                    <SparklesIcon />
-                    {illustrate && <span className="text-[13px] font-medium">Illustrate on</span>}
-                  </PressButton>
-                  <Tip id="illustrate-tip" title={illustrate ? "Illustrations are on" : "Illustrate the reply"}>
-                    {illustrate
-                      ? "Pictures are added between the paragraphs of each reply. Click to turn it off."
-                      : "Adds pictures between the paragraphs of the reply. Needs an image model, and each picture is a separate image request to your provider."}
-                  </Tip>
-                </div>
-              )}
-              <div className="group/tip flex-none">
-                {/* aria-disabled, not disabled: it must stay focusable so keyboard users can read why it is off. */}
-                <PressButton
-                  type="button"
-                  aria-label="Attach images"
-                  aria-disabled={!vision}
-                  disabled={locked}
-                  aria-describedby="image-tip"
-                  onClick={openPicker}
-                  hover={vision ? 1.04 : 1}
-                  press={vision ? 0.94 : 1}
-                  className={`${toolBase} ${toolOff} w-8 disabled:cursor-not-allowed disabled:opacity-50 ${vision ? "" : "cursor-not-allowed opacity-50"}`}
-                >
-                  <PaperclipIcon />
-                </PressButton>
-                <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
-                  {vision
-                    ? "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
-                    : unsupported}
-                </Tip>
-              </div>
-              </>
+              {!plain && (
+                <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
+                  canIllustrate={canIllustrate} vision={vision} unsupported={unsupported} locked={locked} onAttach={openPicker} />
               )}
             </div>
             {sendButton}
@@ -434,7 +349,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         />
       </div>
       <AddSheet
-        open={phone && !managed && sheet}
+        open={phone && !plain && sheet}
         onClose={() => setSheet(false)}
         vision={vision}
         providerName={providerName}

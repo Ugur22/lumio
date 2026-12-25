@@ -4,9 +4,24 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BeforeValidator, Field, SecretStr, StringConstraints, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from api_model import ApiModel as ApiModel
+from models_accounts import ExchangeBody as ExchangeBody
+from models_accounts import InviteCheck as InviteCheck
+from models_accounts import InviteCheckBody as InviteCheckBody
+from models_accounts import InviteCreate as InviteCreate
+from models_accounts import InviteCreated as InviteCreated
+from models_accounts import InviteItem as InviteItem
+from models_accounts import LOCAL_USER as LOCAL_USER
+from models_accounts import LoginBody as LoginBody
+from models_accounts import Password as Password
+from models_accounts import PasswordChange as PasswordChange
+from models_accounts import RegisterBody as RegisterBody
+from models_accounts import TokenLogin as TokenLogin
+from models_accounts import TrialStatus as TrialStatus
+from models_accounts import UserView as UserView
+from models_accounts import Username as Username
 from models_visuals import AcceptImage as AcceptImage
 from models_visuals import Appearance as Appearance
 from models_visuals import CastName as CastName
@@ -75,6 +90,10 @@ class ImageRef(ApiModel):
     prompt: str | None = None
     # See ProposedImage.scene.
     scene: bool = False
+    # See ProposedImage.edit_of.
+    edit_of: str | None = None
+    # When it was made, if that was after its message: a redo or a card accepted later. None means together with it.
+    created: datetime | None = None
 
 
 class TextPart(ApiModel):
@@ -196,6 +215,8 @@ class Profile(IllustrationSettings):
     context_window: int | None = Field(default=None, ge=1000)
     # Model for POST /images/generations; None means the provider can't illustrate replies.
     image_model: str | None = Field(default=None, max_length=120)
+    # Has no chat model: a message is the picture's description and goes straight to the image model. Set when created only.
+    image_only: bool = False
 
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
@@ -244,6 +265,8 @@ class NewProfile(IllustrationSettings):
     vision: bool = False
     context_window: int | None = Field(default=None, ge=1000)
     image_model: str | None = Field(default=None, max_length=120)
+    # The server fills in the URL and models of such a provider itself (see illustration.pin_image_only).
+    image_only: bool = False
     key: SecretStr | None = None
 
     _url = field_validator("base_url")(lambda cls, v: clean_base_url(v))
@@ -308,96 +331,6 @@ class NewMessage(ApiModel):
         if not self.content.strip() and not self.images:
             raise ValueError("Write a message or attach an image")
         return self
-
-
-def _lower(value):
-    return value.lower() if isinstance(value, str) else value
-
-
-# Stored lowercased; uniqueness is case-insensitive.
-Username = Annotated[str, BeforeValidator(_lower), StringConstraints(pattern=r"^[a-z0-9_-]{3,32}$")]
-Password = Annotated[SecretStr, Field(min_length=10, max_length=128)]
-
-
-class UserView(ApiModel):
-    id: str
-    username: str
-    is_admin: bool
-
-
-# Without a deployment (local dev, main.py, tests) there is one fixed user and no login.
-LOCAL_USER = UserView(id="local", username="local", is_admin=True)
-
-
-class RegisterBody(ApiModel):
-    username: Username
-    password: Password
-    invite: SecretStr = Field(min_length=1, max_length=256)
-
-
-class InviteCreate(ApiModel):
-    kind: Literal["trial", "account"]
-    note: str | None = Field(default=None, max_length=80)
-
-
-class InviteCreated(ApiModel):
-    id: str
-    code: str  # returned only here: just its hash is stored
-    kind: Literal["trial", "account"]
-    note: str | None
-    created: str
-    expires: str
-
-
-class InviteItem(ApiModel):
-    id: str
-    kind: Literal["trial", "account"]
-    note: str | None
-    created: str
-    expires: str
-    status: Literal["unused", "used", "expired", "revoked"]
-    used_at: str | None
-
-
-class InviteCheckBody(ApiModel):
-    invite: SecretStr = Field(min_length=1, max_length=256)
-
-
-class InviteCheck(ApiModel):
-    valid: bool
-    kind: Literal["trial", "account"] | None = None
-    reason: Literal["used", "expired", "revoked", "unknown"] | None = None
-
-
-class LoginBody(ApiModel):
-    # No format rules here: a malformed name must fail like a wrong one, not with a different status.
-    username: Annotated[str, BeforeValidator(_lower), Field(min_length=1, max_length=128)]
-    password: SecretStr = Field(min_length=1, max_length=1024)
-
-
-class TokenLogin(ApiModel):
-    token: str
-    user: UserView
-
-
-class ExchangeBody(ApiModel):
-    # No length rules here: any bad code or verifier must fail with the one generic 400, not a validation error.
-    code: str
-    verifier: str
-
-
-class PasswordChange(ApiModel):
-    current_password: SecretStr = Field(min_length=1, max_length=1024)
-    new_password: Password
-
-
-class TrialStatus(ApiModel):
-    enrolled: bool
-    limit: int
-    used: int
-    remaining: int
-    # Used up, or the operator switched trials off: either way the user's own provider is what is left.
-    ended: bool
 
 
 class WebKey(ApiModel):

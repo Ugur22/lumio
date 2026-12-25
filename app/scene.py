@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 import web
 from app import providers
 from app.logs import log
+from app.story import one_line
 from models import Chat, Profile, UserView
 
 VENICE_WRITER = "venice-uncensored-1-2"
@@ -47,11 +48,6 @@ _NOTE = re.compile(r"(?:^|(?<=[.;\n]))\s*(?:please note\b|note that\b|(?:note|di
 _REFUSAL = re.compile(r"^(?=.*\b(?:can['’]t|cannot|unable to|not able to|won['’]t)\s+(?:\w+\s+)?(?:assist|help|create|generate|provide|fulfil+|comply|draw|produce|depict)\b)"
                       r"(?:(?:i['’]m|i am) (?:very |so |really )?sorry|sorry|i apologi[sz]e|unfortunately|i can(?:['’]t|not)|(?:i['’]m|i am) (?:unable|not able)|i won['’]t)\b", re.I)
 _NEGATION = re.compile(r"^(?:none|no|nothing|nobody|no one|n/?a)$", re.I)
-
-
-def one_line(text: str) -> str:
-    # The brackets would end the picture directive this text stands in for in the chat history.
-    return " ".join(text.replace("[[", "").replace("]]", "").split())
 
 
 def clean(text: str) -> str:
@@ -101,7 +97,8 @@ def writer_for(chat_profile: Profile, user: UserView) -> Profile:
     # Never the free trial: its key is the operator's, and only counted chat calls may use it.
     if providers.is_trial(chat_profile):
         raise HTTPException(409, "Pictures are not part of the free trial.")
-    profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p)]
+    providers.require_chat_model(chat_profile, "describe a scene")
+    profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p) and not p.image_only]
     chosen = next((p for p in profiles if p.id == chat_profile.scene_writer), None)
     writer = chosen or next((p for p in profiles if providers.is_venice(p)), chat_profile)
     default = VENICE_WRITER if providers.is_venice(writer) else writer.model
