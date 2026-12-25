@@ -291,7 +291,7 @@ class Illustrator:
     offered: itertools.count = field(default_factory=itertools.count)
     chat_id: str = ""
     pictures: list[ImageRef] = field(default_factory=list)
-    start_brainstorm: Callable[[str], Brainstorm] | None = None
+    start_brainstorm: Callable[[str, str | None], Brainstorm] | None = None
 
     @classmethod
     def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, chat_id: str, session_id: str):
@@ -302,16 +302,31 @@ class Illustrator:
             client = providers.client_for(MODELARK_URL, key)
         return cls(client, profile, key, user.id, brief, session(chat_id, session_id), chat_id=chat_id)
 
-    def resolve(self, directive: str) -> tuple[str, str | None]:
-        match = _EDIT.fullmatch(directive) if can_edit(self.profile) else None
+    def edit_request(self, text: str) -> tuple[int, str, str | None] | None:
+        match = _EDIT.fullmatch(text)
         if not match:
-            return directive, None
+            return None
         number = int(match[1] or match[2])
-        if not 1 <= number <= len(self.pictures):
+        known = 1 <= number <= len(self.pictures)
+        return number, match[3].strip(), self.pictures[number - 1].id if known else None
+
+    def resolve(self, directive: str) -> tuple[str, str | None]:
+        edit = self.edit_request(directive) if can_edit(self.profile) else None
+        if not edit:
+            return directive, None
+        number, change, picture_id = edit
+        if not picture_id:
             raise LookupError(f"There is no picture #{number} in this chat to change.")
-        if not match[3].strip():
+        if not change:
             raise LookupError(f"What to change about picture #{number} was not described.")
-        return match[3].strip(), self.pictures[number - 1].id
+        return change, picture_id
+
+    def picture_to_improve(self, idea: str) -> tuple[str, str | None]:
+        edit = self.edit_request(idea)
+        if not edit:
+            return idea, None
+        _, change, picture_id = edit
+        return change, picture_id if can_edit(self.profile) else None
 
     def missing(self, prompt: str, why: str) -> FailedImage:
         return FailedImage(id=uuid.uuid4().hex, profile_id=self.profile.id, image_provider=self.profile.image_provider, prompt=prompt,

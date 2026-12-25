@@ -5,7 +5,7 @@ from fake_upstream import IMAGE_REQUESTS, QUESTION_REPLIES, QUESTIONS, RECEIVED,
 from test_illustrate import events, post
 
 from app import brainstorm, story
-from models import Brainstorm
+from models import Brainstorm, Chat
 
 ASK = "a lighthouse keeper, but let's work it out first [[fake:brainstorm]]"
 
@@ -176,3 +176,31 @@ def test_only_the_first_brainstorm_of_a_reply_asks_the_model(api, scene, monkeyp
     calls = len(RECEIVED)
     message = begin(api, scene)
     assert len(RECEIVED) == calls + 2 and message["content"].strip() == f"[[img:{message['brainstorm']['id']}]]"
+
+
+@pytest.mark.parametrize("on_request", [True, False])
+def test_the_chat_model_gets_one_consistent_instruction(on_request):
+    system = story.system_for(Chat(id="a" * 32), "hello", True, on_request=on_request, brainstorm=True)
+    assert story.BRAINSTORM_NOTE in system and story.BRAINSTORM_REMINDER in system
+    assert story.ON_REQUEST_REMINDER not in system and "ask at most one or two questions" not in system
+    assert system.endswith(story.TALK_REMINDER if on_request else story.SCENES_REMINDER)
+
+
+def test_questions_win_over_pictures_in_the_same_reply(api, scene, monkeypatch):
+    monkeypatch.setattr("fake_upstream.BRAINSTORM_PIECES", ["[[image: a dog]]\n\n[[image: brainstorm: a cat]]\n\n[[image: a cow]]"])
+    message = begin(api, scene)
+    assert not message["proposed_images"] and message["content"].strip() == f"[[img:{message['brainstorm']['id']}]]"
+
+
+def test_the_model_sees_that_it_started_questions_before(api, scene):
+    begin(api, scene)
+    post(api, scene, content="and now?", illustrate=True, brainstorm=True)
+    assert any("[[image: brainstorm: a lighthouse keeper]]" in str(m["content"]) for m in RECEIVED[-1]["messages"])
+    post(api, scene, content="and now?", illustrate=True)
+    assert not any("brainstorm:" in str(m["content"]) for m in RECEIVED[-1]["messages"])
+
+
+def test_pictures_after_the_questions_are_dropped_without_a_warning(api, scene, monkeypatch):
+    monkeypatch.setattr("fake_upstream.BRAINSTORM_PIECES", ["[[image: brainstorm: a cat]]" + "\n\n[[image: a cow]]" * 5])
+    seen = events(post(api, scene, content=ASK, illustrate=True, confirm_images=True, brainstorm=True))
+    assert seen[-1][1]["messages"][-1]["brainstorm"] and "illustration_failed" not in [name for name, _ in seen]

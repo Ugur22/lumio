@@ -117,6 +117,17 @@
             "title": "Description Due",
             "type": "boolean"
           },
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -149,6 +160,7 @@
         "required": [
           "id",
           "idea",
+          "edit_of",
           "steps",
           "offer_id",
           "description_due"

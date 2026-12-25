@@ -39,7 +39,17 @@ describe("smoke journey", () => {
     cy.contains("h3", "What moment are we in?").should("be.visible");
     cy.wait(600);
     cy.screenshot("brainstorm-question", { capture: "viewport" });
-    cy.contains("button", "A storm is arriving").click();
+    cy.intercept("POST", "/api/chats/*/brainstorm", (req) => { req.on("response", (res) => { res.setDelay(500); }); }).as("answer");
+    cy.get('section[aria-label="Picture brainstorm"]').then(($card) => {
+      const before = $card[0]!.offsetHeight;
+      cy.contains("button", "A storm is arriving").click();
+      cy.contains("Thinking about your picture").should("be.visible");
+      cy.contains("h3", "What moment are we in?").should("be.visible");
+      cy.get('section[aria-label="Picture brainstorm"]').invoke("outerHeight").should("be.gte", before - 1);
+      cy.screenshot("brainstorm-loading", { capture: "viewport" });
+      cy.contains("h3", "What else belongs in it?").should("be.visible");
+      cy.get('section[aria-label="Picture brainstorm"]').invoke("outerHeight").should("be.gte", before - 1);
+    });
     cy.contains("h3", "What else belongs in it?").should("be.visible");
     cy.contains("button", "A ship far out").click();
     cy.screenshot("brainstorm-several", { capture: "viewport" });

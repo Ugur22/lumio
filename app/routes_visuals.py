@@ -75,6 +75,12 @@ def picture_profile(chat: Chat, user: UserView) -> Profile:
     return profile
 
 
+def require_editable(profile: Profile, chat: Chat, picture_id: str) -> None:
+    illustration.require_edits(profile)
+    if not any(ref.id == picture_id for ref in story.pictures(chat)):
+        raise HTTPException(404, "The picture to change is no longer in this chat.")
+
+
 def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, brief: VisualBrief) -> illustration.Illustrator:
     return illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
                                              user, brief, chat_id, session)
@@ -191,9 +197,7 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
         repeated = redone_picture(chat.messages[body.seq].images, prompt, body.edit_of) if prompt else None
         edit_of = body.edit_of or (repeated.edit_of if repeated else None)
         if edit_of:
-            illustration.require_edits(profile)
-            if not any(ref.id == edit_of for ref in story.pictures(chat)):
-                raise HTTPException(404, "The picture to change is no longer in this chat.")
+            require_editable(profile, chat, edit_of)
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         worker.usage.require_room(profile.image_budget)
         if not prompt:

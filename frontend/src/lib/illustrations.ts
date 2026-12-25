@@ -16,9 +16,11 @@ export type Segment =
   | { kind: "failed"; failure: FailedImage }
   | { kind: "proposed"; offer: ProposedImage }
   | { kind: "brainstorm"; storm: Brainstorm }
-  | { kind: "pending" };
+  | { kind: "pending" }
+  | { kind: "asking" };
 
 const MARKER = /\[\[(?:image:[\s\S]*?|img:([0-9a-f]{32}))\]\]/g;
+const BRAINSTORM = /^\[\[image:\s*brainstorm\s*(?::|\]\])/i;
 const OPENERS = ["[[image:", "[[img:"];
 
 // While streaming, a directive may be cut mid-way ("[[ima"); drop that tail so it never flashes as text.
@@ -42,14 +44,16 @@ export function splitReply(content: string, known: Illustration[], streaming: bo
     if (text.trim() !== "") out.push({ kind: "text", text });
   };
 
+  const markers = [...source.matchAll(MARKER)];
+  const firstBrainstorm = markers.find((m) => BRAINSTORM.test(m[0]));
   let last = 0;
-  for (const m of source.matchAll(MARKER)) {
+  for (const m of markers) {
     pushText(source.slice(last, m.index));
     last = m.index + m[0].length;
     const id = m[1];
     if (id === undefined) {
       // A directive still in the text: the picture is on its way while streaming, stale otherwise.
-      if (streaming && illustrate) out.push({ kind: "pending" });
+      if (streaming && illustrate && (!firstBrainstorm || m === firstBrainstorm)) out.push({ kind: firstBrainstorm ? "asking" : "pending" });
       continue;
     }
     const illustration = byId.get(id);

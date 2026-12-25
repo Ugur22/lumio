@@ -737,6 +737,8 @@ export interface components {
              * @default false
              */
             description_due: boolean;
+            /** Edit Of */
+            edit_of: string | null;
             /** Id */
             id: string;
             /**

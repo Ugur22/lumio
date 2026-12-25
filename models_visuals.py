@@ -55,6 +55,7 @@ class Brainstorm(ApiModel):
 
     id: str
     idea: str = ""
+    edit_of: str | None = None
     steps: list[BrainstormStep] = []
     offer_id: str | None = None
     description_due: bool = False

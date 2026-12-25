@@ -279,12 +279,12 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             if tavily_key and body.content.strip():
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
-            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits))
+            brainstorms = bool(worker and worker.start_brainstorm)
+            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits, brainstorms))
             uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits,
-                                      brainstorm=bool(worker and worker.start_brainstorm))
+            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms)
             messages = [{"role": "system", "content": system}, *history]
             sampling = providers.sampling_params(chat)
         if not profile.image_only:

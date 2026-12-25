@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 import web
 from app import scene
 from app.logs import log
-from app.story import prompt_line
+from app.story import pictures, prompt_line
 from models import Brainstorm, Chat
 from models_visuals import BrainstormOption, BrainstormStep
 
@@ -28,6 +28,7 @@ options: {MAX_OPTIONS} options, each with a label of at most five words and a hi
 Rules:
 - Ask about what changes the picture most and is still open: the moment, the subject, the setting, what else is there, the mood or light, the style.
 - Build on the earlier answers. Never ask again about something the idea, the conversation or an answer already settles.
+- When the user is improving an existing picture, ask only what to change about it, starting with what bothers them most, and offer changes as options. Everything else stays as it is.
 - Make the options clearly different from each other and specific to this idea. No "other" option: the app adds one.
 - Write in the language the user writes in.
 
@@ -62,9 +63,19 @@ def idea_of(directive: str) -> str | None:
     return prompt_line(match[1] or "") if match else None
 
 
-def next_step(client: OpenAI, model: str, context: str, storm: Brainstorm) -> BrainstormStep | None:
+def existing_picture(chat: Chat, storm: Brainstorm) -> str:
+    made = {ref.id: ref for ref in pictures(chat)}
+    prompts, ref = [], made.pop(storm.edit_of, None)
+    while ref:
+        prompts.append(prompt_line(ref.prompt or ""))
+        ref = made.pop(ref.edit_of, None)
+    return ", then changed: ".join(filter(None, reversed(prompts)))
+
+
+def next_step(client: OpenAI, model: str, chat: Chat, context: str, storm: Brainstorm) -> BrainstormStep | None:
     asked = "\n".join(f"Q: {s.question}\nA: {', '.join(s.answers)}" for s in storm.steps if s.answers)
-    text = "\n\n".join(filter(None, [context, f"Picture idea: {storm.idea or 'see the conversation'}", asked]))
+    existing = f"The existing picture they want to improve: {existing_picture(chat, storm) or 'see the conversation'}" if storm.edit_of else ""
+    text = "\n\n".join(filter(None, [context, existing, f"Picture idea: {storm.idea or 'see the conversation'}", asked]))
     # Room for models that think first.
     answer = scene.ask_json(client, model, QUESTION_PROMPT, text, RESPONSE_FORMAT, max_tokens=2000)
     try:
@@ -82,11 +93,11 @@ def next_step(client: OpenAI, model: str, context: str, storm: Brainstorm) -> Br
                           options=list(options.values())[:MAX_OPTIONS])
 
 
-def start(client: OpenAI, model: str, chat: Chat, content: str, idea: str) -> Brainstorm:
-    storm = Brainstorm(id=uuid.uuid4().hex, idea=idea[:500])
+def start(client: OpenAI, model: str, chat: Chat, content: str, idea: str, edit_of: str | None = None) -> Brainstorm:
+    storm = Brainstorm(id=uuid.uuid4().hex, idea=idea[:500], edit_of=edit_of)
     context = "\n".join(filter(None, [scene.scene_text(chat, len(chat.messages) - 1), f"user: {web.clip(scene.clean_markers(content), scene.SCENE_CHARS)}"]))
     try:
-        if step := next_step(client, model, context, storm):
+        if step := next_step(client, model, chat, context, storm):
             storm.steps.append(step)
     except (OpenAIError, ValueError):
         log.warning("The model %s gave no first question for a picture brainstorm", model)

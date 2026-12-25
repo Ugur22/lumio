@@ -138,13 +138,7 @@ async def stream_reply(
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
         ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | Brainstorm | None:
-        nonlocal brainstorming
-        if illustrate.start_brainstorm and (idea := idea_of(directive)) is not None:
-            if brainstorming:
-                return None
-            brainstorming = True
-            return await run_in_threadpool(illustrate.start_brainstorm, idea)
+    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | None:
         try:
             prompt, edit_of = illustrate.resolve(directive)
             data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt, edit_of)
@@ -165,12 +159,21 @@ async def stream_reply(
 
     def start_images(final: bool = False) -> None:
         # A directive split across chunks starts once its `]]` arrives; one still open is looked at again with the next chunk.
-        nonlocal scanned
+        nonlocal scanned, brainstorming
         text = "".join(parts)
         events, pending = scan_directives(text, scanned, final)
         scanned = pending if pending is not None else (events[-1][1] if events else scanned)
         for start, end, prompt in events:
-            if prompt is None:
+            idea = idea_of(prompt) if prompt and illustrate.start_brainstorm else None
+            if brainstorming:
+                pass
+            elif idea is not None:
+                brainstorming = True
+                task = asyncio.ensure_future(run_in_threadpool(illustrate.start_brainstorm, *illustrate.picture_to_improve(idea)))
+                tasks.append(task)
+                slots.append((start, end, task))
+                continue
+            elif prompt is None:
                 dropped(text[start + len(OPENER) : end].strip(), "the picture description was never closed")
             elif not prompt or len(tasks) >= MAX_ILLUSTRATIONS:
                 # Removed on purpose, so the client is told instead of left with a skeleton that never fills.
@@ -271,17 +274,18 @@ async def stream_reply(
         proposals: list[ProposedImage] = []
         storm: Brainstorm | None = None
         if illustrate:
+            storm = next((t.result() for t in tasks if isinstance(t.result(), Brainstorm)), None)
             out, last = [], 0
             for start, end, task in slots:
                 ref = task.result() if task else None
+                if storm and isinstance(ref, ProposedImage):
+                    ref = None
                 out += [raw[last:start], f"[[img:{ref.id}]]" if ref else ""]
                 if isinstance(ref, FailedImage):
                     failures.append(ref)
                 elif isinstance(ref, ProposedImage):
                     proposals.append(ref)
-                elif isinstance(ref, Brainstorm):
-                    storm = ref
-                elif ref:
+                elif isinstance(ref, ImageRef):
                     reply_images.append(ref)
                 last = end
             out.append(raw[last:])

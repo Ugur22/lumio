@@ -1,6 +1,7 @@
 import pytest
 from conftest import FakeStream
-from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS
+from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, RECEIVED
+from test_brainstorm import answer
 from test_illustrate import PNG, events, post
 from test_image_confirm import active_path
 from test_scene import accept, picture
@@ -196,3 +197,28 @@ def test_the_talk_first_rules_belong_to_only_when_i_ask(api, scene, agent):
 def test_a_reply_that_only_talks_makes_nothing(agent):
     message = agent("Rainy or sunny? I can make it when you are ready.", confirm_images=True)
     assert not message["proposed_images"] and not message["images"] and not IMAGE_REQUESTS
+
+
+def test_an_existing_picture_is_improved_with_questions(api, scene, agent):
+    source = agent("[[image: a man in a red hat]]")["images"][0]["id"]
+    storm = agent("[[image: brainstorm: edit #1: the light is off]]", confirm_images=True, brainstorm=True)["brainstorm"]
+    assert (storm["edit_of"], storm["idea"]) == (source, "the light is off") and story.BRAINSTORM_EDIT_NOTE in agent.seen[-1][0]["content"]
+    assert "they want to improve: a man in a red hat" in RECEIVED[-1]["messages"][-1]["content"]
+    seq = len(api.get(f"/api/chats/{scene}").json()["messages"]) - 1
+    [offer] = answer(api, scene, storm, 0, "warmer", finish=True, seq=seq).json()["messages"][-1]["proposed_images"]
+    assert offer["edit_of"] == source and offer["price"] == 0.028
+    assert offer["prompt"] == "the light is off. Moment: warmer. Keep everything else the same."
+    agent("Fine.", brainstorm=True)
+    assert any("[[image: brainstorm: edit #1: the light is off]]" in str(m["content"]) for m in agent.seen[-1])
+
+
+def test_questions_about_a_changed_picture_know_how_it_started(api, scene, agent):
+    agent("[[image: a man in a red hat]]")
+    agent("[[image: edit #1: make the hat blue]]")
+    agent("[[image: brainstorm: edit #2: too dull]]", confirm_images=True, brainstorm=True)
+    assert "they want to improve: a man in a red hat, then changed: make the hat blue" in RECEIVED[-1]["messages"][-1]["content"]
+
+
+def test_an_unknown_picture_number_starts_plain_questions(api, scene, agent):
+    storm = agent("[[image: brainstorm: edit #7: the light is off]]", confirm_images=True, brainstorm=True)["brainstorm"]
+    assert storm["edit_of"] is None and storm["idea"] == "the light is off"

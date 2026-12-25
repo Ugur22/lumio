@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useProposals } from "../store/proposals";
 import { bodyOf, json, mockFetch, renderWithClient } from "../test/helpers";
 import type { Brainstorm } from "../types";
+import { ReplyBody } from "./ReplyBody";
 import { Turn } from "./Turn";
 
 beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, busy: {} }));
@@ -20,13 +21,13 @@ const moment = { topic: "Moment", question: "What moment are we in?", multi: fal
 const extras = { topic: "Also there", question: "What else belongs in it?", multi: true, answers: [], options: [
   { label: "Gulls", hint: "Movement" }, { label: "A ship", hint: "" }] };
 
-function show(storm: Partial<Brainstorm>, answer = () => json({ id: "c", profile_id: null })) {
+function show(storm: Partial<Brainstorm>, answer: () => Response | Promise<Response> = () => json({ id: "c", profile_id: null })) {
   const fetch = mockFetch((url) => {
     if (url === "/api/profiles") return json({ active: null, profiles: [] });
     return url === PATH ? answer() : json({ id: "c", profile_id: null });
   });
   renderWithClient(<Turn question="q" reply={{ kind: "text", content: `Let's see.\n\n[[img:${id}]]`, chatId: "c", seq: 1,
-    brainstorm: { id, idea: "a keeper", steps: [], offer_id: null, description_due: false, ...storm } }} />);
+    brainstorm: { id, idea: "a keeper", edit_of: null, steps: [], offer_id: null, description_due: false, ...storm } }} />);
   return fetch;
 }
 const button = (name: string) => screen.getByRole("button", { name });
@@ -119,4 +120,60 @@ it("moves the focus to the question it opens, but not on load", async () => {
   expect(document.activeElement).toBe(document.body);
   await userEvent.click(button("Change Moment: midnight"));
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: moment.question }));
+});
+
+it("keeps the question and the choice in place while the next one is written", async () => {
+  let reply: (response: Response) => void = () => undefined;
+  show({ steps: [moment] }, () => new Promise<Response>((resolve) => { reply = resolve; }));
+  await userEvent.click(option(/^A storm is arriving/));
+  expect(screen.getByRole("heading", { name: moment.question })).toBeTruthy();
+  expect(option(/^A storm is arriving/).getAttribute("aria-pressed")).toBe("true");
+  expect((option(/^The morning after/) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toContain("Thinking about your picture");
+  reply(json({ id: "c", profile_id: null }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+});
+
+it("keeps a reopened answer in view while its change is sent", async () => {
+  let reply: (response: Response) => void = () => undefined;
+  show({ steps: [{ ...moment, answers: ["midnight"] }, extras] }, () => new Promise<Response>((resolve) => { reply = resolve; }));
+  await userEvent.click(button("Change Moment: midnight"));
+  await userEvent.click(option(/^A storm is arriving/));
+  expect(screen.getByRole("heading", { name: moment.question })).toBeTruthy();
+  reply(json({ id: "c", profile_id: null }));
+  expect(await screen.findByRole("heading", { name: extras.question })).toBeTruthy();
+});
+
+it("shows a question being written instead of a picture", () => {
+  renderWithClient(<ReplyBody chatId="c" content="Let's see.\n\n[[image: brainstorm: a cat]]" streaming confirm />);
+  expect(screen.getByRole("region", { name: "Picture brainstorm" })).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Preparing illustration" })).toBeNull();
+});
+
+it("shows which picture is being improved", () => {
+  const source = "a".repeat(32);
+  show({ steps: [moment], edit_of: source });
+  expect(screen.getByAltText("The picture that will be changed").getAttribute("src")).toBe(`/api/chats/c/images/${source}`);
+});
+
+it("does not promise another question while a description is retried", async () => {
+  show({ steps: [{ ...moment, answers: ["midnight"] }], description_due: true }, () => new Promise<Response>(() => undefined));
+  await userEvent.click(button("Try again"));
+  expect(screen.getByRole("status").textContent).toContain("Thinking about your picture");
+  expect(screen.queryByText(/^Question/)).toBeNull();
+});
+
+it("gives up the kept height when the card gets another width", async () => {
+  let width = 400;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(500);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+  show({ steps: [moment] });
+  const box = () => screen.getByRole("heading").parentElement as HTMLElement;
+  await userEvent.click(option(/^A storm is arriving/));
+  fireEvent(window, new Event("resize"));
+  expect(box().style.minHeight).toBe("500px");
+  width = 700;
+  fireEvent(window, new Event("resize"));
+  expect(box().style.minHeight).toBe("");
+  vi.restoreAllMocks();
 });

@@ -1,10 +1,10 @@
-import { imageUrl } from "../api";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { imageModelName, priceLabel, totalPrice } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
 import { ImageIcon } from "./icons";
+import { SourcePicture } from "./SourcePicture";
 import { Button, TextArea } from "./ui";
 
 export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: ProposedImage }) {
@@ -20,7 +20,7 @@ export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: Pr
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
       {offer.edit_of && (
-        <img src={imageUrl(chatId, offer.edit_of)} alt="The picture that will be changed" className="max-h-28 rounded-lg border border-border" />
+        <SourcePicture chatId={chatId} id={offer.edit_of} />
       )}
       <TextArea aria-label={offer.edit_of ? "What to change" : "Picture description"} className="w-full" rows={3} maxLength={1500} value={prompt} disabled={busy}
         onChange={(e) => useProposals.setState((s) => ({ edits: { ...s.edits, [offer.id]: e.target.value } }))} />

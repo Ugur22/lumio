@@ -58,19 +58,25 @@ ILLUSTRATE_NOTE = (
     "instead of describing it."
 )
 
-ON_REQUEST_NOTE = (
-    "You are a creative partner who can also make real pictures. Talking is the default: chat, answer questions, and when the "
-    "user is exploring an idea, brainstorm with them. Suggest options, give your opinion, ask at most one or two questions, "
-    "and do not make a picture or say that you are making one. Mentioning an idea, a subject or a style, or answering your "
-    "question, is not yet a request for a picture. "
+_PARTNER = "You are a creative partner who can also make real pictures. Talking is the default: chat, answer questions, "
+_TALK_IDEAS_OVER = (
+    "and when the user is exploring an idea, brainstorm with them. Suggest options, give your opinion, ask at most one or two "
+    "questions, and do not make a picture or say that you are making one. Mentioning an idea, a subject or a style, or answering "
+    "your question, is not yet a request for a picture. "
+)
+_WHEN_UNSURE_TALK = "A clear request needs no further questions. When you are unsure, keep talking and offer to make it. "
+_ON_REQUEST = (
     "Make one only when the user's latest message clearly asks for it, such as 'create it', 'draw this', 'make an image of', "
-    "'show me', 'change the hat to blue', or a yes to your offer to make it. A clear request needs no further questions. When "
-    "you are unsure, keep talking and offer to make it. "
+    "'show me', 'change the hat to blue', or a yes to your offer to make it. "
+)
+_PICTURE_LINE = (
     "Only then put a line of the form [[image: <description>]] alone on its own line, with at most a sentence or two "
     "around it. The image model sees only that line, not the conversation, so describe the whole picture: subjects, setting, "
     "light and style, including everything settled while talking. Make one picture per request unless the user asks for more, "
     "at most three. Never draw or mock a picture with HTML, a code fence or text, and write no other markup for images."
 )
+ON_REQUEST_NOTE = _PARTNER + _TALK_IDEAS_OVER + _ON_REQUEST + _WHEN_UNSURE_TALK + _PICTURE_LINE
+ON_REQUEST_BRAINSTORM_NOTE = _PARTNER + "give your opinion and share ideas. " + _ON_REQUEST + _PICTURE_LINE
 
 # Last in the prompt, because a chat full of earlier picture lines pulls a model into writing one in every reply.
 ON_REQUEST_REMINDER = (
@@ -87,14 +93,34 @@ EDIT_NOTE = (
 )
 
 BRAINSTORM_NOTE = (
-    "When the user wants a picture but asks to work it out, think it through or brainstorm first, or wants one while the idea is "
-    "still vague, do not ask the questions yourself. Write at most two short sentences and then the line "
-    "[[image: brainstorm: <their idea so far, in one sentence>]] alone on its own line, and no other picture line. The app then "
-    "asks them multiple-choice questions one at a time and makes the description from the answers. Do not use it when "
-    "they clearly describe what to make, or when they are not after a picture."
+    "You can also work a picture out together with the user. The app then asks them multiple-choice questions one at a time and "
+    "writes the description from the answers. To start that, write at most two short sentences and then the line "
+    "[[image: brainstorm: <what is settled about the picture so far, in one sentence>]] alone on its own line, with no other "
+    "picture line. The app writes the questions, so do not ask or list them yourself. "
+    "Judge what the user is after from the whole conversation, in whatever language and words they use:\n"
+    "- They are heading for a picture and choices that would change it a lot are still open, or they want to think it through "
+    "with you: start the questions. They need not ask for questions. Whenever you would ask what the picture should look like, "
+    "or suggest options for it, start them instead.\n"
+    "- They ask for a picture, or for a change to one, and it is clear enough to draw from their words or the conversation, or they "
+    "want it now without more talk: write the normal picture line.\n"
+    "- What they want to think through is not a picture, such as a plot, a plan, a text, code or a problem, or they are only "
+    "talking, however vividly they describe something: reply normally, without starting the questions. The word brainstorm says nothing about whether it is about a picture.\n"
+    "- They already answered the questions for this picture: do not start them again unless they want to rethink it."
 )
 
-BRAINSTORM_REMINDER = "The brainstorm line is allowed whenever they want to work out a picture with you."
+BRAINSTORM_EDIT_NOTE = (
+    "The questions also work for a picture in the list below. When the user is not happy with one, or wants to look at it "
+    "together, and what should change is still open, write [[image: brainstorm: edit #N: <what they want to improve>]]. When "
+    "they already said what to change, use the edit line."
+)
+
+BRAINSTORM_REMINDER = (
+    "Before replying, judge from the conversation and the user's latest message what they want now. They want a picture and "
+    "important choices are still open: the [[image: brainstorm: ...]] line. They ask for a picture or a change to one, and it is clear "
+    "enough to draw: the normal picture line. "
+)
+TALK_REMINDER = "Neither: just talk, without an [[image: ...]] line, even if your earlier replies had one."
+SCENES_REMINDER = "Neither: illustrate the reply as described above."
 
 NO_IMAGES_NOTE = (
     "No pictures are made for this reply: do not write [[image: ...]] lines or any other picture marker, "
@@ -263,13 +289,19 @@ def picture_list(chat: Chat) -> str:
 def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_request: bool = False, edits: bool = False, brainstorm: bool = False) -> str:
     parts = system_parts(chat, new_input, illustrate)
     if illustrate:
-        parts["system"] += " " + (ON_REQUEST_NOTE if on_request else ILLUSTRATE_NOTE)
-        if brainstorm:
-            parts["system"] += " " + BRAINSTORM_NOTE
-        if edits and (listed := picture_list(chat)):
-            parts["system"] += f" {EDIT_NOTE}\n\nPictures in this chat:\n{listed}"
+        notes = [ILLUSTRATE_NOTE]
         if on_request:
-            parts["reminder"] = ON_REQUEST_REMINDER + (f" {BRAINSTORM_REMINDER}" if brainstorm else "")
+            notes = [ON_REQUEST_BRAINSTORM_NOTE if brainstorm else ON_REQUEST_NOTE]
+            parts["reminder"] = ON_REQUEST_REMINDER
+        if brainstorm:
+            notes.append(BRAINSTORM_NOTE)
+            parts["reminder"] = BRAINSTORM_REMINDER + (TALK_REMINDER if on_request else SCENES_REMINDER)
+        listed = picture_list(chat) if edits else ""
+        if listed:
+            notes += [EDIT_NOTE, BRAINSTORM_EDIT_NOTE] if brainstorm else [EDIT_NOTE]
+        parts["system"] += " " + " ".join(notes)
+        if listed:
+            parts["system"] += f"\n\nPictures in this chat:\n{listed}"
     elif has_picture_markers(chat):
         # The history this chat sends shows no markers when illustrating is off, but say it outright: a model that
         # wrote them in earlier chapters keeps the habit otherwise.
@@ -277,7 +309,7 @@ def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_
     return "\n\n".join(filter(None, parts.values()))
 
 
-def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits: bool = False) -> list[dict]:
+def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits: bool = False, brainstorm: bool = False) -> list[dict]:
     budget = HISTORY_WEB_CHARS
     numbers = {ref.id: n for n, ref in enumerate(pictures(chat), 1)} if edits else {}
     history = []
@@ -291,6 +323,9 @@ def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits
                        for ref in (*m.images, *m.proposed_images) if not ref.scene}
             if illustrate:
                 shown = {i: f"[[image: {prompt}]]" for i, prompt in prompts.items() if prompt}
+                if brainstorm and (storm := m.brainstorm):
+                    about = f"edit #{numbers[storm.edit_of]}: " if storm.edit_of in numbers else ""
+                    shown[storm.id] = f"[[image: brainstorm: {about}{storm.idea}]]"
                 if edits:
                     shown |= {f.id: f"(This picture was asked for but could not be made: {prompt_line(f.prompt)})" for f in m.failed_images}
                 content = _IMG_REF.sub(lambda g: shown.get(g.group(1), ""), content)

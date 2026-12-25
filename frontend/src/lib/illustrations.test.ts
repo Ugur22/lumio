@@ -5,6 +5,13 @@ const ID = "0123456789abcdef0123456789abcdef";
 const pic: Illustration = { id: ID, url: "/img/1", prompt: "a harbour at dusk" };
 
 describe("splitReply", () => {
+  it("waits for questions, not for a picture, when the reply starts a brainstorm", () => {
+    const text = "Let's see.\n\n[[image: a barn]]\n\n[[image: Brainstorm: a cat]]\n\n[[image: brainstorm: a cat]]";
+    expect(splitReply(text, [], true)).toEqual([{ kind: "text", text: "Let's see.\n\n" }, { kind: "asking" }]);
+    expect(splitReply("[[image: a brainstorm: people at a table]]", [], true)).toEqual([{ kind: "pending" }]);
+    expect(splitReply(text, [], true, false)).toEqual([{ kind: "text", text: "Let's see.\n\n" }]);
+  });
+
   it("interleaves text and a known image", () => {
     const out = splitReply(`One.\n\n[[img:${ID}]]\n\nTwo.`, [pic], false);
     expect(out.map((s) => s.kind)).toEqual(["text", "image", "text"]);

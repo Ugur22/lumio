@@ -1,6 +1,6 @@
 import { splitReply, type Illustration } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, ProposedImage } from "../types";
-import { BrainstormCard } from "./BrainstormCard";
+import { BrainstormCard, BrainstormPending } from "./BrainstormCard";
 import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
 import { IllustratingBox } from "./IllustratingBox";
@@ -45,6 +45,7 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], brai
         if (seg.kind === "brainstorm") {
           return chatId && seq !== undefined && <BrainstormCard key={seg.storm.id} chatId={chatId} seq={seq} storm={seg.storm} />;
         }
+        if (seg.kind === "asking") return <BrainstormPending key={i} />;
         if (seg.kind === "pending") {
           return <IllustratingBox key={i} label={confirm ? "Preparing illustration" : undefined} />;
         }
