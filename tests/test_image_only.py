@@ -59,7 +59,7 @@ def test_a_message_becomes_a_priced_card_and_then_the_picture(api, scene, seedre
     assert (offer["prompt"], offer["price"], offer["model"]) == (DRAWN, 0.02, illustration.MODELARK_MODEL) and not IMAGE_REQUESTS
     saved = accept(api, scene, offer).json()["messages"]
     assert saved[0]["content"] == ASK and len(saved[-1]["images"]) == 1
-    assert IMAGE_REQUESTS == [{"model": illustration.MODELARK_MODEL, "prompt": DRAWN, "size": "1024x1024", "response_format": "b64_json"}]
+    assert IMAGE_REQUESTS == [{"model": illustration.MODELARK_MODEL, "prompt": DRAWN, "size": "1024x1024", "response_format": "b64_json", "watermark": False}]
 
 
 def test_a_picture_can_be_redone_from_its_own_description(api, scene, seedream):

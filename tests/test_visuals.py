@@ -253,7 +253,7 @@ def test_modelark_uses_a_separate_key_and_preserves_chat_and_venice(api, scene, 
         assert connections == [(illustration.MODELARK_URL, "stub-direct")]
         assert RECEIVED[-1]["model"] == PROFILE["model"]
         assert IMAGE_REQUESTS == [{"model": "dola-seedream-5-5-261028", "prompt": "Mira by the lighthouse\nMira: glass beads\nStyle: gouache",
-                                   "size": "1024x1024", "response_format": "b64_json"}]
+                                   "size": "1024x1024", "response_format": "b64_json", "watermark": False}]
         assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.02
         back = api.patch(path, json={"image_provider": "profile", "image_model": saved["profile_image_model"]})
         assert back.status_code == 200 and back.json()["profiles"][-1]["modelark_configured"]
