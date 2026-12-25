@@ -151,13 +151,22 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
             update={"id": offer.id, "note": offer.note, "scene": offer.scene})
         if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
             raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
-        if current != offer:
+        # A card from before there were sizes to pick stays valid as it is.
+        changed = current != offer and current.model_copy(update={"sizes": []}) != offer
+        if changed:
             runtime.db.replace_placeholder(lease, seq, image_id, current)
-        if current != offer or body.price != offer.price:
+        prices = {offer.size: offer.price} | {s.size: s.price for s in offer.sizes}
+        size = body.size or offer.size
+        if not changed and size not in prices:
+            raise HTTPException(422, "This shape is not available for this picture. Choose another one.")
+        if changed or body.price != prices[size]:
             raise HTTPException(409, "The price or image model changed. Check the card and generate again.")
         prompt = offer.prompt if body.prompt is None else story.prompt_line(body.prompt)
         if not prompt:
             raise HTTPException(422, "Describe the picture first.")
+        if len(prompt) > offer.max_chars:
+            raise HTTPException(422, f"{offer.model} takes at most {offer.max_chars:,} characters. Shorten the description.")
+        worker.profile = profile.model_copy(update={"image_size": size})
         result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested)
         if result is None:
             raise HTTPException(409, illustration.BUDGET_REACHED)

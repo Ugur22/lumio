@@ -33,7 +33,7 @@ describe("smoke journey", () => {
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");
   });
 
-  it("works a picture out with questions before showing the price", () => {
+  it("works a picture out with questions, from the first answer to the picture, in one card", () => {
     cy.get('button[aria-label="Illustrate the reply"]').click();
     send("a lighthouse keeper, work it out first [[fake:brainstorm]]");
     cy.contains("h3", "What moment are we in?").should("be.visible");
@@ -43,8 +43,9 @@ describe("smoke journey", () => {
     cy.get('section[aria-label="Picture brainstorm"]').then(($card) => {
       const before = $card[0]!.offsetHeight;
       cy.contains("button", "A storm is arriving").click();
-      cy.contains("Thinking about your picture").should("be.visible");
-      cy.contains("h3", "What moment are we in?").should("be.visible");
+      cy.contains("Writing the next question").should("be.visible");
+      cy.contains("button", "Change").should("be.visible");
+      cy.contains("h3", "What moment are we in?").should("not.exist");
       cy.get('section[aria-label="Picture brainstorm"]').invoke("outerHeight").should("be.gte", before - 1);
       cy.screenshot("brainstorm-loading", { capture: "viewport" });
       cy.contains("h3", "What else belongs in it?").should("be.visible");
@@ -54,10 +55,11 @@ describe("smoke journey", () => {
     cy.contains("button", "A ship far out").click();
     cy.screenshot("brainstorm-several", { capture: "viewport" });
     cy.contains("button", "Next").click();
-    cy.contains("button", "Generate · about $0.03").should(($button) => {
+    cy.contains("button", "Make the picture · about $0.03").should(($button) => {
       const list = $button.closest("[data-image-bounds]")[0]!.getBoundingClientRect();
       expect($button[0]!.getBoundingClientRect().bottom).to.be.at.most(list.bottom);
     });
+    cy.contains("h3", "Here is your picture in words").should("be.visible");
     cy.screenshot("brainstorm-card", { capture: "viewport" });
     cy.viewport(1000, 420);
     cy.get("[data-image-bounds]").should(($list) => {
@@ -65,6 +67,12 @@ describe("smoke journey", () => {
       const page = $list[0]!.ownerDocument.documentElement;
       expect(page.scrollHeight).to.equal(page.clientHeight);
     });
+    cy.viewport(400, 800);
+    cy.contains("button", "Make the picture · about $0.03").click();
+    cy.contains("h3", "Your picture is ready").should("exist");
+    cy.contains("a", "Download").should("have.attr", "download");
+    cy.get('button[aria-label="Change your answers"]').should("exist");
+    cy.screenshot("brainstorm-done", { capture: "viewport" });
   });
 
   it("pictures a reply that came without a picture, with an edited description", () => {

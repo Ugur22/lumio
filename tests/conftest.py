@@ -20,7 +20,7 @@ MASTER_KEY = "dGVzdC1tYXN0ZXIta2V5LXRlc3QtbWFzdGVyLWtleTA="
 
 import keyring  # noqa: E402
 import server  # noqa: E402
-from app import illustration, runtime, providers
+from app import illustration, image_usage, runtime, providers
 from keyring.backend import KeyringBackend  # noqa: E402
 from keyring.errors import PasswordDeleteError  # noqa: E402
 from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, app as upstream  # noqa: E402
@@ -136,7 +136,7 @@ class FakeStream:
 @pytest.fixture(autouse=True)
 def image_catalog(monkeypatch):
     illustration._catalogs.clear()
-    illustration._sessions.clear()
+    image_usage._sessions.clear()
     models = [{"id": name} for name in ("img-1", "img-2", "fake-img")]
     def get(url, **kwargs):
         return httpx2.Response(200, json={"data": models}, request=httpx2.Request("GET", url))

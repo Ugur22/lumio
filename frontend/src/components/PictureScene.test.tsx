@@ -7,7 +7,7 @@ import { bodyOf, json, mockFetch, renderWithClient } from "../test/helpers";
 import type { ProposedImage } from "../types";
 import { Turn, type Reply } from "./Turn";
 
-beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, busy: {} }));
+beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -16,7 +16,7 @@ afterEach(() => {
 const id = "a".repeat(32);
 const offer: ProposedImage = {
   id, profile_id: "p", image_provider: "modelark", prompt: "a lighthouse", model: "dola-seedream-5-5-261028", size: "1024x1024",
-  price: 0.02, suggested: false, edit_of: null, scene: true, note: "This is your own message.",
+  price: 0.02, suggested: false, edit_of: null, scene: true, note: "This is your own message.", max_chars: 5000, sizes: [],
 };
 
 function show(reply: Partial<Extract<Reply, { kind: "text" }>>, scene = () => json({ id: "c", profile_id: null }), imageModel: string | null = "m") {

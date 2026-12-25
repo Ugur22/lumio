@@ -22,6 +22,7 @@ from models_accounts import TokenLogin as TokenLogin
 from models_accounts import TrialStatus as TrialStatus
 from models_accounts import UserView as UserView
 from models_accounts import Username as Username
+from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS
 from models_visuals import AcceptImage as AcceptImage
 from models_visuals import Appearance as Appearance
 from models_visuals import Brainstorm as Brainstorm
@@ -36,6 +37,7 @@ from models_visuals import ImageProvider as ImageProvider
 from models_visuals import ImageSize as ImageSize
 from models_visuals import ProposedImage as ProposedImage
 from models_visuals import SceneRequest as SceneRequest
+from models_visuals import SizeOffer as SizeOffer
 from models_visuals import VisualBrief as VisualBrief
 from models_visuals import Visuals as Visuals
 from settings import BASE_DIR as BASE_DIR

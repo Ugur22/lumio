@@ -10,7 +10,7 @@ from test_illustrate import USER_IMG, events, post
 from test_jobs import asgi
 from test_scene import accept, picture
 
-from app import illustration, providers, runtime, scene as scenes
+from app import illustration, providers, runtime, scene as scenes, story
 from models import LOCAL_USER
 
 BODY = {"name": "Seedream", "base_url": "https://elsewhere.example/v1", "model": "ignored", "key": "stub-ark-key-1234", "image_only": True}
@@ -89,10 +89,10 @@ def test_a_spent_budget_is_refused_before_anything_is_saved(api, scene, seedream
 
 
 def test_what_cannot_be_drawn_is_refused(api, scene, seedream):
-    assert "too long" in post(api, scene, content="x" * 1500).json()["detail"]
+    assert "too long" in post(api, scene, content="x" * story.MAX_DIRECTIVE_CHARS).json()["detail"]
     assert post(api, scene, content="[[ ]]").status_code == 422
     assert post(api, scene, content="look", images=[USER_IMG]).status_code == 422
-    longest = 1500 - len("[[image:  ]]")
+    longest = story.MAX_DIRECTIVE_CHARS - len("[[image:  ]]")
     assert last(post(api, scene, content="x" * longest))["images"][0]["prompt"] == "x" * longest
     assert not api.get(f"/api/chats/{scene}").json()["messages"][2:]
 

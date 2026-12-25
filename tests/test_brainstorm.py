@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from fake_upstream import IMAGE_REQUESTS, QUESTION_REPLIES, QUESTIONS, RECEIVED, WRITER_REPLIES
+from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, QUESTION_REPLIES, QUESTIONS, RECEIVED, WRITER_REPLIES
 from test_illustrate import events, post
 
 from app import brainstorm, story
@@ -204,3 +204,115 @@ def test_pictures_after_the_questions_are_dropped_without_a_warning(api, scene, 
     monkeypatch.setattr("fake_upstream.BRAINSTORM_PIECES", ["[[image: brainstorm: a cat]]" + "\n\n[[image: a cow]]" * 5])
     seen = events(post(api, scene, content=ASK, illustrate=True, confirm_images=True, brainstorm=True))
     assert seen[-1][1]["messages"][-1]["brainstorm"] and "illustration_failed" not in [name for name, _ in seen]
+
+
+def offered(api, cid):
+    storm = begin(api, cid)["brainstorm"]
+    [offer] = answer(api, cid, storm, 0, "x", finish=True).json()["messages"][-1]["proposed_images"]
+    return storm, offer
+
+
+def draw(api, cid, offer):
+    return api.post(f"/api/chats/{cid}/images/{offer['id']}/generate", json={"price": offer["price"]})
+
+
+def settled(api, cid, storm, step=None, *answers, **body):
+    """A stepwise call that ends the questions: nothing is described yet. Returns how many model requests it made."""
+    before = len(RECEIVED)
+    message = answer(api, cid, storm, step, *answers, stepwise=True, **body).json()["messages"][-1]
+    assert message["brainstorm"]["description_due"] and not message["proposed_images"]
+    assert api.get(f"/api/chats/{cid}").json()["messages"][-1] == message
+    return len(RECEIVED) - before
+
+
+def described(api, cid, storm):
+    message = answer(api, cid, storm, stepwise=True).json()["messages"][-1]
+    [offer] = message["proposed_images"]
+    assert message["brainstorm"]["offer_id"] == offer["id"] and not message["brainstorm"]["description_due"]
+    return offer
+
+
+def test_stepwise_returns_before_describing_when_the_model_has_no_more_questions(api, scene):
+    storm = begin(api, scene)["brainstorm"]
+    QUESTION_REPLIES.append(json.dumps({"done": True}))
+    assert settled(api, scene, storm, 0, "x") == 1
+    described(api, scene, storm)
+
+
+def test_stepwise_returns_before_describing_after_the_last_question(api, scene, monkeypatch):
+    monkeypatch.setattr(brainstorm, "MAX_STEPS", 1)
+    storm = begin(api, scene)["brainstorm"]
+    assert settled(api, scene, storm, 0, "x") == 0
+    described(api, scene, storm)
+
+
+def test_stepwise_returns_before_describing_on_finish_and_on_a_changed_answer(api, scene):
+    storm = begin(api, scene)["brainstorm"]
+    assert settled(api, scene, storm, 0, "x", finish=True) == 0
+    first = described(api, scene, storm)
+    assert settled(api, scene, storm, 0, "y") == 0
+    assert first["id"] not in api.get(f"/api/chats/{scene}").json()["messages"][-1]["content"]
+    assert described(api, scene, storm)["id"] != first["id"]
+
+
+def test_stepwise_still_asks_the_next_question_in_one_call(api, scene):
+    storm = begin(api, scene)["brainstorm"]
+    message = answer(api, scene, storm, 0, "x", stepwise=True).json()["messages"][-1]
+    assert len(message["brainstorm"]["steps"]) == 2 and not message["brainstorm"]["description_due"]
+
+
+def test_stepwise_does_not_stop_again_once_a_description_is_due(api, scene):
+    storm = begin(api, scene)["brainstorm"]
+    settled(api, scene, storm, 0, "x", finish=True)
+    assert answer(api, scene, storm, 0, "y", stepwise=True).json()["messages"][-1]["proposed_images"]
+
+
+def test_stepwise_checks_the_budget_before_it_settles(api, scene):
+    storm, offer = offered(api, scene)
+    draw(api, scene, offer)
+    api.patch("/api/profiles/" + api.get("/api/profiles").json()["active"], json={"image_budget": 1})
+    assert answer(api, scene, storm, 0, "y", stepwise=True).status_code == 409
+
+
+def test_the_offer_follows_the_picture_and_the_picture_outlives_a_changed_answer(api, scene):
+    storm, offer = offered(api, scene)
+    message = draw(api, scene, offer).json()["messages"][-1]
+    [picture] = message["images"]
+    assert message["brainstorm"]["offer_id"] == picture["id"] != offer["id"]
+    message = answer(api, scene, storm, 0, "y").json()["messages"][-1]
+    assert message["images"] == [picture] and picture["id"] in message["content"]
+    assert message["brainstorm"]["offer_id"] == message["proposed_images"][0]["id"]
+
+
+def test_the_offer_follows_a_failed_picture_and_its_retry(api, scene):
+    _, offer = offered(api, scene)
+    IMAGE_FAILURES.append((422, {"error": "policy", "retryable": False, "suggested_prompt": "Moonrise"}))
+    message = draw(api, scene, offer).json()["messages"][-1]
+    [failure] = message["failed_images"]
+    assert message["brainstorm"]["offer_id"] == failure["id"] != offer["id"]
+    message = api.post(f"/api/chats/{scene}/images/{failure['id']}/retry?propose=true").json()["messages"][-1]
+    [again] = message["proposed_images"]
+    assert message["brainstorm"]["offer_id"] == again["id"] != failure["id"]
+
+
+def test_a_changed_answer_drops_the_failed_card(api, scene):
+    storm, offer = offered(api, scene)
+    IMAGE_FAILURES.append((422, {"error": "policy", "retryable": False, "suggested_prompt": "Moonrise"}))
+    [failure] = draw(api, scene, offer).json()["messages"][-1]["failed_images"]
+    message = answer(api, scene, storm, 0, "y").json()["messages"][-1]
+    assert not message["failed_images"] and failure["id"] not in message["content"]
+    assert message["brainstorm"]["offer_id"] == message["proposed_images"][0]["id"]
+
+
+@pytest.mark.parametrize("stepwise", [False, True])
+def test_a_skipped_picture_can_be_described_again(api, scene, stepwise):
+    storm, offer = offered(api, scene)
+    message = api.delete(f"/api/chats/{scene}/images/{offer['id']}/proposal").json()["messages"][-1]
+    assert message["brainstorm"]["offer_id"] == storm["id"] and not message["proposed_images"]
+    assert answer(api, scene, storm, stepwise=stepwise).json()["messages"][-1] == message
+    if stepwise:
+        settled(api, scene, storm, finish=True)
+        again = described(api, scene, storm)
+    else:
+        [again] = answer(api, scene, storm, finish=True).json()["messages"][-1]["proposed_images"]
+    assert again["id"] != offer["id"]

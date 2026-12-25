@@ -1,13 +1,14 @@
 import { SparklesIcon } from "./icons";
 
-export function IllustratingBox({ label = "Illustrating" }: { label?: string }) {
+export function IllustratingBox({ label = "Illustrating", ratio = "1 / 1" }: { label?: string; ratio?: string }) {
   return (
     <figure className="my-4 max-w-[62ch]">
-      {/* Same box as AttachedImage's img cap (h-48, sm:h-56, square) so the swap does not shift the page. */}
+      {/* Same box as AttachedImage's img cap (h-48, sm:h-56, the shape asked for) so the swap does not shift the page. */}
       <div
         role="status"
         aria-label={label}
-        className="relative flex size-48 max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-border bg-bubble text-sm text-muted sm:size-56"
+        style={{ aspectRatio: ratio }}
+        className="relative flex h-48 max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-border bg-bubble text-sm text-muted sm:h-56"
       >
         <span
           aria-hidden="true"

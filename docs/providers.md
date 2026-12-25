@@ -40,7 +40,7 @@ Choose **Venice** in **Providers** and paste the key there. Venice keys have no 
 
 Venice can silently fall back to its default image model for an unknown ID. When saving an HTTPS profile, Lumio checks the image model against `GET /models?type=image` and rejects a missing ID. The catalog is cached for ten minutes per endpoint and key. If the catalog is unavailable, the profile saves with a warning. Lumio always sends the saved image model unchanged.
 
-Each `POST /images/generations` requests one image with a prompt of up to 1,500 characters. Cast and style are kept whole where they fit; a long description is shortened first. The only request fields are `model`, `prompt`, `size`, `response_format` (`b64_json`), `moderation` and `anon_user_id` (account ID or `local`). Other chat providers get only `model`, `prompt` and `response_format`, because some reject the rest.
+Each `POST /images/generations` requests one image with a prompt of up to 5,000 characters, or fewer when the image model publishes a lower limit. Cast and style are kept whole where they fit; a long description is shortened first. The only request fields are `model`, `prompt`, `size`, `response_format` (`b64_json`), `moderation` and `anon_user_id` (account ID or `local`). Other chat providers get only `model`, `prompt` and `response_format`, because some reject the rest.
 
 ## Direct Seedream via BytePlus ModelArk
 

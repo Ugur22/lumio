@@ -284,7 +284,8 @@ export interface paths {
         /**
          * Answer Brainstorm
          * @description Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only
-         *     does the second part, which is how a step that failed is tried again.
+         *     does the second part, which is how a step that failed is tried again. With `stepwise`, the call that settles the last
+         *     question returns before the description is written, and the next call without an answer writes it.
          */
         post: operations["answer_brainstorm_api_chats__chat_id__brainstorm_post"];
         delete?: never;
@@ -708,6 +709,8 @@ export interface components {
             price: number | null;
             /** Prompt */
             prompt?: string | null;
+            /** Size */
+            size?: ("auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792") | null;
         };
         /** BehaviorUpdate */
         BehaviorUpdate: {
@@ -772,6 +775,11 @@ export interface components {
             seq: number;
             /** Step */
             step?: number | null;
+            /**
+             * Stepwise
+             * @default false
+             */
+            stepwise?: boolean;
         };
         /** BrainstormOption */
         BrainstormOption: {
@@ -1519,6 +1527,11 @@ export interface components {
              * @enum {string}
              */
             image_provider: "profile" | "modelark";
+            /**
+             * Max Chars
+             * @default 5000
+             */
+            max_chars: number;
             /** Model */
             model: string;
             /** Note */
@@ -1536,6 +1549,11 @@ export interface components {
             scene: boolean;
             /** Size */
             size: string;
+            /**
+             * Sizes
+             * @default []
+             */
+            sizes: components["schemas"]["SizeOffer"][];
             /**
              * Suggested
              * @default false
@@ -1570,6 +1588,13 @@ export interface components {
             prompt?: string | null;
             /** Seq */
             seq: number;
+        };
+        /** SizeOffer */
+        SizeOffer: {
+            /** Price */
+            price: number | null;
+            /** Size */
+            size: string;
         };
         /** Source */
         Source: {

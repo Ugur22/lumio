@@ -5,6 +5,8 @@ from pydantic import Field, StringConstraints
 from api_model import ApiModel
 
 ImageProvider = Literal["profile", "modelark"]
+ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
+MAX_PICTURE_CHARS = 5000
 
 
 class FailedImage(ApiModel):
@@ -18,6 +20,11 @@ class FailedImage(ApiModel):
     suggested_prompt: str | None = None
     recommended_model: str | None = None
     credits_refunded: bool | None = None
+
+
+class SizeOffer(ApiModel):
+    size: str
+    price: float | None
 
 
 class ProposedImage(ApiModel):
@@ -35,6 +42,10 @@ class ProposedImage(ApiModel):
     edit_of: str | None = None
     scene: bool = False
     note: str | None = None
+    # What the image model takes, so the card never accepts text that would be cut from a paid picture.
+    max_chars: int = MAX_PICTURE_CHARS
+    # Sizes the user may pick instead of `size`, each at its own price.
+    sizes: list[SizeOffer] = []
 
 
 class BrainstormOption(ApiModel):
@@ -57,6 +68,7 @@ class Brainstorm(ApiModel):
     idea: str = ""
     edit_of: str | None = None
     steps: list[BrainstormStep] = []
+    # The proposal, picture or failure the answers led to; the brainstorm's own id once the user turned the proposal down.
     offer_id: str | None = None
     description_due: bool = False
 
@@ -67,16 +79,21 @@ class BrainstormAnswer(ApiModel):
     step: int | None = Field(default=None, ge=0)
     answers: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=10)
     finish: bool = False
+    # Return as soon as the questions are over, so the client can show that the description is being written; calling again
+    # without step or finish then writes it.
+    stepwise: bool = False
 
 
 class AcceptImage(ApiModel):
     price: float | None
-    prompt: str | None = Field(default=None, max_length=1500)
+    prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
+    # One of the offered sizes; `price` is then the price of that size.
+    size: ImageSize | None = None
 
 
 class SceneRequest(ApiModel):
     seq: int = Field(ge=0)
-    prompt: str | None = Field(default=None, max_length=1500)
+    prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
     edit_of: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
@@ -98,7 +115,6 @@ class Visuals(VisualBrief):
     estimated_spend: float | None
 
 
-ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
 ImageModeration = Literal["low", "auto"]
 ImageBudget = Annotated[int, Field(ge=0, strict=True)]
 

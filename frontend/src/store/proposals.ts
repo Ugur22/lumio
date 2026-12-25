@@ -4,10 +4,12 @@ interface ProposalState {
   working: Record<string, "generating" | "skipping" | "writing">;
   errors: Record<string, string>;
   edits: Record<string, string>;
+  // The size picked on a price card, by offer id.
+  sizes: Record<string, string>;
   busy: Record<string, boolean>;
 }
 
-export const useProposals = create<ProposalState>(() => ({ working: {}, errors: {}, edits: {}, busy: {} }));
+export const useProposals = create<ProposalState>(() => ({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} }));
 
 export const sceneKey = (chatId: string, seq: number) => `${chatId}:${seq}`;
 

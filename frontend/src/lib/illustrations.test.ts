@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { copyText, splitReply, type Illustration } from "./illustrations";
+import type { Brainstorm, ProposedImage } from "../types";
+import { aspectOf, copyText, splitReply, type Illustration } from "./illustrations";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const pic: Illustration = { id: ID, url: "/img/1", prompt: "a harbour at dusk" };
@@ -52,6 +53,32 @@ describe("splitReply", () => {
 
   it("keeps a partial tail visible when not streaming", () => {
     expect(splitReply("Intro.[[ima", [], false)).toEqual([{ kind: "text", text: "Intro.[[ima" }]);
+  });
+});
+
+describe("splitReply with a question card", () => {
+  const card = "c".repeat(32);
+  const text = `[[img:${card}]]\n\n[[img:${ID}]]`;
+  const storm: Brainstorm = { id: card, idea: "a cat", edit_of: null, steps: [], offer_id: ID, description_due: false };
+  const offer = { id: ID } as ProposedImage;
+
+  it("hands what the answers led to to the card only", () => {
+    expect(splitReply(text, [pic], false, true, [], [], storm)).toEqual([
+      { kind: "brainstorm", storm, result: { kind: "image", illustration: pic }, pictureAfter: false }]);
+    expect(splitReply(text, [], false, true, [], [offer], storm)).toEqual([
+      { kind: "brainstorm", storm, result: { kind: "proposed", offer }, pictureAfter: false }]);
+  });
+
+  it.each([{ description_due: true }, { offer_id: "other" }])("leaves a picture below the card (%o)", (change) => {
+    const out = splitReply(text, [pic], false, true, [], [], { ...storm, ...change });
+    expect(out.map((s) => s.kind)).toEqual(["brainstorm", "image"]);
+    expect(out[0]).toMatchObject({ result: null, pictureAfter: true });
+  });
+});
+
+describe("aspectOf", () => {
+  it.each([["1792x1024", "1792 / 1024"], ["1024 × 1536", "1024 / 1536"], ["2K", "1 / 1"], ["0x0", "1 / 1"]])("reads %s", (size, ratio) => {
+    expect(aspectOf(size)).toBe(ratio);
   });
 });
 

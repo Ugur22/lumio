@@ -31,7 +31,7 @@ def test_missing_cast_and_empty_style():
 def test_a_long_directive_gives_way_to_cast_and_style(caplog):
     directive = "Mira " + "x" * 1495
     with caplog.at_level("DEBUG", logger="dolphinllm"):
-        prompt = compose_prompt(directive, VisualBrief(cast={"Mira": "tall"}, style="y" * 200))
+        prompt = compose_prompt(directive, VisualBrief(cast={"Mira": "tall"}, style="y" * 200), 1500)
     look = "\nMira: tall\nStyle: " + "y" * 200
     full = directive + look
     assert len(prompt) == 1500 and prompt == directive[: 1500 - len(look)] + look
@@ -40,7 +40,7 @@ def test_a_long_directive_gives_way_to_cast_and_style(caplog):
 
 def test_oversized_cast_and_style_share_the_space_and_leave_room_for_the_directive():
     brief = VisualBrief(cast={"Mira": "m" * 5000, "Jo": "tall"}, style="y" * 5000)
-    text, mira, jo, style = compose_prompt("Mira and Jo " + "x" * 1488, brief).split("\n")
+    text, mira, jo, style = compose_prompt("Mira and Jo " + "x" * 1488, brief, 1500).split("\n")
     assert len(text) == illustration.ROOM_KEPT_FOR_DIRECTIVE and jo == "Jo: tall"
     assert mira.startswith("Mira: mmm") and style.startswith("Style: yyy") and abs(len(mira) - len(style)) <= 1
     assert len("\n".join((text, mira, jo, style))) == 1500
@@ -197,7 +197,7 @@ def test_stopping_during_backoff_prevents_a_second_charge(monkeypatch):
     profile = Profile(id="p", **PROFILE)
     with OpenAI(base_url=BASE, api_key="stub", http_client=TestClient(upstream)) as sdk:
         worker = illustration.Illustrator(sdk, profile, None, "local", VisualBrief(), illustration.SessionUsage())
-        monkeypatch.setattr(illustration, "time", SimpleNamespace(sleep=lambda _: worker.cancelled.set()))
+        monkeypatch.setattr(illustration, "time", SimpleNamespace(sleep=lambda _: worker.cancelled.set(), monotonic=lambda: 0))
         IMAGE_REQUESTS.clear()
         IMAGE_FAILURES.append((503, {"error": "busy"}))
         assert worker.generate("Lighthouse") is None

@@ -15,7 +15,7 @@ from app.brainstorm import idea_of
 from app.directives import DirectiveFilter
 from app.illustration import Illustrator
 from app.logs import log
-from app.story import OPENER, context_info, scan_directives, strip_directives, tidy
+from app.story import OPENER, context_info, scan_directives, strip_directives, tidy, unclosed_reason
 from models import Brainstorm, Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
@@ -174,7 +174,7 @@ async def stream_reply(
                 slots.append((start, end, task))
                 continue
             elif prompt is None:
-                dropped(text[start + len(OPENER) : end].strip(), "the picture description was never closed")
+                dropped(text[start + len(OPENER) : end].strip(), unclosed_reason(text, start, finish_reason == "length"))
             elif not prompt or len(tasks) >= MAX_ILLUSTRATIONS:
                 # Removed on purpose, so the client is told instead of left with a skeleton that never fills.
                 dropped(prompt, "the picture description was empty" if not prompt else MAX_PER_REPLY)
