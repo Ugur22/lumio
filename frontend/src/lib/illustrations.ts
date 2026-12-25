@@ -104,12 +104,6 @@ export function copyText(content: string): string {
 export const formatUsd = (usd: number) =>
   usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 
-const RATIOS: Record<string, string> = {
-  "1792x1024": "16:9", "1536x1024": "3:2", "1024x1024": "1:1", "512x512": "1:1", "256x256": "1:1", "1024x1536": "2:3", "1024x1792": "9:16", auto: "Auto",
-};
-
-export const ratioName = (size: string) => RATIOS[size] ?? size;
-
 // The offer at the size the user picked, with the price of that size.
 export function withSize(offer: ProposedImage, picked: string | undefined): ProposedImage {
   const choice = offer.sizes.find((s) => s.size === picked);

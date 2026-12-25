@@ -202,7 +202,7 @@ it("sends the edited description, up to what the image model takes", async () =>
 it("holds the picked shape while the picture is made", async () => {
   const sizes = [{ size: "1792x1024", price: 0.04 }, { size: "1024x1536", price: 0.03 }];
   show({ ...offered, offers: [{ ...offer, sizes }] }, () => new Promise<Response>(() => undefined));
-  await userEvent.click(screen.getByRole("radio", { name: "2:3" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Portrait 2:3" }));
   await userEvent.click(button("Make the picture · about $0.03"));
   expect(screen.getByTestId("picture-frame").style.aspectRatio).toBe("1024 / 1536");
 });

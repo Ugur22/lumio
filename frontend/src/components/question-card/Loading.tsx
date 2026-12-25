@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useElapsed } from "../../hooks/useElapsed";
-import { ImageIcon, SpinnerIcon } from "../icons";
+import { DrawingScene } from "../DrawingScene";
+import { SpinnerIcon } from "../icons";
 
 const SLOW_MS = 8000;
 
@@ -74,9 +75,8 @@ export function TextSkeleton() {
 
 export function PictureFrame({ ratio }: { ratio: string }) {
   return (
-    <div aria-hidden="true" data-testid="picture-frame" style={{ aspectRatio: ratio }} className="relative grid w-full place-items-center overflow-hidden rounded-lg bg-bubble text-muted">
-      <span className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(100deg,transparent_30%,color-mix(in_srgb,var(--surface)_80%,transparent)_50%,transparent_70%)] motion-safe:block motion-safe:animate-shimmer" />
-      <ImageIcon size={32} />
+    <div aria-hidden="true" data-testid="picture-frame" style={{ aspectRatio: ratio }} className="relative w-full overflow-hidden rounded-lg border border-border bg-bg text-muted">
+      <DrawingScene stroke={0.5} />
     </div>
   );
 }

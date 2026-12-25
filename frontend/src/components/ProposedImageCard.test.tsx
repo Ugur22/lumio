@@ -88,9 +88,10 @@ const shapes = [{ size: "1792x1024", price: 0.06 }, { size: "1024x1024", price: 
 it("changes the price with the shape and sends both", async () => {
   const one = { ...offer("a"), sizes: shapes };
   const { fetch } = show([one, offer("b")]);
-  expect(screen.getByRole("radio", { name: "1:1" }).getAttribute("aria-checked")).toBe("true");
-  await userEvent.click(screen.getByRole("radio", { name: "16:9" }));
+  expect(screen.getByRole("radio", { name: "Square 1:1" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(screen.getByRole("radio", { name: "Wide 16:9" }));
   expect(screen.getByText("Seedream 5.5 · 1792x1024")).toBeTruthy();
+  expect(screen.getByText("Fills a computer or TV screen")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Generate all 2 · about $0.08" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.06" }));
   await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.06, prompt: "scene a", size: "1792x1024" }));
@@ -98,9 +99,9 @@ it("changes the price with the shape and sends both", async () => {
 
 it("picks a shape with the arrow keys", async () => {
   show([{ ...offer("a"), sizes: shapes }]);
-  screen.getByRole("radio", { name: "1:1" }).focus();
+  screen.getByRole("radio", { name: "Square 1:1" }).focus();
   await userEvent.keyboard("{ArrowRight}");
-  expect(screen.getByRole("radio", { name: "9:16" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("radio", { name: "Phone 9:16" }).getAttribute("aria-checked")).toBe("true");
 });
 
 it("shows no shapes when the provider takes no size", () => {

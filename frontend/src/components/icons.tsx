@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   BookOpen,
+  Brush,
   Check,
   ChevronDown,
   ChevronUp,
@@ -20,10 +21,10 @@ import {
   Plug,
   Plus,
   RefreshCw,
-  Sparkles,
   Sun,
   Ticket,
   Trash2,
+  Wrench,
   X,
   type LucideIcon,
   type LucideProps,
@@ -63,7 +64,8 @@ export const SendIcon = lucide(ArrowUp);
 export const GlobeIcon = lucide(Globe);
 export const ImageIcon = lucide(ImageGlyph);
 export const PaperclipIcon = lucide(Paperclip);
-export const SparklesIcon = lucide(Sparkles);
+export const BrushIcon = lucide(Brush);
+export const WrenchIcon = lucide(Wrench);
 export const PlayIcon = lucide(Play, { fill: "currentColor" });
 export const CloseIcon = lucide(X);
 export const MenuIcon = lucide(Menu);
