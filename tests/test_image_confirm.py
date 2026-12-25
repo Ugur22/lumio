@@ -1,5 +1,3 @@
-"""Pictures that wait for the user to accept their price (NewMessage.confirm_images)."""
-
 import pytest
 from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, RECEIVED
 from test_illustrate import STORY, events, new_chat, post, reply_with, setup_profile
@@ -30,7 +28,6 @@ def test_nothing_is_generated_until_the_price_is_accepted(api, scene):
     assert api.get(f"/api/chats/{scene}").json()["messages"][-1]["proposed_images"] == [offer]
     assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0
 
-    # The look saved after the offer was made still applies.
     api.put(f"/api/chats/{scene}/visuals", json={"style": "ink"})
     response = generate(api, scene, offer)
     assert response.status_code == 200, response.text
@@ -56,7 +53,6 @@ def test_a_changed_price_asks_again(api, scene):
     assert generate(api, scene, offer).status_code == 409 and not IMAGE_REQUESTS
     [updated] = api.get(f"/api/chats/{scene}").json()["messages"][-1]["proposed_images"]
     assert updated == offer | {"size": "1792x1024", "price": 0.06}
-    # A tab still showing the old card cannot accept the new price.
     assert generate(api, scene, offer).status_code == 409 and not IMAGE_REQUESTS
     assert generate(api, scene, updated).status_code == 200
 

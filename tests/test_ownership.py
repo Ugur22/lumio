@@ -1,8 +1,3 @@
-"""Every chat belongs to one user, and every chat route is scoped to the caller.
-
-Override auth.current_user with a test header to isolate ownership. test_real_logins_are_scoped also covers real sign-in.
-"""
-
 import base64
 import os
 import sqlite3

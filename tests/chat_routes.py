@@ -1,5 +1,3 @@
-"""Every chat-scoped route with a valid body, for the ownership tests."""
-
 CHAT_ROUTES = [
     ("GET", "/api/chats/{c}", None),
     ("PATCH", "/api/chats/{c}", {"title": "mine now"}),
@@ -17,6 +15,7 @@ CHAT_ROUTES = [
     ("POST", "/api/chats/{c}/images/{i}/retry", None),
     ("POST", "/api/chats/{c}/images/{i}/generate", {"price": None}),
     ("POST", "/api/chats/{c}/scene", {"seq": 1}),
+    ("POST", "/api/chats/{c}/brainstorm", {"seq": 1, "id": "b", "step": 0, "answers": ["stolen"]}),
     ("DELETE", "/api/chats/{c}/images/{i}/proposal", None),
     ("POST", "/api/chats/{c}/messages", {"content": "stolen question"}),
     ("GET", "/api/chats/{c}/messages/stream", None),

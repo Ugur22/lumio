@@ -1,4 +1,3 @@
-// The bible is prose. Only copy names from recognisable labels and lists, never the description after a name.
 export function bibleNames(bible: string): string[] {
   const names = new Map<string, string>();
   let inCast = false;

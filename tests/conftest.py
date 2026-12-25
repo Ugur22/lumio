@@ -209,8 +209,6 @@ def signed_in(deployed):
     return make
 
 
-# --- an illustrating provider on the fake upstream ---
-
 BASE = "https://fake-upstream.test/v1"
 PROFILE = dict(name="Venice", model="venice-uncensored-1-2", base_url=BASE, vision=True, image_model="seedream-v5-5")
 

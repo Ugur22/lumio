@@ -1,5 +1,6 @@
 import { splitReply, type Illustration } from "../lib/illustrations";
-import type { FailedImage, ProposedImage } from "../types";
+import type { Brainstorm, FailedImage, ProposedImage } from "../types";
+import { BrainstormCard } from "./BrainstormCard";
 import { FailedImageCard } from "./FailedImageCard";
 import { AttachedImage } from "./AttachedImage";
 import { IllustratingBox } from "./IllustratingBox";
@@ -10,20 +11,19 @@ import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 interface Props {
   content: string;
   chatId?: string | null;
-  // Position of the saved reply in its chat; its pictures can be redone only when it is known.
   seq?: number;
   failedImages?: FailedImage[];
   proposedImages?: ProposedImage[];
+  brainstorm?: Brainstorm | null;
   illustrations?: Illustration[];
   streaming?: boolean;
   // Whether the turn in flight was sent with Illustrate on; only matters while streaming.
   illustrate?: boolean;
-  // Whether its pictures will wait for the user to accept the price.
   confirm?: boolean;
 }
 
-export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], content, illustrations = [], streaming = false, illustrate = true, confirm = false }: Props) {
-  const segments = splitReply(content, illustrations, streaming, illustrate, failedImages, proposedImages);
+export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], brainstorm = null, content, illustrations = [], streaming = false, illustrate = true, confirm = false }: Props) {
+  const segments = splitReply(content, illustrations, streaming, illustrate, failedImages, proposedImages, brainstorm);
   // Plain replies keep the exact single-Markup tree they always had.
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
 
@@ -41,6 +41,9 @@ export function ReplyBody({ chatId, seq, failedImages, proposedImages = [], cont
         }
         if (seg.kind === "proposed") {
           return chatId && <ProposedImageCard key={seg.offer.id} chatId={chatId} offer={seg.offer} />;
+        }
+        if (seg.kind === "brainstorm") {
+          return chatId && seq !== undefined && <BrainstormCard key={seg.storm.id} chatId={chatId} seq={seq} storm={seg.storm} />;
         }
         if (seg.kind === "pending") {
           return <IllustratingBox key={i} label={confirm ? "Preparing illustration" : undefined} />;

@@ -13,6 +13,7 @@ import { ProvidersDialog } from "./components/ProvidersDialog";
 import { Sidebar } from "./components/Sidebar";
 import { StoryDialog, type StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
+import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useEmptyKind } from "./hooks/useEmptyKind";
@@ -39,7 +40,7 @@ export function App() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualsOpen, setVisualsOpen] = useState(false);
-  const illustrationToggle = useState(false);
+  const illustrationToggle = useIllustrateToggle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [story, setStory] = useState<{ open: boolean; tab: StoryTab }>({ open: false, tab: "bible" });
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
@@ -152,13 +153,11 @@ export function App() {
     openPanel(() => setVisualsOpen(true));
   }
 
-  // Both panels need a saved chat id, including when started from a blank chat.
   function openPanel(open: () => void) {
     if (currentId) return open();
     if (create.isPending) return;
     create.mutate(undefined, {
       onSuccess: (created) => {
-        // Creating the chat early moves the pending model pick here from the first send.
         if (pendingModel) setChatModel.mutate({ id: created.id, body: pendingModel });
         select(created.id);
         open();

@@ -10,7 +10,6 @@ export interface Preset {
   vision: boolean;
   // Default image-generation model, if the provider has one.
   imageModel?: string;
-  // Has no chat model: messages go straight to the image model. `name` is the short name such a provider starts with.
   imageOnly?: boolean;
   name?: string;
   // Only used to suggest a preset when a key is pasted; the user always confirms.
@@ -97,7 +96,6 @@ export function illustrationForm(profile: Profile | null, presetModel = "", imag
     budget: String(profile?.image_budget ?? 0),
     confirm: profile?.image_confirm ?? true,
     onRequest: profile?.image_on_request ?? false,
-    // The images-only provider whose key is used; "" is a key of its own.
     keyFrom: profile?.image_key_profile ?? "",
     writer: profile?.scene_writer ?? "",
     writerModel: profile?.scene_writer_model ?? "",

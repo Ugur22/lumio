@@ -109,6 +109,159 @@
         "title": "BehaviorUpdate",
         "type": "object"
       },
+      "Brainstorm": {
+        "description": "Questions that settle a picture before it is described. Its place in the reply is marked like a picture's.",
+        "properties": {
+          "description_due": {
+            "default": false,
+            "title": "Description Due",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idea": {
+            "default": "",
+            "title": "Idea",
+            "type": "string"
+          },
+          "offer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BrainstormStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "idea",
+          "steps",
+          "offer_id",
+          "description_due"
+        ],
+        "title": "Brainstorm",
+        "type": "object"
+      },
+      "BrainstormAnswer": {
+        "properties": {
+          "answers": {
+            "default": [],
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Answers",
+            "type": "array"
+          },
+          "finish": {
+            "default": false,
+            "title": "Finish",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "seq",
+          "id"
+        ],
+        "title": "BrainstormAnswer",
+        "type": "object"
+      },
+      "BrainstormOption": {
+        "properties": {
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "hint"
+        ],
+        "title": "BrainstormOption",
+        "type": "object"
+      },
+      "BrainstormStep": {
+        "properties": {
+          "answers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "multi": {
+            "default": false,
+            "title": "Multi",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/BrainstormOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "question",
+          "multi",
+          "options",
+          "answers"
+        ],
+        "title": "BrainstormStep",
+        "type": "object"
+      },
       "CastUpdate": {
         "properties": {
           "appearance": {
@@ -1152,6 +1305,16 @@
       },
       "Message": {
         "properties": {
+          "brainstorm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Brainstorm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -1232,6 +1395,7 @@
           "failed_images",
           "proposed_images",
           "system_note",
+          "brainstorm",
           "sources",
           "query"
         ],
@@ -1353,6 +1517,11 @@
       },
       "NewMessage": {
         "properties": {
+          "brainstorm": {
+            "default": false,
+            "title": "Brainstorm",
+            "type": "boolean"
+          },
           "confirm_images": {
             "default": false,
             "title": "Confirm Images",
@@ -3087,6 +3256,57 @@
           }
         },
         "summary": "Update Behavior"
+      }
+    },
+    "/api/chats/{chat_id}/brainstorm": {
+      "post": {
+        "description": "Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only\ndoes the second part, which is how a step that failed is tried again.",
+        "operationId": "answer_brainstorm_api_chats__chat_id__brainstorm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainstormAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Brainstorm"
       }
     },
     "/api/chats/{chat_id}/context": {

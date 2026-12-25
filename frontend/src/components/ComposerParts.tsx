@@ -146,7 +146,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
           <li>
             <button type="button" aria-pressed={illustrate} onClick={onIllustrate} className={`${sheetRow} group/row`}>
               <SparklesIcon width={24} height={24} className="flex-none text-muted" />
-              <SheetText title="Illustrate the reply" hint="Adds pictures between paragraphs." />
+              <SheetText title="Illustrate the reply" hint="Adds pictures until you turn it off." />
               <span aria-hidden="true" className={sw} />
             </button>
           </li>

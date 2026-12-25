@@ -228,7 +228,6 @@ def client_for(base_url: str, key: str) -> OpenAI:
         # Returned from the local: another thread's clear() can run right after this block.
         client = _clients.get(cache_key)
         if client is None:
-            # Keep the chat, illustration and scene writer clients together when they use different credentials.
             if len(_clients) >= 3:
                 _clients.clear()
             client = _clients[cache_key] = OpenAI(base_url=base_url, api_key=key, **client_options())
@@ -259,7 +258,6 @@ def sniff_media_type(raw: bytes) -> str | None:
 
 
 def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | None = None) -> ImageData:
-    """Draws `prompt`, or with `source` (a data URL, ModelArk only) changes that picture as it says."""
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
     payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
     if profile.image_provider == "modelark":

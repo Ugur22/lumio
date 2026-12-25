@@ -18,7 +18,6 @@ export interface SummaryDraft {
 export function SummaryTab({ chat, draft, onChange }: { chat: Chat; draft: SummaryDraft; onChange: (d: SummaryDraft) => void }) {
   const summarize = useSummarize(chat.id);
   const save = useSaveSummary(chat.id);
-  // The server refuses to generate summaries on the free trial's provider and on images-only ones.
   const summarizer = effectiveProfile(useProfiles().data, chat.profile_id).profile;
   const canGenerate = !summarizer?.managed && !summarizer?.image_only;
   const [error, setError] = useState<string | null>(null);

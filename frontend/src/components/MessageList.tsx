@@ -84,7 +84,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
     const a = messages[i + 1];
     if (q) {
       const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of })) : [];
-      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, systemNote: a.system_note } : { kind: "none" };
+      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, brainstorm: a.brainstorm, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
       turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }

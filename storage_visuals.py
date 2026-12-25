@@ -1,9 +1,9 @@
-"""Visual briefs and image retry updates, scoped to the chat owner."""
-
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 
-from models import Chat, FailedImage, ImageRef, Message, ProposedImage, VisualBrief
+from models import Brainstorm, Chat, FailedImage, ImageRef, Message, ProposedImage, VisualBrief
 
 
 def upgrade_visuals(conn: sqlite3.Connection) -> None:
@@ -17,7 +17,19 @@ def upgrade_visuals(conn: sqlite3.Connection) -> None:
 
 
 def message_visuals(message: Message) -> str:
-    return message.model_dump_json(include={"failed_images", "proposed_images", "system_note"}, exclude_defaults=True)
+    return message.model_dump_json(include={"failed_images", "proposed_images", "system_note", "brainstorm"}, exclude_defaults=True)
+
+
+def append_card(msg: Message, offer: ProposedImage) -> None:
+    msg.content = f"{msg.content.rstrip()}\n\n[[img:{offer.id}]]"
+    msg.proposed_images.append(offer)
+
+
+def drop_waiting_card(msg: Message, offer_id: str) -> None:
+    waiting = [p for p in msg.proposed_images if p.id != offer_id]
+    if len(waiting) < len(msg.proposed_images):
+        msg.proposed_images = waiting
+        msg.content = msg.content.replace(f"[[img:{offer_id}]]", "").rstrip()
 
 
 class VisualsMixin:
@@ -49,10 +61,8 @@ class VisualsMixin:
             )
             return brief
 
-    def replace_placeholder(
-        self, lease, seq: int, image_id: str, result: ImageRef | FailedImage | ProposedImage | None, note: str | None = None, *, remove: bool = False,
-    ) -> Chat:
-        """Swaps a failed or proposed image for what came of it. Without a `result` it stays, unless `remove` is set."""
+    @contextmanager
+    def _edit_message(self, lease, seq: int) -> Iterator[tuple[Chat, Message]]:
         from storage import LeaseLost
 
         with self._tx() as conn:
@@ -60,6 +70,16 @@ class VisualsMixin:
             if not lease.holds(conn):
                 raise LeaseLost()
             msg = chat.messages[seq]
+            yield chat, msg
+            conn.execute(
+                "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
+                (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat.id, seq),
+            )
+
+    def replace_placeholder(
+        self, lease, seq: int, image_id: str, result: ImageRef | FailedImage | ProposedImage | None, note: str | None = None, *, remove: bool = False,
+    ) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
             if result or remove:
                 msg.failed_images = [f for f in msg.failed_images if f.id != image_id]
                 msg.proposed_images = [p for p in msg.proposed_images if p.id != image_id]
@@ -72,26 +92,19 @@ class VisualsMixin:
                     msg.proposed_images.append(result)
             if note:
                 msg.system_note = note
-            self._save_pictures(conn, chat.id, seq, msg)
-            return chat
-
-    @staticmethod
-    def _save_pictures(conn, chat_id: str, seq: int, msg: Message) -> None:
-        conn.execute(
-            "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
-            (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat_id, seq),
-        )
+        return chat
 
     def add_proposal(self, lease, seq: int, offer: ProposedImage) -> Chat:
-        """Puts a new price card at the end of message `seq`."""
-        from storage import LeaseLost
+        with self._edit_message(lease, seq) as (chat, msg):
+            append_card(msg, offer)
+        return chat
 
-        with self._tx() as conn:
-            chat, _ = self._load(conn, lease.chat_id, lease.owner)
-            if not lease.holds(conn):
-                raise LeaseLost()
-            msg = chat.messages[seq]
-            msg.content = f"{msg.content.rstrip()}\n\n[[img:{offer.id}]]"
-            msg.proposed_images.append(offer)
-            self._save_pictures(conn, chat.id, seq, msg)
-            return chat
+    def save_brainstorm(self, lease, seq: int, storm: Brainstorm, offer: ProposedImage | None = None) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            if storm.description_due and storm.offer_id:
+                drop_waiting_card(msg, storm.offer_id)
+            if offer:
+                append_card(msg, offer)
+                storm = storm.model_copy(update={"offer_id": offer.id, "description_due": False})
+            msg.brainstorm = storm
+        return chat

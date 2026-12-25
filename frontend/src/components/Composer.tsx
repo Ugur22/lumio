@@ -39,7 +39,6 @@ interface Props {
   illustrationToggle?: [boolean, (on: boolean) => void];
   // The active provider is the free trial's: no images, web search or illustrations, and the count shows above the card.
   managed?: boolean;
-  // The active provider only makes pictures: every message is a picture's description, and the tools do not apply.
   imageOnly?: boolean;
   trial?: TrialStatus;
   // Opens Providers; offered when the trial has ended.
@@ -107,7 +106,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     openPicker,
   }));
 
-  // No tools at all; what was switched on for another provider must neither show nor be sent.
   const plain = managed || imageOnly;
   // Images picked on a vision model and then left behind by a provider switch can't be sent.
   const blocked = !vision && attachments.length > 0;

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { sceneKey, useProposals } from "../store/proposals";
 import { useStream } from "../store/stream";
-import type { Chat, ProposedImage } from "../types";
+import type { BrainstormAnswerBody, Chat, ProposedImage } from "../types";
 import { chatKey, visualsKey } from "./useChats";
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
@@ -13,7 +13,6 @@ export function useProposalActions(chatId: string) {
   const working = useProposals((s) => Boolean(s.busy[chatId]));
   const replying = useStream((s) => s.pending?.chatId === chatId && s.pending.status !== "error");
 
-  // One at a time, and stops at the first failure so a problem with the account is not repeated for every picture.
   async function run(kind: "generating" | "skipping" | "writing", steps: { key: string; call: () => Promise<Chat> }[]) {
     if (useProposals.getState().busy[chatId]) return;
     useProposals.setState((s) => ({ busy: { ...s.busy, [chatId]: true } }));
@@ -26,7 +25,6 @@ export function useProposalActions(chatId: string) {
       } catch (err) {
         failed = true;
         useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));
-        // The card may show an old price, or have been handled in another tab.
         await qc.invalidateQueries({ queryKey: chatKey(chatId) });
       }
       useProposals.setState((s) => ({ working: without(s.working, key) }));
@@ -44,6 +42,8 @@ export function useProposalActions(chatId: string) {
         call: () => api.generateImage(chatId, o.id, o.price, useProposals.getState().edits[o.id] ?? o.prompt),
       }))),
     skip: (offer: ProposedImage) => run("skipping", [{ key: offer.id, call: () => api.skipImage(chatId, offer.id) }]),
+    brainstorm: (seq: number, id: string, body: Omit<BrainstormAnswerBody, "seq" | "id">) =>
+      run("writing", [{ key: id, call: () => api.answerBrainstorm(chatId, { seq, id, ...body }) }]),
     picture: (seq: number, prompt?: string, editOf?: string) =>
       run("writing", [{ key: sceneKey(chatId, seq), call: () => api.pictureScene(chatId, seq, prompt, editOf) }]),
   };

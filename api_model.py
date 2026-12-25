@@ -1,5 +1,3 @@
-"""The base of every API model."""
-
 from pydantic import BaseModel, ConfigDict
 
 

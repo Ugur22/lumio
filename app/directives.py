@@ -1,5 +1,3 @@
-"""Filtering picture directives out of streamed text."""
-
 from app.story import OPENER, scan_directives
 
 _PARTIAL = tuple(OPENER[:n] for n in range(len(OPENER) - 1, 0, -1))

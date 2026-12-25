@@ -10,8 +10,10 @@ export type VisualBrief = Schema<"VisualBrief">;
 export type Visuals = Schema<"Visuals">;
 export type FailedImage = Schema<"FailedImage">;
 export type ProposedImage = Schema<"ProposedImage">;
+export type Brainstorm = Schema<"Brainstorm">;
+export type BrainstormStep = Schema<"BrainstormStep">;
+export type BrainstormAnswerBody = Schema<"BrainstormAnswer">;
 
-// Failures with an id also have an inline card in the saved reply.
 export interface IllustrationFailure {
   id?: string;
   prompt: string;

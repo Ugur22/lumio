@@ -9,13 +9,11 @@ interface Props {
   onIllustrate: () => void;
   canIllustrate: boolean;
   vision: boolean;
-  // Why images can't be attached.
   unsupported: string;
   locked: boolean;
   onAttach: () => void;
 }
 
-// The row of tools under the message box on wide screens; phones use AddSheet.
 export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, vision, unsupported, locked, onAttach }: Props) {
   return (
     <>
@@ -58,8 +56,8 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
           </PressButton>
           <Tip id="illustrate-tip" title={illustrate ? "Illustrations are on" : "Illustrate the reply"}>
             {illustrate
-              ? "Pictures are added between the paragraphs of each reply. Click to turn it off."
-              : "Adds pictures between the paragraphs of the reply. Needs an image model, and each picture is a separate image request to your provider."}
+              ? "Replies can include pictures. It stays on for every chat in this browser until you click to turn it off."
+              : "Lets the model add pictures to its replies, and stays on until you turn it off. Each picture is a separate image request to your provider."}
           </Tip>
         </div>
       )}

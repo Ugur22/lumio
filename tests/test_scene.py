@@ -1,5 +1,3 @@
-"""Picture this scene: a separate writer model describes a reply, and the user edits and accepts the result."""
-
 import json
 
 import pytest
@@ -103,7 +101,7 @@ def test_bad_position_and_budget(api, told):
 def test_writer_choice(api, scene):
     ids = {p["name"]: p["id"] for p in api.get("/api/profiles").json()["profiles"]}
     chat = providers.find_profile(providers.user_store(LOCAL_USER), ids["Venice"])
-    assert scenes.writer_for(chat, LOCAL_USER).model == PROFILE["model"]  # no api.venice.ai provider: the chat's own
+    assert scenes.writer_for(chat, LOCAL_USER).model == PROFILE["model"]
     api.post("/api/profiles", json={"name": "V", "base_url": "https://api.venice.ai/api/v1", "model": "kimi", "key": "k" * 20})
     auto = scenes.writer_for(chat, LOCAL_USER)
     assert (auto.name, auto.model) == ("V", "venice-uncensored-1-2")
@@ -155,7 +153,6 @@ def test_a_refused_request_for_a_woman_is_not_mistaken_for_a_minor(api, scene):
     runtime.db.append_messages(scene, [Message(role="user", content="make a nude image of a hijabi woman"),
                                        Message(role="assistant", content="I'm sorry, but I can't assist with that.")], owner=LOCAL_USER.id)
     assert picture(api, scene).json()["messages"][-1]["proposed_images"]
-    # The stub cannot judge ages, so what is pinned is the rule a real writer gets.
     rules = RECEIVED[-1]["messages"][0]["content"]
     assert "woman, man, lady or gentleman is an adult" in rules
     assert "a 17-year-old woman is a minor" in rules and 'If nothing in the conversation settles the age, verdict is "minor"' in rules

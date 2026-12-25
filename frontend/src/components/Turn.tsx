@@ -6,7 +6,7 @@ import { copyText } from "../lib/illustrations";
 import { hostOf } from "../lib/providers";
 import type { Illustration } from "../lib/illustrations";
 import type { Thought } from "../lib/thinking";
-import type { FailedImage, IllustrationFailure, ProposedImage, SourceRef } from "../types";
+import type { Brainstorm, FailedImage, IllustrationFailure, ProposedImage, SourceRef } from "../types";
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, LumioMark } from "./icons";
 import { AttachedImage } from "./AttachedImage";
 import { IllustrationNotes } from "./IllustrationNotes";
@@ -17,7 +17,7 @@ import { Button } from "./ui";
 
 export type Reply =
   // `thought` is the reasoning streamed live for this turn; it is never saved, so a reloaded chat has none.
-  | { kind: "text"; content: string; streaming?: boolean; illustrate?: boolean; illustrations?: Illustration[]; chatId?: string | null; seq?: number; failedImages?: FailedImage[]; proposedImages?: ProposedImage[]; confirm?: boolean; systemNote?: string | null; thought?: Thought | null }
+  | { kind: "text"; content: string; streaming?: boolean; illustrate?: boolean; illustrations?: Illustration[]; chatId?: string | null; seq?: number; failedImages?: FailedImage[]; proposedImages?: ProposedImage[]; brainstorm?: Brainstorm | null; confirm?: boolean; systemNote?: string | null; thought?: Thought | null }
   | { kind: "thinking"; startedAt: number; reasoning: string }
   | { kind: "error"; message: string; notice?: boolean }
   | { kind: "none" };
@@ -69,7 +69,7 @@ export function Turn({ question, images = [], reply, sources = [], notes = [], q
           <Appear live={live} className="mt-5">
             <Who />
             {r.thought && <ThoughtToggle thought={r.thought} />}
-            <ReplyBody chatId={r.chatId} seq={r.seq} failedImages={r.failedImages} proposedImages={r.proposedImages} content={r.content} illustrations={r.illustrations} streaming={r.streaming} illustrate={r.illustrate} confirm={r.confirm} />
+            <ReplyBody chatId={r.chatId} seq={r.seq} failedImages={r.failedImages} proposedImages={r.proposedImages} brainstorm={r.brainstorm} content={r.content} illustrations={r.illustrations} streaming={r.streaming} illustrate={r.illustrate} confirm={r.confirm} />
             {r.systemNote && <p role="status" className="mt-3 rounded-xl bg-note-bg px-3 py-2 text-sm">{r.systemNote}</p>}
             {!r.streaming && <IllustrationNotes failures={failures} />}
             {!r.streaming && (

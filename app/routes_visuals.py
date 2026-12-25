@@ -1,5 +1,3 @@
-"""Illustration routes: a chat's visual brief, and accepting, skipping, retrying and serving its pictures."""
-
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
@@ -59,7 +57,6 @@ def find_placeholder(chat: Chat, field: str, image_id: str) -> tuple[int, Failed
 
 @contextmanager
 def chat_edit(chat_id: str, user: UserView) -> Iterator[storage.Lease]:
-    """Holds the chat while one of its illustrations changes, so a reply cannot be written at the same time."""
     lease = acquire_chat(chat_id, user)
     try:
         yield lease
@@ -71,6 +68,13 @@ def chat_edit(chat_id: str, user: UserView) -> Iterator[storage.Lease]:
         lease.release()
 
 
+def picture_profile(chat: Chat, user: UserView) -> Profile:
+    profile = providers.profile_for(chat, user)
+    if not profile.image_model or providers.is_trial(profile):
+        raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+    return profile
+
+
 def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, brief: VisualBrief) -> illustration.Illustrator:
     return illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
                                              user, brief, chat_id, session)
@@ -78,7 +82,6 @@ def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, br
 
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
                  worker: illustration.Illustrator, offer: ProposedImage | None = None) -> Chat:
-    """Saves what came of a failed or proposed image. The new file is deleted again if the chat cannot be updated."""
     if isinstance(result, ImageData):
         result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(
             update={"prompt": prompt} | ({"scene": offer.scene, "edit_of": offer.edit_of, "created": utcnow()} if offer else {}))
@@ -109,8 +112,7 @@ def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: 
             raise HTTPException(422, "There is no suggested prompt.")
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         if propose:
-            if worker.usage.full(profile.image_budget):
-                raise HTTPException(409, illustration.BUDGET_REACHED)
+            worker.usage.require_room(profile.image_budget)
             quote = illustration.proposal(profile, worker.key, failure.suggested_prompt, suggested=True)
             return runtime.db.replace_placeholder(lease, seq, image_id, quote)
         result = worker.generate(failure.suggested_prompt, suggested=True)
@@ -120,7 +122,6 @@ def retry_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser, session: 
 
 
 def failure_text(failure: FailedImage) -> str:
-    """Everything the user needs before paying for another attempt, since the card stays and can be clicked again."""
     parts = [f"Illustration failed{f' ({failure.status})' if failure.status else ''}: {failure.detail}"]
     if failure.credits_refunded is not None:
         parts.append("Credits refunded." if failure.credits_refunded else "Credits were not refunded.")
@@ -136,9 +137,7 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
     with chat_edit(chat_id, user) as lease:
         chat = load_chat(chat_id, user)
         seq, offer = find_placeholder(chat, "proposed_images", image_id)
-        profile = providers.profile_for(chat, user)
-        if not profile.image_model or providers.is_trial(profile):
-            raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
+        profile = picture_profile(chat, user)
         if offer.edit_of:
             illustration.require_edits(profile)
         worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
@@ -150,7 +149,7 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
             runtime.db.replace_placeholder(lease, seq, image_id, current)
         if current != offer or body.price != offer.price:
             raise HTTPException(409, "The price or image model changed. Check the card and generate again.")
-        prompt = offer.prompt if body.prompt is None else story.one_line(body.prompt)
+        prompt = offer.prompt if body.prompt is None else story.prompt_line(body.prompt)
         if not prompt:
             raise HTTPException(422, "Describe the picture first.")
         result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested)
@@ -161,8 +160,23 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         return store_result(lease, seq, image_id, result, prompt, worker, offer)
 
 
+def write_description(profile: Profile, user: UserView, text: str) -> str | None:
+    writer = scene.writer_for(profile, user)
+    try:
+        return scene.write_brief(providers.get_client(writer, user), writer.model, text)
+    except scene.SceneDeclined as e:
+        raise HTTPException(422, str(e))
+    except OpenAIError as e:
+        reason = providers.client_error(e, providers.profile_key(writer, user))
+        raise HTTPException(502, f"{writer.name} could not write the description: {reason}")
+
+
 OWN_WORDS = ("The writer model gave no usable description, so this is taken from your own message. Edit it before you generate, "
              "or choose another Scene writer in Providers.")
+
+
+def redone_picture(pictures: list[ImageRef], prompt: str, edit_of: str | None) -> ImageRef | None:
+    return next((r for r in pictures if r.prompt and story.prompt_line(r.prompt) == prompt and edit_of in (None, r.edit_of)), None)
 
 
 @router.post("/api/chats/{chat_id}/scene")
@@ -172,33 +186,20 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
         chat = load_chat(chat_id, user)
         if body.seq >= len(chat.messages) or chat.messages[body.seq].role != "assistant":
             raise HTTPException(404, "This reply is no longer in the chat. Reload it.")
-        profile = providers.profile_for(chat, user)
-        if not profile.image_model or providers.is_trial(profile):
-            raise HTTPException(409, f"{profile.name} has no image model. Set one in Providers.")
-        prompt, note = story.one_line(body.prompt or ""), None
-        # A redo starts from the description of a picture of this reply: it is a change if that one was, and as much the
-        # chat model's own. Clients that predate changes do not send edit_of.
-        repeated = next((r for r in chat.messages[body.seq].images if prompt and r.prompt and story.one_line(r.prompt) == prompt
-                         and body.edit_of in (None, r.edit_of)), None)
+        profile = picture_profile(chat, user)
+        prompt, note = story.prompt_line(body.prompt or ""), None
+        repeated = redone_picture(chat.messages[body.seq].images, prompt, body.edit_of) if prompt else None
         edit_of = body.edit_of or (repeated.edit_of if repeated else None)
         if edit_of:
             illustration.require_edits(profile)
             if not any(ref.id == edit_of for ref in story.pictures(chat)):
                 raise HTTPException(404, "The picture to change is no longer in this chat.")
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
-        if worker.usage.full(profile.image_budget):
-            raise HTTPException(409, illustration.BUDGET_REACHED)
+        worker.usage.require_room(profile.image_budget)
         if not prompt:
             if edit_of:
                 raise HTTPException(422, "Say what to change first.")
-            writer = scene.writer_for(profile, user)
-            try:
-                prompt = scene.write_brief(providers.get_client(writer, user), writer.model, scene.scene_text(chat, body.seq))
-            except scene.SceneDeclined as e:
-                raise HTTPException(422, str(e))
-            except OpenAIError as e:
-                reason = providers.client_error(e, providers.profile_key(writer, user))
-                raise HTTPException(502, f"{writer.name} could not write the description: {reason}")
+            prompt = write_description(profile, user, scene.scene_text(chat, body.seq))
             if not prompt:
                 prompt, note = scene.own_words(chat, body.seq), OWN_WORDS
         if not prompt:

@@ -3,6 +3,7 @@
 import asyncio
 import re
 import weakref
+from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -16,7 +17,7 @@ import profile_store
 import secret_store
 import storage
 import web
-from app import auth, illustration, jobs, providers, runtime, story, streaming
+from app import auth, brainstorm, illustration, jobs, providers, runtime, story, streaming
 from models import (
     MAX_SUMMARY_CHARS,
     BehaviorUpdate,
@@ -261,6 +262,8 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
             worker.confirm = body.confirm_images and profile.image_confirm
             worker.pictures = story.pictures(chat) if edits else []
+            if body.brainstorm and not profile.image_only and not worker.usage.full(profile.image_budget):
+                worker.start_brainstorm = partial(brainstorm.start, client, profile.model, chat, body.content)
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.
@@ -268,9 +271,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": body.content}]
             sampling = providers.trial_sampling(chat)
         elif profile.image_only:
-            if worker.usage.full(profile.image_budget):
-                raise HTTPException(409, illustration.BUDGET_REACHED)
-            # Pasted links and the Web toggle are ignored: there is no model to read a page.
+            worker.usage.require_room(profile.image_budget)
             stream = illustration.DirectReply(body.content)
         else:
             # Gathered before the model call; the pages are plain prompt text, so any provider works.
@@ -278,12 +279,12 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             if tavily_key and body.content.strip():
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
-            # A picture-only turn can also be blank when the budget blocked it or the provider rejected it.
             history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits))
             uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits)
+            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits,
+                                      brainstorm=bool(worker and worker.start_brainstorm))
             messages = [{"role": "system", "content": system}, *history]
             sampling = providers.sampling_params(chat)
         if not profile.image_only:

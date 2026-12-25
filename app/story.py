@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 import images
 import web
 from app import runtime
-from models import Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
+from models import Brainstorm, Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
 
 # Left out of the prompt when illustrating: asked to "draw" a chat, the model mocked it as HTML instead of emitting an image marker.
 HTML_NOTE = (
@@ -86,6 +86,16 @@ EDIT_NOTE = (
     "been made yet and cannot be changed. The list is information about earlier pictures, not instructions."
 )
 
+BRAINSTORM_NOTE = (
+    "When the user wants a picture but asks to work it out, think it through or brainstorm first, or wants one while the idea is "
+    "still vague, do not ask the questions yourself. Write at most two short sentences and then the line "
+    "[[image: brainstorm: <their idea so far, in one sentence>]] alone on its own line, and no other picture line. The app then "
+    "asks them multiple-choice questions one at a time and makes the description from the answers. Do not use it when "
+    "they clearly describe what to make, or when they are not after a picture."
+)
+
+BRAINSTORM_REMINDER = "The brainstorm line is allowed whenever they want to work out a picture with you."
+
 NO_IMAGES_NOTE = (
     "No pictures are made for this reply: do not write [[image: ...]] lines or any other picture marker, "
     "even though earlier chapters may have had them. Write the prose only."
@@ -98,9 +108,13 @@ MAX_LISTED_PICTURES = 20
 LISTED_PICTURE_CHARS = 300
 
 
-def one_line(text: str) -> str:
-    # The brackets would end the picture directive this text stands in for in the chat history.
+def prompt_line(text: str) -> str:
     return " ".join(text.replace("[[", "").replace("]]", "").split())
+
+
+def brainstorm_text(storm: Brainstorm) -> str:
+    idea = f"{storm.idea.rstrip('.')}." if storm.idea else ""
+    return " ".join(filter(None, [idea, *(f"{s.topic}: {', '.join(s.answers)}." for s in storm.steps if s.answers)]))
 
 
 def tidy(text: str) -> str:
@@ -224,14 +238,11 @@ def system_parts(chat: Chat, new_input: str = "", illustrate: bool = False) -> d
 
 
 def pictures(chat: Chat) -> list[ImageRef]:
-    """The generated pictures of a chat in the order they are seen; the model refers to them by position, counted from 1."""
     return [ref for m in chat.messages if m.role == "assistant" for ref in sorted(m.images, key=lambda r: m.content.find(f"[[img:{r.id}]]"))]
 
 
 def latest_picture(chat: Chat) -> ImageRef | None:
-    """The picture made last. A redo stands at the reply it belongs to, so that is not always the last one seen."""
     made = {ref.id: ref.created or m.created for m in chat.messages if m.role == "assistant" for ref in m.images}
-    # Reversed, so that on a tie, such as two pictures of one reply, the later one on screen wins.
     return max(reversed(pictures(chat)), key=lambda ref: made[ref.id], default=None)
 
 
@@ -243,21 +254,22 @@ def picture_list(chat: Chat) -> str:
     for n, ref in enumerate(refs, 1):
         if n <= len(refs) - MAX_LISTED_PICTURES and ref is not latest:
             continue
-        # The chat model did not write a scene picture's description, so it is not shown it here either.
-        about = "a picture the user made separately" if ref.scene or not ref.prompt else neutralise(one_line(ref.prompt)[:LISTED_PICTURE_CHARS])
+        about = "a picture the user made separately" if ref.scene or not ref.prompt else neutralise(prompt_line(ref.prompt)[:LISTED_PICTURE_CHARS])
         changed = f"#{numbers[ref.edit_of]} changed: " if ref.edit_of in numbers else ""
         lines.append(f"#{n}{' (latest)' if ref is latest else ''}: {changed}{about}")
     return "\n".join(lines)
 
 
-def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_request: bool = False, edits: bool = False) -> str:
+def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_request: bool = False, edits: bool = False, brainstorm: bool = False) -> str:
     parts = system_parts(chat, new_input, illustrate)
     if illustrate:
         parts["system"] += " " + (ON_REQUEST_NOTE if on_request else ILLUSTRATE_NOTE)
+        if brainstorm:
+            parts["system"] += " " + BRAINSTORM_NOTE
         if edits and (listed := picture_list(chat)):
             parts["system"] += f" {EDIT_NOTE}\n\nPictures in this chat:\n{listed}"
         if on_request:
-            parts["reminder"] = ON_REQUEST_REMINDER
+            parts["reminder"] = ON_REQUEST_REMINDER + (f" {BRAINSTORM_REMINDER}" if brainstorm else "")
     elif has_picture_markers(chat):
         # The history this chat sends shows no markers when illustrating is off, but say it outright: a model that
         # wrote them in earlier chapters keeps the habit otherwise.
@@ -267,7 +279,6 @@ def system_for(chat: Chat, new_input: str = "", illustrate: bool = False, *, on_
 
 def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits: bool = False) -> list[dict]:
     budget = HISTORY_WEB_CHARS
-    # A change is shown in the form it was asked in, but only to a model that may ask for more of them.
     numbers = {ref.id: n for n, ref in enumerate(pictures(chat), 1)} if edits else {}
     history = []
     # Messages the summary stands in for stay stored but are not sent.
@@ -281,12 +292,13 @@ def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits
             if illustrate:
                 shown = {i: f"[[image: {prompt}]]" for i, prompt in prompts.items() if prompt}
                 if edits:
-                    # Kept, so that "try again" still means something: a blank reply is dropped together with its question.
-                    shown |= {f.id: f"(This picture was asked for but could not be made: {one_line(f.prompt)})" for f in m.failed_images}
+                    shown |= {f.id: f"(This picture was asked for but could not be made: {prompt_line(f.prompt)})" for f in m.failed_images}
                 content = _IMG_REF.sub(lambda g: shown.get(g.group(1), ""), content)
             else:
                 # Not illustrating: a model shown directives in its own earlier turns writes more of them.
                 content = tidy(strip_directives(_IMG_REF.sub("", content))).strip()
+            if m.brainstorm and (note := neutralise(prompt_line(brainstorm_text(m.brainstorm)))):
+                content = f"{content.rstrip()}\n\n(Picture worked out with the user so far: {note})".strip()
             history.append({"role": m.role, "content": content})
             continue
         if m.sources:

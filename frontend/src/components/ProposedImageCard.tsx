@@ -22,7 +22,7 @@ export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: Pr
       {offer.edit_of && (
         <img src={imageUrl(chatId, offer.edit_of)} alt="The picture that will be changed" className="max-h-28 rounded-lg border border-border" />
       )}
-      <TextArea aria-label={offer.edit_of ? "What to change" : "Picture description"} rows={3} maxLength={1500} value={prompt} disabled={busy}
+      <TextArea aria-label={offer.edit_of ? "What to change" : "Picture description"} className="w-full" rows={3} maxLength={1500} value={prompt} disabled={busy}
         onChange={(e) => useProposals.setState((s) => ({ edits: { ...s.edits, [offer.id]: e.target.value } }))} />
       <p className="text-xs text-muted">{imageModelName(offer.model)} · {offer.size}</p>
       <div className="flex flex-wrap items-center gap-3">

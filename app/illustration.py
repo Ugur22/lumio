@@ -1,5 +1,3 @@
-"""Visual briefs, image catalog prices and the session spend guard."""
-
 import hashlib
 import itertools
 import json
@@ -8,6 +6,7 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -21,24 +20,22 @@ import profile_store
 import secret_store
 from app import providers, runtime, story
 from app.logs import log
-from models import FailedImage, ImageData, ImageRef, Profile, ProposedImage, UserView, VisualBrief, Visuals
+from models import Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, UserView, VisualBrief, Visuals
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
 MODELARK_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
 PROMPT_LIMIT = 1500
 EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
-# Forgiving about what follows the number, because a missed match would be drawn, and billed, as a new picture. Without "#" only
-# the colon counts: "edit 3-story house" is a description.
-_EDIT = re.compile(r"edit\s*(?:#\s*(\d{1,6})\b[\s:;,.–—-]*|(\d{1,6})\s*:\s*)(.*)", re.I | re.S)
+_HASH_NUMBER = r"#\s*(\d{1,6})\b[\s:;,.–—-]*"
+_BARE_NUMBER_WITH_COLON = r"(\d{1,6})\s*:\s*"
+_EDIT = re.compile(rf"edit\s*(?:{_HASH_NUMBER}|{_BARE_NUMBER_WITH_COLON})(.*)", re.I | re.S)
 BUDGET_REACHED = "Illustration budget reached. Raise it in Visuals to continue."
-# Kept for the directive however long the cast and style are.
-DIRECTIVE_MIN = 600
+ROOM_KEPT_FOR_DIRECTIVE = 600
 _markdown = MarkdownIt().enable("strikethrough")
 
 
 def fit(lines: list[str], room: int) -> list[str]:
-    """Shortens the longest lines until all of them, each with its line break, fit in `room` characters."""
     room -= len(lines)
     sizes = {}
     for done, i in enumerate(sorted(range(len(lines)), key=lambda i: len(lines[i]))):
@@ -65,8 +62,7 @@ def compose_prompt(directive: str, brief: VisualBrief) -> str:
     if brief.style.strip():
         look.append(f"Style: {brief.style.strip()}")
     full = len("\n".join([text, *look]))
-    # Cast and style keep a character the same from picture to picture, so a long directive gives way to them.
-    look = fit(look, PROMPT_LIMIT - min(len(text), DIRECTIVE_MIN))
+    look = fit(look, PROMPT_LIMIT - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
     text = text[: PROMPT_LIMIT - sum(len(line) + 1 for line in look)]
     if full > PROMPT_LIMIT:
         log.debug("Illustration prompt truncated, dropped %d characters", full - PROMPT_LIMIT)
@@ -74,7 +70,6 @@ def compose_prompt(directive: str, brief: VisualBrief) -> str:
 
 
 def supports_edits(profile: Profile) -> bool:
-    """Whether the image provider can change an existing picture."""
     return profile.image_provider == "modelark"
 
 
@@ -84,13 +79,10 @@ def require_edits(profile: Profile) -> None:
 
 
 def can_edit(profile: Profile) -> bool:
-    """Whether the chat model may ask to change earlier pictures. An images-only provider has no chat model to ask."""
     return supports_edits(profile) and not profile.image_only
 
 
 def pin_image_only(profile: Profile) -> None:
-    """Fixes everything about an images-only provider that is not the user's to choose, so no edit can turn it into a chat
-    provider or send its key to another host."""
     profile.base_url, profile.model = MODELARK_URL, MODELARK_MODEL
     profile.image_provider, profile.image_model = "modelark", MODELARK_MODEL
     profile.needs_key, profile.vision, profile.context_window = True, False, None
@@ -98,15 +90,12 @@ def pin_image_only(profile: Profile) -> None:
 
 
 class DirectReply:
-    """Stands in for the chat model's stream when there is no chat model: one chunk that asks for the user's own picture.
-    Going through the normal reply keeps prices, budget, saving and older clients working the same way."""
-
     def __init__(self, content: str) -> None:
-        prompt = story.one_line(content)
+        prompt = story.prompt_line(content)
         if not prompt:
             raise HTTPException(422, "Describe the picture first.")
-        # The space keeps a description that itself ends in "]" from closing the directive one character early.
-        self.text = f"{story.OPENER} {prompt} ]]"
+        close_apart_from_prompt = " ]]"
+        self.text = f"{story.OPENER} {prompt}{close_apart_from_prompt}"
         if (over := len(self.text) - story.MAX_DIRECTIVE_CHARS) > 0:
             raise HTTPException(422, f"This description is {over} characters too long for one picture. Shorten it and send it again.")
 
@@ -122,11 +111,9 @@ _cache_lock = threading.Lock()
 
 
 def modelark_key(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str | None:
-    """`mine` is the caller's own stored providers, for a caller that has already loaded them."""
-    if profile.image_only:  # ModelArk is the provider itself, so its key is the provider's own
+    if profile.image_only:
         return providers.profile_key(profile, user)
     if profile.image_key_profile:
-        # Looked up in the caller's own store, so an id can never borrow another user's key.
         if mine is None:
             mine = profile_store.load_store(runtime.settings, user).profiles
         shared = next((p for p in mine if p.id == profile.image_key_profile and p.image_only), None)
@@ -244,9 +231,8 @@ class SessionUsage:
         with self.changed:
             return Visuals(**brief.model_dump(), images_generated=self.count, estimated_spend=self.spent)
 
-    def reserve(self, limit: int) -> bool:
+    def wait_for_slot(self, limit: int) -> bool:
         with self.changed:
-            # A pending image can still fail, freeing a slot for another directive from the same reply.
             while self.count < limit <= self.count + self.pending:
                 self.changed.wait()
             if limit and self.count >= limit:
@@ -267,6 +253,10 @@ class SessionUsage:
     def full(self, limit: int, extra: int = 0) -> bool:
         with self.changed:
             return bool(limit) and self.count + extra >= limit
+
+    def require_room(self, limit: int) -> None:
+        if self.full(limit):
+            raise HTTPException(409, BUDGET_REACHED)
 
     def note(self, limit: int) -> str | None:
         with self.changed:
@@ -297,12 +287,11 @@ class Illustrator:
     brief: VisualBrief
     usage: SessionUsage
     cancelled: threading.Event = field(default_factory=threading.Event)
-    # Quote each picture and wait for the user instead of generating it.
     confirm: bool = False
     offered: itertools.count = field(default_factory=itertools.count)
     chat_id: str = ""
-    # The chat's pictures the chat model may ask to change, in the order it was told; empty when it may not.
     pictures: list[ImageRef] = field(default_factory=list)
+    start_brainstorm: Callable[[str], Brainstorm] | None = None
 
     @classmethod
     def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, chat_id: str, session_id: str):
@@ -314,7 +303,6 @@ class Illustrator:
         return cls(client, profile, key, user.id, brief, session(chat_id, session_id), chat_id=chat_id)
 
     def resolve(self, directive: str) -> tuple[str, str | None]:
-        """The prompt of a directive and the id of the picture it changes. LookupError when there is no such picture."""
         match = _EDIT.fullmatch(directive) if can_edit(self.profile) else None
         if not match:
             return directive, None
@@ -330,7 +318,6 @@ class Illustrator:
                            status=410, detail=why)
 
     def propose(self, directive: str, edit_of: str | None = None) -> ProposedImage | None:
-        # Offers of this reply count too, so its total never covers more pictures than the budget allows.
         if self.usage.full(self.profile.image_budget, extra=next(self.offered)):
             return None
         return proposal(self.profile, self.key, directive, edit_of=edit_of)
@@ -345,7 +332,7 @@ class Illustrator:
             if source is None:
                 return self.missing(directive, "The picture to change is no longer stored. Ask for a new one instead.")
         cost = price(self.profile, self.key, bool(edit_of))
-        if not self.usage.reserve(self.profile.image_budget):
+        if not self.usage.wait_for_slot(self.profile.image_budget):
             return None
         try:
             for attempt in range(2):

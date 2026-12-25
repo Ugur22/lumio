@@ -1,5 +1,3 @@
-"""An images-only provider (Seedream): the message is the description, and no chat model is ever called."""
-
 import asyncio
 import threading
 
@@ -22,7 +20,6 @@ DRAWN = "Can you create an image of a foggy harbor?"
 
 @pytest.fixture
 def seedream(api, scene, monkeypatch, memory_keyring):
-    """The chat's provider is images-only; its ModelArk client is the stub upstream."""
     sdk = providers.get_client(None, None)
     monkeypatch.setattr(providers, "client_for", lambda url, key: sdk)
     saved = api.post("/api/profiles", json=BODY)
@@ -32,7 +29,7 @@ def seedream(api, scene, monkeypatch, memory_keyring):
     assert switched.status_code == 200, switched.text
     RECEIVED.clear()
     yield profile
-    assert not RECEIVED  # every test here: nothing may reach a chat model
+    assert not RECEIVED
 
 
 def last(response):
@@ -146,7 +143,7 @@ def test_it_is_never_used_to_write(api, scene, seedream):
     with pytest.raises(HTTPException):
         scenes.writer_for(providers.find_profile(providers.user_store(LOCAL_USER), seedream["id"]), LOCAL_USER)
     api.post("/api/profiles", json={"name": "V", "base_url": "https://api.venice.ai/api/v1", "model": "kimi", "key": "k" * 20})
-    assert picture(api, scene).status_code == 409  # not even with a writer at hand
+    assert picture(api, scene).status_code == 409
 
 
 def test_it_needs_a_key_that_modelark_accepts(api, memory_keyring, monkeypatch):

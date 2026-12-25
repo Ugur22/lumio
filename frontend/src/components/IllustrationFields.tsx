@@ -38,7 +38,6 @@ function ConfirmField({ form, onChange }: FormProps) {
   );
 }
 
-// The settings of a provider without a chat model.
 export function ImageOnlyFields(props: FormProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -57,7 +56,6 @@ const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture, $0.028 to ch
 
 interface Props extends FormProps {
   name: string;
-  // Only Venice and ModelArk are sent a size, and only Venice a moderation level.
   venice: boolean;
   configured: boolean;
   error?: string;
@@ -71,7 +69,6 @@ export function IllustrationFields({ name, venice, configured, form, onChange, e
   const writers = profiles.filter((p) => !p.managed && !p.image_only).map((p) => ({ value: p.id, label: p.name }));
   function selectProvider(next: boolean) {
     if (next === direct) return;
-    // A Seedream provider that is already set up saves pasting its key again.
     onChange({ ...form, direct: next, arkKey: "", keyFrom: next && !configured ? (sharedKeys[0]?.value ?? "") : keyFrom, size: next && !fixedSizes.includes(size) ? "1024x1024" : size });
   }
   return (

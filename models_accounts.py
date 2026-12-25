@@ -1,5 +1,3 @@
-"""Models of accounts: users, sign-in, invites and the free trial. Re-exported by models.py."""
-
 from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field, SecretStr, StringConstraints

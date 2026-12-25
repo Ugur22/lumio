@@ -1,5 +1,3 @@
-"""The chat model runs the conversation and Seedream makes the pictures: new ones, and changes to earlier ones."""
-
 import pytest
 from conftest import FakeStream
 from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS
@@ -15,7 +13,6 @@ SOURCE = f"data:image/png;base64,{PNG}"
 
 @pytest.fixture
 def agent(api, scene, monkeypatch, memory_keyring):
-    """`scene`'s chat model with Seedream as its image maker, on the key of a Seedream provider. Call it with a reply."""
     sdk = providers.get_client(None, None)
     keys, seen = [], []
     monkeypatch.setattr(providers, "client_for", lambda url, key: keys.append(key) or sdk)
@@ -48,7 +45,7 @@ def test_a_change_sends_the_earlier_picture_with_the_instruction(api, scene, age
 
 def test_the_chat_model_is_told_which_pictures_there_are(agent):
     agent("[[image: a man in a red hat]]")
-    assert "edit #N" not in agent.seen[0][0]["content"]  # nothing to change yet
+    assert "edit #N" not in agent.seen[0][0]["content"]
     agent("[[image: edit #1: make the hat blue]]")
     agent("Fine.")
     system = agent.seen[-1][0]["content"]
@@ -86,7 +83,6 @@ def test_redoing_a_change_starts_from_the_same_original(api, scene, agent):
     assert (offer["edit_of"], offer["price"]) == (source, 0.028)
     assert picture(api, scene, edit_of=source).status_code == 422
     assert picture(api, scene, prompt="x", edit_of="0" * 32).status_code == 404
-    # Another image provider cannot change pictures: neither a new card nor the waiting one.
     api.patch(agent.path, json={"image_provider": "profile", "image_model": "seedream-v5-5"})
     assert picture(api, scene, edit_of=source, prompt="x").status_code == 409
     assert accept(api, scene, offer).status_code == 409
@@ -113,7 +109,7 @@ def test_the_shared_key_follows_its_provider(api, scene, agent, memory_keyring):
 
 def test_a_key_of_its_own_is_used_again_when_the_lender_is_removed(api, scene, agent):
     own = api.patch(agent.path, json={"modelark_key": "stub-own"}).json()["profiles"]
-    assert next(p for p in own if agent.path.endswith(p["id"]))["image_key_profile"] == ""  # a typed key wins
+    assert next(p for p in own if agent.path.endswith(p["id"]))["image_key_profile"] == ""
     api.patch(agent.path, json={"image_key_profile": agent.shared})
     agent("[[image: a hat]]")
     api.delete(f"/api/profiles/{agent.shared}")
@@ -138,7 +134,6 @@ def test_a_picture_made_separately_keeps_its_number_but_not_its_description():
 def test_a_redo_keeps_its_description_and_becomes_the_latest(api, scene, agent):
     agent("[[image: a man in a hat]]")
     agent("[[image: a boat]]")
-    # An older client sends only the description.
     [offer] = picture(api, scene, prompt="a man in a hat").json()["messages"][1]["proposed_images"]
     assert not offer["scene"]
     accept(api, scene, offer, price=0.02, prompt="a man in a cap")
@@ -191,7 +186,7 @@ def test_a_description_cannot_pose_as_the_authors_notes():
 def test_the_talk_first_rules_belong_to_only_when_i_ask(api, scene, agent):
     api.put(f"/api/chats/{scene}/story", json={"bible": "Mira keeps the lighthouse.", "lore": []})
     agent("What mood do you want?")
-    assert agent.seen[-1][0]["content"].endswith(story.ON_REQUEST_REMINDER)  # after the author's notes too
+    assert agent.seen[-1][0]["content"].endswith(story.ON_REQUEST_REMINDER)
     api.patch(agent.path, json={"image_on_request": False})
     agent("Fine.")
     system = agent.seen[-1][0]["content"]

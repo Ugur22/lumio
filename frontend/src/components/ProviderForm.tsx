@@ -25,7 +25,6 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   const [vision, setVision] = useState(profile?.vision ?? false);
   const [images, setImages] = useState(() => illustrationForm(profile));
   const { direct, arkKey } = images;
-  // Fixed once created: the server ignores a change of kind.
   const imageOnly = profile?.image_only ?? presetById(preset)?.imageOnly ?? false;
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
@@ -112,7 +111,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   // The key only counts once its field was left, and a saved key is only used for the saved URL.
   const savedUrl = profile?.base_url;
   useEffect(() => {
-    if (imageOnly) return; // no model to choose; saving checks the key
+    if (imageOnly) return;
     if (!shouldAutoFetch({ baseUrl, needsKey, keyCommitted, saved: savedUrl === undefined ? null : { baseUrl: savedUrl } })) return;
     const signature = `${baseUrl.trim()}|${needsKey}|${keyCommitted}`;
     if (fetched.current === signature) return;
@@ -126,8 +125,6 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const typedKey = key.trim();
-    // Cleared before the request settles so the secret never lingers in the DOM or state. The ModelArk key stays until the
-    // form closes on success: without it a retry is blocked, or silently saves everything except the new key.
     setKey("");
     return run(async () => {
       const body = {
@@ -168,7 +165,6 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   const profiles = useProfiles().data?.profiles ?? [];
   const sharedKey = profiles.some((p) => p.image_only && p.id === images.keyFrom);
   const borrowers = profiles.filter((p) => profile && p.image_provider === "modelark" && p.image_key_profile === profile.id).map((p) => p.name);
-  // "" needs a key of its own: one typed now, or one saved before (a shared key also reads as configured).
   const arkReady = !direct || imageOnly || sharedKey || arkKey.trim() || (profile?.modelark_configured && !profile.image_key_profile);
   const canSave = arkReady && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());
 

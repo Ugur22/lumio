@@ -87,5 +87,4 @@ export function bodyOf(fn: ReturnType<typeof mockFetch>, path: string): Record<s
   return typeof body === "string" ? (JSON.parse(body) as Record<string, unknown>) : undefined;
 }
 
-// An opened provider form refreshes its model list after 0.7 s and Save is off meanwhile, so a click could land in that gap.
 export const modelsRefreshed = () => screen.findByText(/^Connected\./, {}, { timeout: 5000 });

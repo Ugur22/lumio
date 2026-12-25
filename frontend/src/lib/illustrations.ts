@@ -1,4 +1,4 @@
-import type { FailedImage, ProposedImage } from "../types";
+import type { Brainstorm, FailedImage, ProposedImage } from "../types";
 import { MODELARK_MODEL } from "./providers";
 
 // Splits a reply into text, stored illustrations and "being illustrated" placeholders.
@@ -7,7 +7,6 @@ export interface Illustration {
   id: string;
   url: string;
   prompt: string | null;
-  // The picture this one was changed from, when it was not drawn from scratch.
   editOf?: string | null;
 }
 
@@ -16,6 +15,7 @@ export type Segment =
   | { kind: "image"; illustration: Illustration }
   | { kind: "failed"; failure: FailedImage }
   | { kind: "proposed"; offer: ProposedImage }
+  | { kind: "brainstorm"; storm: Brainstorm }
   | { kind: "pending" };
 
 const MARKER = /\[\[(?:image:[\s\S]*?|img:([0-9a-f]{32}))\]\]/g;
@@ -34,7 +34,7 @@ function withoutPartialTail(text: string): string {
 // Only ids in `known` (that message's own images) become pictures, so reply text can't point at other files.
 // `illustrate` is whether the turn was sent with Illustrate on; when off, directives the model echoes from earlier
 // chapters are dropped silently, since the server strips them at `done` and no picture will follow.
-export function splitReply(content: string, known: Illustration[], streaming: boolean, illustrate = true, failures: FailedImage[] = [], offers: ProposedImage[] = []): Segment[] {
+export function splitReply(content: string, known: Illustration[], streaming: boolean, illustrate = true, failures: FailedImage[] = [], offers: ProposedImage[] = [], storm: Brainstorm | null = null): Segment[] {
   const byId = new Map(known.map((i) => [i.id, i]));
   const source = streaming ? withoutPartialTail(content) : content;
   const out: Segment[] = [];
@@ -58,6 +58,7 @@ export function splitReply(content: string, known: Illustration[], streaming: bo
     if (failure) out.push({ kind: "failed", failure });
     const offer = offers.find((o) => o.id === id);
     if (offer) out.push({ kind: "proposed", offer });
+    if (storm?.id === id) out.push({ kind: "brainstorm", storm });
   }
   pushText(source.slice(last));
   return out;
@@ -71,7 +72,6 @@ export function copyText(content: string): string {
 export const formatUsd = (usd: number) =>
   usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 
-// Null when any price is unknown: a partial total would read as the whole cost.
 export function totalPrice(offers: ProposedImage[]): number | null {
   return offers.reduce<number | null>((sum, o) => (sum === null || o.price === null ? null : sum + o.price), 0);
 }

@@ -28,7 +28,16 @@ PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode()
 PLAIN_PIECES = ["Hello ", "from the ", "fake upstream."]
 BRIEF = {"verdict": "ok", "subject": "A keeper", "action": "lighting a lamp", "clothing": "wool coat, maybe grey", "setting": "lighthouse at dusk",
          "framing": "wide shot", "light": "warm lamp glow", "style": "watercolor"}
-WRITER_REPLIES: list[str | int] = []  # what the scene writer answers next: text, or a status to fail with
+WRITER_REPLIES: list[str | int] = []
+QUESTIONS = [
+    {"done": False, "topic": "Moment", "question": "What moment are we in?", "multi": False, "options": [
+        {"label": "A storm is arriving", "hint": "Dark sky, rising sea"}, {"label": "The morning after", "hint": "Calm water, soft light"}]},
+    {"done": False, "topic": "Also there", "question": "What else belongs in it?", "multi": True, "options": [
+        {"label": "Gulls in the wind", "hint": "Movement"}, {"label": "A ship far out", "hint": "Something to watch"}]},
+    {"done": True, "topic": "", "question": "", "multi": False, "options": []},
+]
+QUESTION_REPLIES: list[str | int] = []
+BRAINSTORM_PIECES = ["Good idea, let's work it out.\n\n[[image: brain", "storm: a lighthouse keeper]]"]
 ILLUSTRATE_PIECES = ["A barn at dawn.\n\n", "[[image: a red barn at dawn]]\n\n", "The end."]
 FAILING_PROMPT = "fake-image-error"  # an image prompt containing this gets a 500
 IMAGE_ERROR_PIECES = [f"A barn.\n\n[[image: {FAILING_PROMPT} barn]]\n\n", "The end."]
@@ -85,13 +94,17 @@ async def chat_completions(request: Request):
     if scenario == "error":
         return JSONResponse(ERROR_BODY, status_code=500)
     reasoning = scenario == "reasoning"
-    pieces = REASONING_PIECES if reasoning else {"illustrate": ILLUSTRATE_PIECES, "image-error": IMAGE_ERROR_PIECES, "code": CODE_PIECES}.get(scenario, PLAIN_PIECES)
+    pieces = REASONING_PIECES if reasoning else {"illustrate": ILLUSTRATE_PIECES, "image-error": IMAGE_ERROR_PIECES, "code": CODE_PIECES, "brainstorm": BRAINSTORM_PIECES}.get(scenario, PLAIN_PIECES)
     if scenario == "visuals":
         pieces = ["At dawn.\n\n[[image: **Mira** by the lighthouse]]\n\nThe end."]
-    if body.get("response_format"):
-        if WRITER_REPLIES and isinstance(WRITER_REPLIES[0], int):
-            return JSONResponse(ERROR_BODY, status_code=WRITER_REPLIES.pop(0))
-        pieces = [WRITER_REPLIES.pop(0) if WRITER_REPLIES else json.dumps(BRIEF)]
+    if schema := (body.get("response_format") or {}).get("json_schema"):
+        answered_questions = _text(users[-1]["content"]).count("\nQ: ")
+        replies, default = ((QUESTION_REPLIES, QUESTIONS[min(answered_questions, len(QUESTIONS) - 1)]) if schema["name"] == "picture_question"
+                            else (WRITER_REPLIES, BRIEF))
+        reply = replies.pop(0) if replies else json.dumps(default)
+        if isinstance(reply, int):
+            return JSONResponse(ERROR_BODY, status_code=reply)
+        pieces = [reply]
     if not body.get("stream"):
         return {"id": "chatcmpl-fake", "object": "chat.completion", "created": 0, "model": "fake",
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": "".join(pieces)}, "finish_reason": "stop"}]}

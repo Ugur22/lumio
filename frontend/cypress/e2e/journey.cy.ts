@@ -33,11 +33,29 @@ describe("smoke journey", () => {
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");
   });
 
+  it("works a picture out with questions before showing the price", () => {
+    cy.get('button[aria-label="Illustrate the reply"]').click();
+    send("a lighthouse keeper, work it out first [[fake:brainstorm]]");
+    cy.contains("h3", "What moment are we in?").should("be.visible");
+    cy.wait(600);
+    cy.screenshot("brainstorm-question", { capture: "viewport" });
+    cy.contains("button", "A storm is arriving").click();
+    cy.contains("h3", "What else belongs in it?").should("be.visible");
+    cy.contains("button", "A ship far out").click();
+    cy.screenshot("brainstorm-several", { capture: "viewport" });
+    cy.contains("button", "Next").click();
+    cy.contains("button", "Generate · about $0.03").should(($button) => {
+      const list = $button.closest("[data-image-bounds]")[0]!.getBoundingClientRect();
+      expect($button[0]!.getBoundingClientRect().bottom).to.be.at.most(list.bottom);
+    });
+    cy.screenshot("brainstorm-card", { capture: "viewport" });
+  });
+
   it("pictures a reply that came without a picture, with an edited description", () => {
     send("hello");
     cy.contains("button", "Picture this scene").click();
     cy.get('textarea[aria-label="Picture description"]').should("contain.value", "lighthouse at dusk").type(" Seagulls overhead");
-    cy.wait(600); // the composer settles, so the screenshot shows the whole card
+    cy.wait(600);
     cy.contains("button", "Generate · about $0.03").scrollIntoView();
     cy.screenshot("scene-card", { capture: "viewport" });
     cy.contains("button", "Generate · about $0.03").click();

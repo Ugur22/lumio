@@ -24,6 +24,8 @@ from models_accounts import UserView as UserView
 from models_accounts import Username as Username
 from models_visuals import AcceptImage as AcceptImage
 from models_visuals import Appearance as Appearance
+from models_visuals import Brainstorm as Brainstorm
+from models_visuals import BrainstormAnswer as BrainstormAnswer
 from models_visuals import CastName as CastName
 from models_visuals import CastUpdate as CastUpdate
 from models_visuals import FailedImage as FailedImage
@@ -88,11 +90,8 @@ class ImageRef(ApiModel):
     media_type: MediaType
     # What a generated illustration was asked to show: alt text, and its stand-in in history.
     prompt: str | None = None
-    # See ProposedImage.scene.
     scene: bool = False
-    # See ProposedImage.edit_of.
     edit_of: str | None = None
-    # When it was made, if that was after its message: a redo or a card accepted later. None means together with it.
     created: datetime | None = None
 
 
@@ -122,6 +121,7 @@ class Message(ApiModel):
     failed_images: list[FailedImage] = []
     proposed_images: list[ProposedImage] = []
     system_note: str | None = None
+    brainstorm: Brainstorm | None = None
     # Web pages the reply was based on; kept on the user message so later turns can reuse them.
     sources: list[Source] = []
     # The search query actually used for this turn (may differ from the text typed).
@@ -215,7 +215,6 @@ class Profile(IllustrationSettings):
     context_window: int | None = Field(default=None, ge=1000)
     # Model for POST /images/generations; None means the provider can't illustrate replies.
     image_model: str | None = Field(default=None, max_length=120)
-    # Has no chat model: a message is the picture's description and goes straight to the image model. Set when created only.
     image_only: bool = False
 
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
@@ -265,7 +264,6 @@ class NewProfile(IllustrationSettings):
     vision: bool = False
     context_window: int | None = Field(default=None, ge=1000)
     image_model: str | None = Field(default=None, max_length=120)
-    # The server fills in the URL and models of such a provider itself (see illustration.pin_image_only).
     image_only: bool = False
     key: SecretStr | None = None
 
@@ -323,8 +321,8 @@ class NewMessage(ApiModel):
     images: list[ImageData] = Field(default=[], max_length=MAX_IMAGES)
     web: bool = False
     illustrate: bool = False
-    # Set by clients that can show price cards. Older ones leave it out and keep getting pictures straight away.
     confirm_images: bool = False
+    brainstorm: bool = False
 
     @model_validator(mode="after")
     def _not_empty(self) -> "NewMessage":

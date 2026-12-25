@@ -97,7 +97,6 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
     new_image_key, where = ark_key, " under Illustrations"
     if profile.image_only:
         illustration.pin_image_only(profile)
-        # ModelArk is the provider itself, so a key in either field is the provider's own.
         key, ark_key = key or ark_key, None
         new_image_key, where = key, ""
     direct = profile.image_provider == "modelark"
@@ -107,7 +106,7 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
         if profile.image_size not in illustration.MODELARK_SIZES:
             raise HTTPException(422, "Choose a fixed image size of at least 1024×1024 for ModelArk.")
         if ark_key:
-            profile.image_key_profile = ""  # a key typed for this provider wins over a shared one
+            profile.image_key_profile = ""
         image_key = new_image_key or illustration.modelark_key(profile, user, store.profiles)
         if not image_key:
             raise HTTPException(422, f"Enter your ModelArk API key{where}.")
@@ -183,7 +182,7 @@ def delete_profile(profile_id: ProfileId, user: CurrentUser):
     store.profiles = [p for p in store.profiles if p.id != profile_id]
     for other in store.profiles:
         if other.image_key_profile == profile_id:
-            other.image_key_profile = ""  # back to a key of its own, if it has one
+            other.image_key_profile = ""
     if store.active == profile_id:
         store.active = store.profiles[0].id if store.profiles else None
     secret_store.delete_key(profile_store.profile_account(user, profile_id))
@@ -226,7 +225,6 @@ def model_price(model) -> ModelPrice | None:
         return float(value)
 
     try:
-        # A fixed request fee or unknown rate cannot be represented as a free token pair.
         if amount(rates.get("request", 0)) != 0:
             return None
         if nested:

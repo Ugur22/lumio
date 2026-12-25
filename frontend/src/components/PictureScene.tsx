@@ -6,20 +6,16 @@ import { sceneKey, useProposals } from "../store/proposals";
 import { ImageIcon } from "./icons";
 import { Button } from "./ui";
 
-// The chat's provider, when it can make pictures.
 function useImageProfile(chatId: string) {
   const { profile } = effectiveProfile(useProfiles().data, useChat(chatId).data?.profile_id);
   return profile?.image_model && !profile.managed ? profile : undefined;
 }
 
-// Offers a picture of a saved reply. The description is written by the scene writer model, so it also works when the
-// chat model would not draw it.
 export function PictureScene({ chatId, seq }: { chatId: string; seq: number }) {
   const { busy, picture } = useProposalActions(chatId);
   const profile = useImageProfile(chatId);
   const working = useProposals((s) => s.working[sceneKey(chatId, seq)]);
   const error = useProposals((s) => s.errors[sceneKey(chatId, seq)]);
-  // An images-only chat has nobody to write the description; its pictures are redone from their own.
   if (!profile || profile.image_only) return null;
   return (
     <>
@@ -33,7 +29,6 @@ export function PictureScene({ chatId, seq }: { chatId: string; seq: number }) {
   );
 }
 
-// Opens a new card with the same description, to change it and generate again. A changed picture starts from the same original.
 export function RedoPicture({ chatId, seq, prompt, editOf }: { chatId: string; seq: number; prompt: string; editOf?: string }) {
   const { busy, picture } = useProposalActions(chatId);
   const profile = useImageProfile(chatId);

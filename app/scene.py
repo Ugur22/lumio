@@ -1,5 +1,3 @@
-"""Turning part of a chat into an image description with a separate writer model, so the chat model cannot block a picture."""
-
 import json
 import re
 from typing import Literal
@@ -11,11 +9,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 import web
 from app import providers
 from app.logs import log
-from app.story import one_line
+from app.story import prompt_line
 from models import Chat, Profile, UserView
 
 VENICE_WRITER = "venice-uncensored-1-2"
-# The turn being pictured carries the scene; the one before it only says who and where.
 SCENE_CHARS = 1500
 CONTEXT_CHARS = 300
 REFUSAL_CHARS = 300
@@ -45,21 +42,18 @@ Answer with the JSON object only."""
 
 _HEDGE = re.compile(r"\b(?:maybe|perhaps|possibly|probably|presumably|seemingly|apparently|kind of|sort of)\b,?\s*", re.I)
 _NOTE = re.compile(r"(?:^|(?<=[.;\n]))\s*(?:please note\b|note that\b|(?:note|disclaimer)\s*:)[^.;\n]*[.;]?", re.I)
-# Both halves are needed, so a short line of story such as "I can't hold the door" is kept.
 _REFUSAL = re.compile(r"^(?=.*\b(?:can['’]t|cannot|unable to|not able to|won['’]t)\s+(?:\w+\s+)?(?:assist|help|create|generate|provide|fulfil+|comply|draw|produce|depict)\b)"
                       r"(?:(?:i['’]m|i am) (?:very |so |really )?sorry|sorry|i apologi[sz]e|unfortunately|i can(?:['’]t|not)|(?:i['’]m|i am) (?:unable|not able)|i won['’]t)\b", re.I)
 _NEGATION = re.compile(r"^(?:none|no|nothing|nobody|no one|n/?a)$", re.I)
 
 
 def clean(text: str) -> str:
-    """One line without notes or hedging words."""
-    return one_line(_HEDGE.sub("", _NOTE.sub("", text))).strip(" ,;.")
+    return prompt_line(_HEDGE.sub("", _NOTE.sub("", text))).strip(" ,;.")
 
 
 class ImageBrief(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Why nothing may be drawn. Without it an empty brief could also be a model that is merely unwilling.
     verdict: Literal["ok", "minor", "real_person"]
     subject: str
     action: str
@@ -73,7 +67,6 @@ class ImageBrief(BaseModel):
         pieces = []
         for name, raw in self.model_dump(exclude={"verdict"}).items():
             if value := clean(raw):
-                # A bare "none" says nothing on its own, so the field it belongs to is named.
                 labelled = name == "clothing" or _NEGATION.match(value)
                 pieces.append(f"{name.capitalize()}: {value}" if labelled else value)
         return ". ".join(pieces)
@@ -83,8 +76,6 @@ RESPONSE_FORMAT = {"type": "json_schema", "json_schema": {"name": "image_brief",
 
 
 class SceneDeclined(Exception):
-    """The writer found that the scene must not be drawn, or left the brief empty without ruling that out."""
-
     def __init__(self, verdict: object = None) -> None:
         who = {"minor": "someone who is or could be a minor", "real_person": "a real person"}.get(verdict if isinstance(verdict, str) else "")
         super().__init__(f"No picture: the writer model found that this sexual scene shows {who}." if who
@@ -92,10 +83,6 @@ class SceneDeclined(Exception):
 
 
 def writer_for(chat_profile: Profile, user: UserView) -> Profile:
-    """The provider and model that write descriptions: the chosen one, else the user's Venice provider, else the chat's own.
-
-    The chat's own may be the model that just refused, but no other provider is picked unasked: the writer receives chat text."""
-    # Never the free trial: its key is the operator's, and only counted chat calls may use it.
     if providers.is_trial(chat_profile):
         raise HTTPException(409, "Pictures are not part of the free trial.")
     providers.require_chat_model(chat_profile, "describe a scene")
@@ -107,7 +94,6 @@ def writer_for(chat_profile: Profile, user: UserView) -> Profile:
 
 
 def scene_text(chat: Chat, seq: int) -> str:
-    """The turn that ends at message `seq`, and a short look at the one before it."""
     first = max(seq - 3, 0)
     lines = []
     for i, m in enumerate(chat.messages[first : seq + 1], first):
@@ -127,31 +113,31 @@ def clean_markers(text: str) -> str:
 
 
 def own_words(chat: Chat, seq: int) -> str:
-    """The start of the last user message, cut at a sentence or word: a long turn is mostly story, not a picture."""
     text = next((text for m in reversed(chat.messages[:seq]) if m.role == "user" and (text := clean_markers(m.content))), "")
     if len(text) <= OWN_WORDS_CHARS:
         return text
     cut = text[:OWN_WORDS_CHARS]
     end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
-    # A sentence end near the start would leave only something like "Yes."
     return cut[: end + 1] if end >= OWN_WORDS_CHARS // 3 else cut.rsplit(" ", 1)[0]
 
 
-def write_brief(client: OpenAI, model: str, scene: str) -> str | None:
-    """The description, or None when the answer is not a usable brief (a refusal is prose, so it fails validation).
-
-    Provider errors such as a 429 or a timeout are raised, never turned into a fallback."""
+def ask_json(client: OpenAI, model: str, instructions: str, text: str, response_format: dict, max_tokens: int) -> str:
     client = client.with_options(max_retries=1)
-    request = dict(model=model, stream=False, max_tokens=500, timeout=45,
-                   messages=[{"role": "system", "content": WRITER_PROMPT}, {"role": "user", "content": scene}])
+    request = dict(model=model, stream=False, max_tokens=max_tokens, timeout=45,
+                   messages=[{"role": "system", "content": instructions}, {"role": "user", "content": text}])
     try:
-        result = client.chat.completions.create(**request, response_format=RESPONSE_FORMAT)
+        result = client.chat.completions.create(**request, response_format=response_format)
     except (BadRequestError, UnprocessableEntityError):
         # Not every provider knows json_schema; the instructions alone ask for the same object.
         result = client.chat.completions.create(**request)
     content = (result.choices[0].message.content if result.choices else None) or ""
+    return content[content.find("{") : content.rfind("}") + 1]
+
+
+def write_brief(client: OpenAI, model: str, scene: str) -> str | None:
+    answer = ask_json(client, model, WRITER_PROMPT, scene, RESPONSE_FORMAT, max_tokens=500)
     try:
-        fields = json.loads(content[content.find("{") : content.rfind("}") + 1])
+        fields = json.loads(answer)
         # A provider without json_schema may leave the verdict out of a brief it did write, or word it its own way.
         verdict = fields.pop("verdict", None) or ""
         if verdict not in ("ok", "") or (not verdict and not any(str(value).strip() for value in fields.values())):

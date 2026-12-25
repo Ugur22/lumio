@@ -272,6 +272,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/brainstorm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Brainstorm
+         * @description Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only
+         *     does the second part, which is how a step that failed is tried again.
+         */
+        post: operations["answer_brainstorm_api_chats__chat_id__brainstorm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/context": {
         parameters: {
             query?: never;
@@ -706,6 +727,79 @@ export interface components {
             /** Top P */
             top_p?: number | null;
         };
+        /**
+         * Brainstorm
+         * @description Questions that settle a picture before it is described. Its place in the reply is marked like a picture's.
+         */
+        Brainstorm: {
+            /**
+             * Description Due
+             * @default false
+             */
+            description_due: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Idea
+             * @default
+             */
+            idea: string;
+            /** Offer Id */
+            offer_id: string | null;
+            /**
+             * Steps
+             * @default []
+             */
+            steps: components["schemas"]["BrainstormStep"][];
+        };
+        /** BrainstormAnswer */
+        BrainstormAnswer: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers?: string[];
+            /**
+             * Finish
+             * @default false
+             */
+            finish?: boolean;
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Step */
+            step?: number | null;
+        };
+        /** BrainstormOption */
+        BrainstormOption: {
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /** Label */
+            label: string;
+        };
+        /** BrainstormStep */
+        BrainstormStep: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers: string[];
+            /**
+             * Multi
+             * @default false
+             */
+            multi: boolean;
+            /** Options */
+            options: components["schemas"]["BrainstormOption"][];
+            /** Question */
+            question: string;
+            /** Topic */
+            topic: string;
+        };
         /** CastUpdate */
         CastUpdate: {
             /** Appearance */
@@ -1095,6 +1189,7 @@ export interface components {
         };
         /** Message */
         Message: {
+            brainstorm: components["schemas"]["Brainstorm"] | null;
             /** Content */
             content: string;
             /**
@@ -1171,6 +1266,11 @@ export interface components {
         };
         /** NewMessage */
         NewMessage: {
+            /**
+             * Brainstorm
+             * @default false
+             */
+            brainstorm?: boolean;
             /**
              * Confirm Images
              * @default false
@@ -2148,6 +2248,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BehaviorUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_brainstorm_api_chats__chat_id__brainstorm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainstormAnswer"];
             };
         };
         responses: {

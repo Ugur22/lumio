@@ -44,7 +44,6 @@ def test_illustrate_is_ignored_for_the_trial(idp, model):
 
 
 def test_a_scene_is_refused_when_the_trial_is_the_only_provider(idp, model, monkeypatch):
-    # With an image model, so only the trial check can refuse it.
     build = profile_store.trial_profile
     monkeypatch.setattr(profile_store, "trial_profile", lambda settings: build(settings).model_copy(update={"image_model": "img-1"}))
     client = trial_client(idp)

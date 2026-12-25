@@ -70,7 +70,7 @@ describe("Composer toolbar tooltips", () => {
     const out = html(true, true);
     for (const [id, text] of [
       ["web-tip", "Looks your message up online"],
-      ["illustrate-tip", "Adds pictures between the paragraphs"],
+      ["illustrate-tip", "Lets the model add pictures to its replies, and stays on"],
       ["image-tip", "Choose up to 4 images"],
     ]) {
       expect(out).toContain(`aria-describedby="${id}"`);
@@ -140,7 +140,7 @@ describe("Composer on a phone", () => {
     const sheet = await screen.findByRole("dialog");
     expect(sheet.textContent).toContain("Up to 4. Dolphin can read them.");
     expect(sheet.textContent).toContain("Looks it up first, then answers.");
-    expect(sheet.textContent).toContain("Adds pictures between paragraphs.");
+    expect(sheet.textContent).toContain("Adds pictures until you turn it off.");
   });
 
   it("does not animate the card border or shadow on focus", () => {

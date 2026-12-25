@@ -41,7 +41,7 @@ def test_a_long_directive_gives_way_to_cast_and_style(caplog):
 def test_oversized_cast_and_style_share_the_space_and_leave_room_for_the_directive():
     brief = VisualBrief(cast={"Mira": "m" * 5000, "Jo": "tall"}, style="y" * 5000)
     text, mira, jo, style = compose_prompt("Mira and Jo " + "x" * 1488, brief).split("\n")
-    assert len(text) == illustration.DIRECTIVE_MIN and jo == "Jo: tall"
+    assert len(text) == illustration.ROOM_KEPT_FOR_DIRECTIVE and jo == "Jo: tall"
     assert mira.startswith("Mira: mmm") and style.startswith("Style: yyy") and abs(len(mira) - len(style)) <= 1
     assert len("\n".join((text, mira, jo, style))) == 1500
 

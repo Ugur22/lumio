@@ -11,11 +11,12 @@ from openai import OpenAIError
 import images
 import storage
 from app import providers, runtime
+from app.brainstorm import idea_of
 from app.directives import DirectiveFilter
 from app.illustration import Illustrator
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy
-from models import Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
+from models import Brainstorm, Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
 MAX_ILLUSTRATIONS = 3
@@ -48,6 +49,7 @@ def append_turn(
     failed_images: list[FailedImage] = (),
     system_note: str | None = None,
     proposed_images: list[ProposedImage] = (),
+    brainstorm: Brainstorm | None = None,
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -61,7 +63,7 @@ def append_turn(
             [
                 Message(role="user", content=content, sources=sources, images=refs, query=query),
                 Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images),
-                        proposed_images=list(proposed_images), system_note=system_note),
+                        proposed_images=list(proposed_images), system_note=system_note, brainstorm=brainstorm),
             ],
             title=make_title(content),
             usage=usage,
@@ -114,14 +116,6 @@ async def stream_reply(
     key: str | None = None,
     report: StopReport | None = None,
 ) -> AsyncIterator[str]:
-    """Yields the reply as SSE frames, then appends it in one short transaction. `lease` is released on every exit path.
-
-    Driven by a job (app/jobs.py), whose cancel() reaches the stop path below. Each [[image: ...]] directive starts
-    generating as soon as it closes in the text, in parallel with the rest of the reply, and its `image` event goes out
-    as soon as the file is stored. With `illustrate.confirm` it becomes a priced proposal instead. Images of a turn that is not saved are deleted.
-
-    A `trial_call` is given back when the provider fails before any text reached the client, or when the stream ends or is
-    stopped before anything arrived; never once the provider has started answering. `key` only keeps it out of error text."""
     parts: list[str] = []
     received = False  # any delta, reasoning included: the provider has already spent tokens on it
     usage: Usage | None = None
@@ -136,6 +130,7 @@ async def stream_reply(
     ready: list[str] = []  # frames written by image tasks, flushed by this generator
     stored: list[ImageRef] = []
     scanned = 0
+    brainstorming = False
     hidden = DirectiveFilter()  # used only when illustrate is off
     fetch: asyncio.Future | None = None
 
@@ -143,7 +138,13 @@ async def stream_reply(
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
         ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | None:
+    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | Brainstorm | None:
+        nonlocal brainstorming
+        if illustrate.start_brainstorm and (idea := idea_of(directive)) is not None:
+            if brainstorming:
+                return None
+            brainstorming = True
+            return await run_in_threadpool(illustrate.start_brainstorm, idea)
         try:
             prompt, edit_of = illustrate.resolve(directive)
             data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt, edit_of)
@@ -152,7 +153,6 @@ async def stream_reply(
         if data is None or isinstance(data, ProposedImage):
             return data
         if isinstance(data, FailedImage):
-            # Without a chat model the picture is the whole reply, so every failure is kept: the turn would be blank otherwise.
             if illustrate.profile.image_only or data.status in (401, 402, 403, 410, 422, 429, 503):
                 ready.append(sse("illustration_failed", data.model_dump()))
                 return data
@@ -269,6 +269,7 @@ async def stream_reply(
         reply_images: list[ImageRef] = []
         failures: list[FailedImage] = []
         proposals: list[ProposedImage] = []
+        storm: Brainstorm | None = None
         if illustrate:
             out, last = [], 0
             for start, end, task in slots:
@@ -278,6 +279,8 @@ async def stream_reply(
                     failures.append(ref)
                 elif isinstance(ref, ProposedImage):
                     proposals.append(ref)
+                elif isinstance(ref, Brainstorm):
+                    storm = ref
                 elif ref:
                     reply_images.append(ref)
                 last = end
@@ -296,7 +299,7 @@ async def stream_reply(
             # Released only once the commit is visible, so the next send never builds its history from a chat missing this turn.
             try:
                 note = illustrate.usage.note(illustrate.profile.image_budget) if illustrate else None
-                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals)
+                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm)
                 if note:
                     illustrate.usage.notified = illustrate.profile.image_budget
                 return saved
@@ -337,7 +340,6 @@ async def stream_reply(
             if not finished:
                 last = sse("error", {"detail": "The reply was stopped before anything was written."})
                 if illustrate and illustrate.profile.image_only:
-                    # The text is only the picture request, so there is nothing to keep and a saved turn would be blank.
                     last = sse("error", {"detail": "Stopped before the picture was ready. It may still be billed if it was already being drawn."})
                 elif "".join(parts).strip():
                     if "[[image:" in "".join(parts):
