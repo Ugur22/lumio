@@ -1,15 +1,15 @@
 import pytest
 from conftest import FakeStream
-from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, RECEIVED
+from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, PNG_B64, RECEIVED
 from test_brainstorm import answer
-from test_illustrate import PNG, events, post
+from test_illustrate import events, post
 from test_image_confirm import active_path
 from test_scene import accept, picture
 
 from app import illustration, providers, runtime, story
 from models import Chat, ImageRef, Message, Profile
 
-SOURCE = f"data:image/png;base64,{PNG}"
+SOURCE = f"data:image/png;base64,{PNG_B64}"
 
 
 @pytest.fixture
