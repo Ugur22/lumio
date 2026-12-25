@@ -3,12 +3,13 @@
 import asyncio
 import re
 import weakref
+from functools import partial
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openai import OpenAIError
 
 import images
@@ -16,7 +17,7 @@ import profile_store
 import secret_store
 import storage
 import web
-from app import auth, jobs, providers, runtime, story, streaming
+from app import auth, brainstorm, illustration, jobs, providers, runtime, story, streaming
 from models import (
     MAX_SUMMARY_CHARS,
     BehaviorUpdate,
@@ -49,6 +50,15 @@ def load_chat(chat_id: str, user: UserView) -> Chat:
 
 def chat_gone() -> HTTPException:
     return HTTPException(404, "Chat not found")
+
+
+def acquire_chat(chat_id: str, user: UserView) -> storage.Lease:
+    try:
+        return runtime.db.acquire(chat_id, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+    except storage.ChatBusy:
+        raise HTTPException(409, "A reply is already being generated in this chat")
 
 
 @router.get("/api/chats", response_model=list[ChatSummary])
@@ -85,30 +95,15 @@ def delete_chat(chat_id: ChatId, user: CurrentUser):
     except storage.ChatNotFound:
         raise chat_gone()
     # After the commit: a reply still streaming into this chat finds it gone and removes its own files.
+    illustration.forget(chat_id)
     images.delete_chat_images(runtime.settings, chat_id)
 
 
-ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
+def session_id(request: Request) -> str:
+    return auth.session_token_hash(request) if runtime.settings.deployed else "local"
 
 
-@router.get("/api/chats/{chat_id}/images/{image_id}")
-def get_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser):
-    try:
-        ref = runtime.db.find_image(chat_id, image_id, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    if ref is not None:
-        path = images.image_path(runtime.settings, chat_id, ref)
-        if not path.exists():
-            raise HTTPException(410, "This image has expired")
-    else:
-        # Announced by a reply that is still being written (or not yet saved): `find_image` only knows saved messages.
-        job = jobs.find(chat_id, user.id)
-        ref = job.image(image_id) if job else None
-        path = images.image_path(runtime.settings, chat_id, ref) if ref else None
-        if path is None or not path.exists():  # a failed or stopped turn has deleted its files
-            raise HTTPException(404, "Image not found")
-    return FileResponse(path, media_type=ref.media_type, headers={"Cache-Control": "private, max-age=3600"})
+SessionId = Annotated[str, Depends(session_id)]
 
 
 @router.put("/api/chats/{chat_id}/story", response_model=Chat)
@@ -152,6 +147,7 @@ def summarize_chat(chat_id: ChatId, user: CurrentUser):
     profile = providers.profile_for(chat, user)
     if providers.is_trial(profile):
         raise HTTPException(403, "Summaries are not available during the free trial.")
+    providers.require_chat_model(profile, "summarize it")
     client = providers.get_client(profile, user)
     transcript = "\n\n".join(
         f"{m.role}: {web.clip(m.content.strip(), story.SUMMARY_MESSAGE_CHARS)}" for m in chat.messages[chat.summary_upto : upto]
@@ -195,12 +191,12 @@ def sse_headers(job: jobs.Job) -> dict[str, str]:
 
 
 @router.post("/api/chats/{chat_id}/messages")
-async def send_message(chat_id: ChatId, body: NewMessage, user: CurrentUser):
+async def send_message(chat_id: ChatId, body: NewMessage, user: CurrentUser, session: SessionId):
     """Starts the reply as a job and streams its events. The job outlives this request: see app/jobs.py."""
 
     async def begin() -> jobs.Job:
         report = streaming.StopReport()
-        reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report)
+        reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report, session)
         # No await between here and the job owning the lease and the trial call.
         return jobs.start(chat_id, user.id, reply, report)
 
@@ -240,15 +236,10 @@ def cancel_reply(chat_id: ChatId, user: CurrentUser):
         job.cancel()
 
 
-def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None):
+def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None, session: str = "local"):
     """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
     # Taken before the chat is read, so the history sent is the one the previous reply left behind.
-    try:
-        lease = runtime.db.acquire(chat_id, owner=user.id)
-    except storage.ChatNotFound:
-        raise chat_gone()
-    except storage.ChatBusy:
-        raise HTTPException(409, "A reply is already being generated in this chat")
+    lease = acquire_chat(chat_id, user)
     call = None
     try:
         chat, rev = runtime.db.get_chat_rev(chat_id, owner=user.id)
@@ -258,37 +249,49 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             system, history = providers.trial_prompt(chat, body)
         if body.images and not profile.vision:
             raise HTTPException(422, f"{profile.name} can't read images. Switch to a vision-capable provider.")
-        illustrate = body.illustrate and not trial
+        illustrate = (body.illustrate or profile.image_only) and not trial
         if illustrate and not profile.image_model:
             raise HTTPException(422, f"{profile.name} has no image model. Set one in Providers.")
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
+        edits = illustrate and illustration.can_edit(profile)
+        sources, notes, query = [], [], None
+        worker = None
+        if illustrate:
+            brief = runtime.db.get_visuals(chat_id, owner=user.id)
+            worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
+            worker.confirm = body.confirm_images and profile.image_confirm
+            worker.pictures = story.pictures(chat) if edits else []
+            if body.brainstorm and not profile.image_only and not worker.usage.full(profile.image_budget):
+                worker.start_brainstorm = partial(brainstorm.start, client, profile.model, chat, body.content)
 
         if trial:
             # Every 422 above is behind us, so a refused request has taken nothing; from here the call is paid for.
             call = providers.reserve_trial(user)
-            sources, notes, query = [], [], None
             messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": body.content}]
             sampling = providers.trial_sampling(chat)
+        elif profile.image_only:
+            worker.usage.require_room(profile.image_budget)
+            stream = illustration.DirectReply(body.content)
         else:
             # Gathered before the model call; the pages are plain prompt text, so any provider works.
             tavily_key = secret_store.get_key(profile_store.tavily_account(user)) if body.web else None
-            query = None
             if tavily_key and body.content.strip():
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
-            history = story.history_for(chat, profile.vision, illustrate)
-            if not illustrate:
-                history = providers.drop_blank_replies(history)  # a reply that was only a picture is blank now
+            brainstorms = bool(worker and worker.start_brainstorm)
+            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits, brainstorms))
             uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            messages = [{"role": "system", "content": story.system_for(chat, body.content, illustrate)}, *history]
+            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms)
+            messages = [{"role": "system", "content": system}, *history]
             sampling = providers.sampling_params(chat)
-        try:
-            stream = providers.open_stream(client, profile, messages, sampling)
-        except OpenAIError as e:
-            raise HTTPException(502, providers.client_error(e, key))
+        if not profile.image_only:
+            try:
+                stream = providers.open_stream(client, profile, messages, sampling)
+            except OpenAIError as e:
+                raise HTTPException(502, providers.client_error(e, key))
     except storage.ChatNotFound:
         lease.release()
         if call:
@@ -309,7 +312,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         body.images,
         query,
         providers.window_for(chat, profile),
-        (client, profile.image_model, key) if illustrate else None,
+        worker,
         lease=lease,
         rev=rev,
         trial_call=call,

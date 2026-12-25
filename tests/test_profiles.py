@@ -233,7 +233,7 @@ def test_models_for_an_unsaved_provider_uses_the_typed_url_and_key(api, fake_ope
     res = api.post("/api/profiles/models", json={"base_url": "https://api.x.example/v1", "key": SECRET})
 
     # The schema promises context_windows on every response, so a provider that reports none sends null.
-    assert res.json() == {"models": ["a-model", "b-model"], "context_windows": None}
+    assert res.json() == {"models": ["a-model", "b-model"], "context_windows": None, "prices": None}
     assert fake_openai.seen == [("https://api.x.example/v1", SECRET)]
 
 
@@ -303,3 +303,26 @@ def test_corrupt_profiles_file_is_set_aside_not_overwritten(api):
     assert api.get("/api/profiles").status_code == 200
     assert runtime.settings.profiles_file.with_suffix(".corrupt").exists()
     runtime.settings.profiles_file.with_suffix(".corrupt").unlink()
+
+
+def test_model_list_returns_only_verified_usd_prices_per_million(api, fake_openai, monkeypatch):
+    from types import SimpleNamespace
+
+    models = [
+        SimpleNamespace(id="paid", model_spec={"pricing": {"input": {"usd": 0.042}, "output": {"usd": 0.12}}}),
+        SimpleNamespace(id="free", model_spec={"pricing": {"input": {"usd": 0}, "output": {"usd": 0}}}),
+        SimpleNamespace(id="per-token", pricing={"prompt": "0.000002", "completion": "0.00001", "request": "0"}),
+        SimpleNamespace(id="partial", pricing={"prompt": "0"}),
+        SimpleNamespace(id="fixed-cost", pricing={"prompt": 0, "completion": 0, "request": "0.05"}),
+        SimpleNamespace(id="unknown", pricing={"prompt": "-1", "completion": "-1"}),
+        SimpleNamespace(id="invalid", model_spec={"pricing": {"input": False, "output": 0}}),
+        SimpleNamespace(id="not-finite", pricing={"prompt": "NaN", "completion": "0"}),
+    ]
+    monkeypatch.setattr(fake_openai, "_list", lambda self: models)
+    result = api.post("/api/profiles/models", json={"base_url": "https://api.example.com", "key": SECRET}).json()
+    assert result["models"] == sorted(m.id for m in models)
+    assert result["prices"] == {
+        "paid": {"input": 0.042, "output": 0.12},
+        "free": {"input": 0, "output": 0},
+        "per-token": {"input": 2, "output": 10},
+    }

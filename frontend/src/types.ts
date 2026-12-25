@@ -6,8 +6,16 @@ type Schema<K extends keyof components["schemas"]> = components["schemas"][K];
 
 export type Role = Schema<"Message">["role"];
 
-// Live-only: the server reports a failed illustration but does not store it.
+export type VisualBrief = Schema<"VisualBrief">;
+export type Visuals = Schema<"Visuals">;
+export type FailedImage = Schema<"FailedImage">;
+export type ProposedImage = Schema<"ProposedImage">;
+export type Brainstorm = Schema<"Brainstorm">;
+export type BrainstormStep = Schema<"BrainstormStep">;
+export type BrainstormAnswerBody = Schema<"BrainstormAnswer">;
+
 export interface IllustrationFailure {
+  id?: string;
   prompt: string;
   status: number | null;
   detail: string;

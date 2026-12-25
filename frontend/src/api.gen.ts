@@ -272,6 +272,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/brainstorm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Brainstorm
+         * @description Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only
+         *     does the second part, which is how a step that failed is tried again.
+         */
+        post: operations["answer_brainstorm_api_chats__chat_id__brainstorm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/context": {
         parameters: {
             query?: never;
@@ -300,6 +321,64 @@ export interface paths {
         get: operations["get_image_api_chats__chat_id__images__image_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/images/{image_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Image
+         * @description Generates a proposed illustration at the price the user accepted. If anything they were shown has changed, the card
+         *     is updated and a 409 asks them again. A plain failure leaves the card in place, so it can be tried once more.
+         */
+        post: operations["generate_image_api_chats__chat_id__images__image_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/images/{image_id}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Skip Image */
+        delete: operations["skip_image_api_chats__chat_id__images__image_id__proposal_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/images/{image_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Image
+         * @description Generates the provider's suggested prompt, or with `propose` puts it back as a priced proposal first.
+         */
+        post: operations["retry_image_api_chats__chat_id__images__image_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -385,6 +464,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Picture Scene
+         * @description Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model.
+         */
+        post: operations["picture_scene_api_chats__chat_id__scene_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/story": {
         parameters: {
             query?: never;
@@ -432,6 +531,41 @@ export interface paths {
         get?: never;
         /** Update Summary */
         put: operations["update_summary_api_chats__chat_id__summary_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/visuals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Visuals */
+        get: operations["get_visuals_api_chats__chat_id__visuals_get"];
+        /** Put Visuals */
+        put: operations["put_visuals_api_chats__chat_id__visuals_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/visuals/cast/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Cast */
+        put: operations["put_cast_api_chats__chat_id__visuals_cast__name__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -568,6 +702,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptImage */
+        AcceptImage: {
+            /** Price */
+            price: number | null;
+            /** Prompt */
+            prompt?: string | null;
+        };
         /** BehaviorUpdate */
         BehaviorUpdate: {
             /** Frequency Penalty */
@@ -585,6 +726,86 @@ export interface components {
             temperature?: number | null;
             /** Top P */
             top_p?: number | null;
+        };
+        /**
+         * Brainstorm
+         * @description Questions that settle a picture before it is described. Its place in the reply is marked like a picture's.
+         */
+        Brainstorm: {
+            /**
+             * Description Due
+             * @default false
+             */
+            description_due: boolean;
+            /** Edit Of */
+            edit_of: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Idea
+             * @default
+             */
+            idea: string;
+            /** Offer Id */
+            offer_id: string | null;
+            /**
+             * Steps
+             * @default []
+             */
+            steps: components["schemas"]["BrainstormStep"][];
+        };
+        /** BrainstormAnswer */
+        BrainstormAnswer: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers?: string[];
+            /**
+             * Finish
+             * @default false
+             */
+            finish?: boolean;
+            /** Id */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Step */
+            step?: number | null;
+        };
+        /** BrainstormOption */
+        BrainstormOption: {
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /** Label */
+            label: string;
+        };
+        /** BrainstormStep */
+        BrainstormStep: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers: string[];
+            /**
+             * Multi
+             * @default false
+             */
+            multi: boolean;
+            /** Options */
+            options: components["schemas"]["BrainstormOption"][];
+            /** Question */
+            question: string;
+            /** Topic */
+            topic: string;
+        };
+        /** CastUpdate */
+        CastUpdate: {
+            /** Appearance */
+            appearance: string;
         };
         /** Chat */
         Chat: {
@@ -704,14 +925,66 @@ export interface components {
             base_url?: string | null;
             /** Context Window */
             context_window?: number | null;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget?: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm?: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile?: string;
             /** Image Model */
             image_model?: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation?: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request?: boolean;
+            /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider?: "profile" | "modelark";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size?: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
             /** Key */
             key?: string | null;
             /** Model */
             model?: string | null;
+            /** Modelark Key */
+            modelark_key?: string | null;
             /** Name */
             name?: string | null;
+            /** Profile Image Model */
+            profile_image_model?: string | null;
+            /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer?: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model?: string;
             /** Vision */
             vision?: boolean | null;
         };
@@ -721,6 +994,36 @@ export interface components {
             code: string;
             /** Verifier */
             verifier: string;
+        };
+        /** FailedImage */
+        FailedImage: {
+            /** Credits Refunded */
+            credits_refunded: boolean | null;
+            /** Detail */
+            detail: string;
+            /** Id */
+            id: string;
+            /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Recommended Model */
+            recommended_model: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Status */
+            status: number | null;
+            /** Suggested Prompt */
+            suggested_prompt: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -745,6 +1048,10 @@ export interface components {
          * @description A stored image. The bytes live in `images_dir`, so chat files stay small.
          */
         ImageRef: {
+            /** Created */
+            created: string | null;
+            /** Edit Of */
+            edit_of: string | null;
             /** Id */
             id: string;
             /**
@@ -754,6 +1061,11 @@ export interface components {
             media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
             /** Prompt */
             prompt: string | null;
+            /**
+             * Scene
+             * @default false
+             */
+            scene: boolean;
         };
         /** InviteCheck */
         InviteCheck: {
@@ -879,6 +1191,7 @@ export interface components {
         };
         /** Message */
         Message: {
+            brainstorm: components["schemas"]["Brainstorm"] | null;
             /** Content */
             content: string;
             /**
@@ -887,10 +1200,20 @@ export interface components {
              */
             created: string;
             /**
+             * Failed Images
+             * @default []
+             */
+            failed_images: components["schemas"]["FailedImage"][];
+            /**
              * Images
              * @default []
              */
             images: components["schemas"]["ImageRef"][];
+            /**
+             * Proposed Images
+             * @default []
+             */
+            proposed_images: components["schemas"]["ProposedImage"][];
             /** Query */
             query: string | null;
             /**
@@ -903,6 +1226,18 @@ export interface components {
              * @default []
              */
             sources: components["schemas"]["Source"][];
+            /** System Note */
+            system_note: string | null;
+        };
+        /**
+         * ModelPrice
+         * @description Base USD rates per million text tokens.
+         */
+        ModelPrice: {
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
         };
         /** ModelsQuery */
         ModelsQuery: {
@@ -926,9 +1261,23 @@ export interface components {
             } | null;
             /** Models */
             models: string[];
+            /** Prices */
+            prices: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            } | null;
         };
         /** NewMessage */
         NewMessage: {
+            /**
+             * Brainstorm
+             * @default false
+             */
+            brainstorm?: boolean;
+            /**
+             * Confirm Images
+             * @default false
+             */
+            confirm_images?: boolean;
             /**
              * Content
              * @default
@@ -956,12 +1305,57 @@ export interface components {
             base_url: string;
             /** Context Window */
             context_window?: number | null;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget?: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm?: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile?: string;
             /** Image Model */
             image_model?: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation?: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request?: boolean;
+            /**
+             * Image Only
+             * @default false
+             */
+            image_only?: boolean;
+            /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider?: "profile" | "modelark";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size?: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
             /** Key */
             key?: string | null;
             /** Model */
             model: string;
+            /** Modelark Key */
+            modelark_key?: string | null;
             /** Name */
             name: string;
             /**
@@ -969,6 +1363,18 @@ export interface components {
              * @default true
              */
             needs_key?: boolean;
+            /** Profile Image Model */
+            profile_image_model?: string | null;
+            /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer?: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model?: string;
             /**
              * Vision
              * @default false
@@ -1005,8 +1411,53 @@ export interface components {
             context_window: number | null;
             /** Id */
             id: string;
+            /**
+             * Image Budget
+             * @default 0
+             */
+            image_budget: number;
+            /**
+             * Image Confirm
+             * @default true
+             */
+            image_confirm: boolean;
+            /**
+             * Image Key Profile
+             * @default
+             */
+            image_key_profile: string;
             /** Image Model */
             image_model: string | null;
+            /**
+             * Image Moderation
+             * @default low
+             * @enum {string}
+             */
+            image_moderation: "low" | "auto";
+            /**
+             * Image On Request
+             * @default false
+             */
+            image_on_request: boolean;
+            /**
+             * Image Only
+             * @default false
+             */
+            image_only: boolean;
+            /**
+             * Image Provider
+             * @default profile
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
+            /**
+             * Image Size
+             * @default 1024x1024
+             * @enum {string}
+             */
+            image_size: "auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792";
+            /** Image Warning */
+            image_warning: string | null;
             /**
              * Key Store
              * @default keychain
@@ -1022,6 +1473,11 @@ export interface components {
             managed: boolean;
             /** Model */
             model: string;
+            /**
+             * Modelark Configured
+             * @default false
+             */
+            modelark_configured: boolean;
             /** Name */
             name: string;
             /**
@@ -1029,6 +1485,18 @@ export interface components {
              * @default true
              */
             needs_key: boolean;
+            /** Profile Image Model */
+            profile_image_model: string | null;
+            /**
+             * Scene Writer
+             * @default
+             */
+            scene_writer: string;
+            /**
+             * Scene Writer Model
+             * @default
+             */
+            scene_writer_model: string;
             /** Source */
             source: ("keychain" | "env" | "server") | null;
             /**
@@ -1036,6 +1504,43 @@ export interface components {
              * @default false
              */
             vision: boolean;
+        };
+        /**
+         * ProposedImage
+         * @description An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.
+         */
+        ProposedImage: {
+            /** Edit Of */
+            edit_of: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Image Provider
+             * @enum {string}
+             */
+            image_provider: "profile" | "modelark";
+            /** Model */
+            model: string;
+            /** Note */
+            note: string | null;
+            /** Price */
+            price: number | null;
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Scene
+             * @default false
+             */
+            scene: boolean;
+            /** Size */
+            size: string;
+            /**
+             * Suggested
+             * @default false
+             */
+            suggested: boolean;
         };
         /** RegisterBody */
         RegisterBody: {
@@ -1056,6 +1561,15 @@ export interface components {
         RenameChat: {
             /** Title */
             title: string;
+        };
+        /** SceneRequest */
+        SceneRequest: {
+            /** Edit Of */
+            edit_of?: string | null;
+            /** Prompt */
+            prompt?: string | null;
+            /** Seq */
+            seq: number;
         };
         /** Source */
         Source: {
@@ -1141,6 +1655,40 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VisualBrief */
+        VisualBrief: {
+            /**
+             * Cast
+             * @default {}
+             */
+            cast?: {
+                [key: string]: string;
+            };
+            /**
+             * Style
+             * @default
+             */
+            style?: string;
+        };
+        /** Visuals */
+        Visuals: {
+            /**
+             * Cast
+             * @default {}
+             */
+            cast: {
+                [key: string]: string;
+            };
+            /** Estimated Spend */
+            estimated_spend: number | null;
+            /** Images Generated */
+            images_generated: number;
+            /**
+             * Style
+             * @default
+             */
+            style: string;
         };
         /** WebKey */
         WebKey: {
@@ -1725,6 +2273,41 @@ export interface operations {
             };
         };
     };
+    answer_brainstorm_api_chats__chat_id__brainstorm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainstormAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_context_api_chats__chat_id__context_get: {
         parameters: {
             query?: never;
@@ -1775,6 +2358,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_image_api_chats__chat_id__images__image_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptImage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_image_api_chats__chat_id__images__image_id__proposal_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_image_api_chats__chat_id__images__image_id__retry_post: {
+        parameters: {
+            query?: {
+                propose?: boolean;
+            };
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
                 };
             };
             /** @description Validation Error */
@@ -1923,6 +2608,41 @@ export interface operations {
             };
         };
     };
+    picture_scene_api_chats__chat_id__scene_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_story_api_chats__chat_id__story_put: {
         parameters: {
             query?: never;
@@ -2011,6 +2731,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_visuals_api_chats__chat_id__visuals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_visuals_api_chats__chat_id__visuals_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisualBrief"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_cast_api_chats__chat_id__visuals_cast__name__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visuals"];
                 };
             };
             /** @description Validation Error */

@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import threading
+from urllib.parse import urlsplit
 
 import web
 from fastapi import HTTPException
@@ -34,7 +35,12 @@ TRIAL_PROMPT_CHARS = 60_000
 # DeepSeek thinks unless told not to, and hidden reasoning eats the clamped max_tokens, leaving an empty reply.
 TRIAL_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 TRIAL_MAX_CHATS = 50
-MAX_PROFILES = 5
+MAX_PROFILES = 10
+VENICE_HOST = "api.venice.ai"
+
+
+def is_venice(profile: Profile) -> bool:
+    return urlsplit(profile.base_url).hostname == VENICE_HOST
 
 
 def trial_state(user: UserView) -> storage.Trial | None:
@@ -69,6 +75,11 @@ def no_provider(user: UserView) -> HTTPException:
 
 def is_trial(profile: Profile) -> bool:
     return isinstance(profile, profile_store.TrialProfile)
+
+
+def require_chat_model(profile: Profile, purpose: str) -> None:
+    if profile.image_only:
+        raise HTTPException(409, f"{profile.name} only makes pictures. Switch this chat to a chat provider to {purpose}.")
 
 
 def active_profile(user: UserView) -> Profile:
@@ -206,15 +217,20 @@ def get_client(profile: Profile, user: UserView) -> OpenAI:
     key = profile_key(profile, user)
     if key is None:
         raise HTTPException(409, f"No API key for {profile.name}. Add one in Providers.")
+    return client_for(profile.base_url, key)
+
+
+def client_for(base_url: str, key: str) -> OpenAI:
     # On every call, not only when a client is built: a name can start resolving to an internal address later (DNS rebinding).
-    ensure_public_url(profile.base_url)
-    cache_key = (profile.base_url, key)
+    ensure_public_url(base_url)
+    cache_key = (base_url, key)
     with _clients_lock:
         # Returned from the local: another thread's clear() can run right after this block.
         client = _clients.get(cache_key)
         if client is None:
-            _clients.clear()
-            client = _clients[cache_key] = OpenAI(base_url=profile.base_url, api_key=key, **client_options())
+            if len(_clients) >= 3:
+                _clients.clear()
+            client = _clients[cache_key] = OpenAI(base_url=base_url, api_key=key, **client_options())
         return client
 
 
@@ -241,8 +257,15 @@ def sniff_media_type(raw: bytes) -> str | None:
     return None
 
 
-def generate_image(client: OpenAI, model: str, prompt: str) -> ImageData:
-    res = client.images.generate(model=model, prompt=prompt, n=1, response_format="b64_json")
+def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | None = None) -> ImageData:
+    # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
+    payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
+    if profile.image_provider == "modelark":
+        payload.update(size=profile.image_size, **({"extra_body": {"image": source}} if source else {}))
+    elif is_venice(profile):
+        # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
+        payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})
+    res = client.with_options(max_retries=0).images.generate(**payload)
     encoded = res.data[0].b64_json
     if not encoded:
         raise ValueError("the provider returned no image data")

@@ -1,3 +1,10 @@
+import type { ModelsResult } from "../types";
+
+export type PriceFilter = "all" | "free" | "input" | "output";
+type Prices = NonNullable<ModelsResult["prices"]>;
+
+export const isFree = (price?: Prices[string]) => price?.input === 0 && price.output === 0;
+
 export interface ModelGroup {
   vendor: string;
   items: string[];
@@ -8,14 +15,21 @@ export const OTHER_GROUP = "Other";
 const byText = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base" });
 
 /** Groups by the text before the first "/"; ids without one share a trailing "Other" group. */
-export function groupModels(models: readonly string[], query = ""): ModelGroup[] {
+export function groupModels(models: readonly string[], query = "", filter: PriceFilter = "all", prices?: Prices | null): ModelGroup[] {
   const q = query.trim().toLowerCase();
+  const matching = [...new Set(models)].filter((id) => id.toLowerCase().includes(q) && (filter !== "free" || isFree(prices?.[id])));
+  if (filter === "input" || filter === "output") {
+    const rate = (id: string) => prices?.[id]?.[filter] ?? Infinity;
+    matching.sort((a, b) => rate(a) - rate(b) || byText(a, b));
+    return matching.length ? [{ vendor: "", items: matching }] : [];
+  }
   const byVendor = new Map<string, string[]>();
-  for (const m of new Set(models)) {
-    if (q && !m.toLowerCase().includes(q)) continue;
+  for (const m of matching) {
     const slash = m.indexOf("/");
     const vendor = slash > 0 ? m.slice(0, slash) : OTHER_GROUP;
-    byVendor.set(vendor, [...(byVendor.get(vendor) ?? []), m]);
+    const items = byVendor.get(vendor);
+    if (items) items.push(m);
+    else byVendor.set(vendor, [m]);
   }
   const groups = [...byVendor].map(([vendor, items]) => ({ vendor, items: items.sort(byText) }));
   // A real vendor literally named "Other" sorts with the rest; only the ungrouped bucket goes last.

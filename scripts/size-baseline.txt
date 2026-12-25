@@ -1,4 +1,2 @@
 759 tests/test_jobs.py
-657 storage.py
-610 frontend/src/components/StoryDialog.tsx
-608 tests/test_ownership.py
+656 storage.py

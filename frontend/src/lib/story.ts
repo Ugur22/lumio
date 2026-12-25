@@ -1,3 +1,4 @@
+import { ApiError } from "../api";
 import type { BehaviorBody, Chat, LoreEntry, StoryBody } from "../types";
 
 export const MAX_BIBLE = 20000;
@@ -188,3 +189,6 @@ export function isBehaviorDirty(chat: Pick<Chat, Exclude<keyof BehaviorBody, "pr
   if (Object.keys(behaviorProblems(d)).length > 0) return true;
   return JSON.stringify(toBehaviorBody(d)) !== JSON.stringify(toBehaviorBody(toBehaviorDraft(chat)));
 }
+
+export const failure = (action: StoryAction, err: unknown) =>
+  storyErrorText(action, err instanceof ApiError ? err.status : undefined, (err as Error).message);

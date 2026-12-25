@@ -1,0 +1,110 @@
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from models import Brainstorm, Chat, FailedImage, ImageRef, Message, ProposedImage, VisualBrief
+
+
+def upgrade_visuals(conn: sqlite3.Connection) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS chat_visuals (
+        chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+        style TEXT NOT NULL DEFAULT '',
+        "cast" TEXT NOT NULL DEFAULT '{}'
+    )""")
+    if "visuals" not in {r["name"] for r in conn.execute("PRAGMA table_info(messages)")}:
+        conn.execute("ALTER TABLE messages ADD COLUMN visuals TEXT NOT NULL DEFAULT '{}'")
+
+
+def message_visuals(message: Message) -> str:
+    return message.model_dump_json(include={"failed_images", "proposed_images", "system_note", "brainstorm"}, exclude_defaults=True)
+
+
+def append_card(msg: Message, offer: ProposedImage) -> None:
+    msg.content = f"{msg.content.rstrip()}\n\n[[img:{offer.id}]]"
+    msg.proposed_images.append(offer)
+
+
+def drop_waiting_card(msg: Message, offer_id: str) -> None:
+    waiting = [p for p in msg.proposed_images if p.id != offer_id]
+    if len(waiting) < len(msg.proposed_images):
+        msg.proposed_images = waiting
+        msg.content = msg.content.replace(f"[[img:{offer_id}]]", "").rstrip()
+
+
+class VisualsMixin:
+    @staticmethod
+    def _brief(conn, chat_id: str, owner: str) -> VisualBrief:
+        from storage import ChatNotFound
+
+        row = conn.execute(
+            'SELECT v.style, v."cast" FROM chats c LEFT JOIN chat_visuals v ON v.chat_id=c.id WHERE c.id=? AND c.owner=?',
+            (chat_id, owner),
+        ).fetchone()
+        if row is None:
+            raise ChatNotFound(chat_id)
+        return VisualBrief(style=row["style"] or "", cast=json.loads(row["cast"] or "{}"))
+
+    def get_visuals(self, chat_id: str, *, owner: str) -> VisualBrief:
+        with self._read() as conn:
+            return self._brief(conn, chat_id, owner)
+
+    def save_visuals(self, chat_id: str, brief: VisualBrief, *, owner: str, merge_cast: bool = False) -> VisualBrief:
+        with self._tx() as conn:
+            old = self._brief(conn, chat_id, owner)
+            if merge_cast:
+                brief = VisualBrief(style=old.style, cast=old.cast | brief.cast)
+            conn.execute(
+                'INSERT INTO chat_visuals(chat_id, style, "cast") VALUES(?,?,?) '
+                'ON CONFLICT(chat_id) DO UPDATE SET style=excluded.style, "cast"=excluded."cast"',
+                (chat_id, brief.style, json.dumps(brief.cast)),
+            )
+            return brief
+
+    @contextmanager
+    def _edit_message(self, lease, seq: int) -> Iterator[tuple[Chat, Message]]:
+        from storage import LeaseLost
+
+        with self._tx() as conn:
+            chat, _ = self._load(conn, lease.chat_id, lease.owner)
+            if not lease.holds(conn):
+                raise LeaseLost()
+            msg = chat.messages[seq]
+            yield chat, msg
+            conn.execute(
+                "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
+                (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat.id, seq),
+            )
+
+    def replace_placeholder(
+        self, lease, seq: int, image_id: str, result: ImageRef | FailedImage | ProposedImage | None, note: str | None = None, *, remove: bool = False,
+    ) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            if result or remove:
+                msg.failed_images = [f for f in msg.failed_images if f.id != image_id]
+                msg.proposed_images = [p for p in msg.proposed_images if p.id != image_id]
+                msg.content = msg.content.replace(f"[[img:{image_id}]]", f"[[img:{result.id}]]" if result else "")
+                if isinstance(result, ImageRef):
+                    msg.images.append(result)
+                elif isinstance(result, FailedImage):
+                    msg.failed_images.append(result)
+                elif result:
+                    msg.proposed_images.append(result)
+            if note:
+                msg.system_note = note
+        return chat
+
+    def add_proposal(self, lease, seq: int, offer: ProposedImage) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            append_card(msg, offer)
+        return chat
+
+    def save_brainstorm(self, lease, seq: int, storm: Brainstorm, offer: ProposedImage | None = None) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            if storm.description_due and storm.offer_id:
+                drop_waiting_card(msg, storm.offer_id)
+            if offer:
+                append_card(msg, offer)
+                storm = storm.model_copy(update={"offer_id": offer.id, "description_due": False})
+            msg.brainstorm = storm
+        return chat

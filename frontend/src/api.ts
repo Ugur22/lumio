@@ -1,6 +1,7 @@
 import { createSseParser } from "./lib/sse";
 import { normalizeTrial } from "./lib/trial";
 import type {
+  BrainstormAnswerBody,
   Chat,
   ChatSummary,
   ChatModelBody,
@@ -28,6 +29,8 @@ import type {
   SummaryBody,
   TrialStatus,
   WebStatus,
+  VisualBrief,
+  Visuals,
 } from "./types";
 
 interface ValidationIssue {
@@ -87,6 +90,7 @@ async function request<T>(path: string, init: RequestInit = {}, announce = true)
 // Tolerant of missing fields: the note is secondary and must never break the stream.
 export function parseIllustrationFailure(payload: Record<string, unknown>): IllustrationFailure {
   return {
+    ...(typeof payload.id === "string" && { id: payload.id }),
     prompt: typeof payload.prompt === "string" ? payload.prompt : "",
     status: typeof payload.status === "number" ? payload.status : null,
     detail: typeof payload.detail === "string" ? payload.detail : "",
@@ -111,7 +115,7 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
   const res = await fetch(`/api/chats/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, images, web, illustrate }),
+    body: JSON.stringify({ content, images, web, illustrate, confirm_images: true, brainstorm: true }),
     signal,
   });
   if (!res.ok) throw await apiFailure(res, true);
@@ -174,6 +178,18 @@ export const api = {
     request<Chat>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
+  getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
+  saveVisuals: (id: string, body: VisualBrief) =>
+    request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),
+  retryImage: (id: string, imageId: string, propose: boolean) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
+  generateImage: (id: string, imageId: string, price: number | null, prompt: string) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt }) }),
+  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string) =>
+    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt, edit_of: editOf }) }),
+  answerBrainstorm: (id: string, body: BrainstormAnswerBody) =>
+    request<Chat>(`/chats/${id}/brainstorm`, { method: "POST", body: JSON.stringify(body) }),
+  skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),
   saveBehavior: (id: string, body: BehaviorBody) =>

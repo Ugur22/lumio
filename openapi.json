@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "AcceptImage": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "AcceptImage",
+        "type": "object"
+      },
       "BehaviorUpdate": {
         "properties": {
           "frequency_penalty": {
@@ -75,6 +107,185 @@
           }
         },
         "title": "BehaviorUpdate",
+        "type": "object"
+      },
+      "Brainstorm": {
+        "description": "Questions that settle a picture before it is described. Its place in the reply is marked like a picture's.",
+        "properties": {
+          "description_due": {
+            "default": false,
+            "title": "Description Due",
+            "type": "boolean"
+          },
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idea": {
+            "default": "",
+            "title": "Idea",
+            "type": "string"
+          },
+          "offer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Id"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BrainstormStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "idea",
+          "edit_of",
+          "steps",
+          "offer_id",
+          "description_due"
+        ],
+        "title": "Brainstorm",
+        "type": "object"
+      },
+      "BrainstormAnswer": {
+        "properties": {
+          "answers": {
+            "default": [],
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Answers",
+            "type": "array"
+          },
+          "finish": {
+            "default": false,
+            "title": "Finish",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "seq",
+          "id"
+        ],
+        "title": "BrainstormAnswer",
+        "type": "object"
+      },
+      "BrainstormOption": {
+        "properties": {
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "hint"
+        ],
+        "title": "BrainstormOption",
+        "type": "object"
+      },
+      "BrainstormStep": {
+        "properties": {
+          "answers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "multi": {
+            "default": false,
+            "title": "Multi",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/BrainstormOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "question",
+          "multi",
+          "options",
+          "answers"
+        ],
+        "title": "BrainstormStep",
+        "type": "object"
+      },
+      "CastUpdate": {
+        "properties": {
+          "appearance": {
+            "maxLength": 5000,
+            "title": "Appearance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appearance"
+        ],
+        "title": "CastUpdate",
         "type": "object"
       },
       "Chat": {
@@ -405,6 +616,23 @@
             ],
             "title": "Context Window"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
+          },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -416,6 +644,44 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
+          },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
           },
           "key": {
             "anyOf": [
@@ -443,6 +709,19 @@
             ],
             "title": "Model"
           },
+          "modelark_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelark Key"
+          },
           "name": {
             "anyOf": [
               {
@@ -455,6 +734,30 @@
               }
             ],
             "title": "Name"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
+          },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
           },
           "vision": {
             "anyOf": [
@@ -487,6 +790,98 @@
           "verifier"
         ],
         "title": "ExchangeBody",
+        "type": "object"
+      },
+      "FailedImage": {
+        "properties": {
+          "credits_refunded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Refunded"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "recommended_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Model"
+          },
+          "retryable": {
+            "default": false,
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "suggested_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Prompt"
+          }
+        },
+        "required": [
+          "image_provider",
+          "id",
+          "profile_id",
+          "prompt",
+          "status",
+          "detail",
+          "retryable",
+          "suggested_prompt",
+          "recommended_model",
+          "credits_refunded"
+        ],
+        "title": "FailedImage",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -532,6 +927,29 @@
       "ImageRef": {
         "description": "A stored image. The bytes live in `images_dir`, so chat files stay small.",
         "properties": {
+          "created": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -557,12 +975,20 @@
               }
             ],
             "title": "Prompt"
+          },
+          "scene": {
+            "default": false,
+            "title": "Scene",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "media_type",
-          "prompt"
+          "prompt",
+          "scene",
+          "edit_of",
+          "created"
         ],
         "title": "ImageRef",
         "type": "object"
@@ -891,6 +1317,16 @@
       },
       "Message": {
         "properties": {
+          "brainstorm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Brainstorm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -900,12 +1336,28 @@
             "title": "Created",
             "type": "string"
           },
+          "failed_images": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FailedImage"
+            },
+            "title": "Failed Images",
+            "type": "array"
+          },
           "images": {
             "default": [],
             "items": {
               "$ref": "#/components/schemas/ImageRef"
             },
             "title": "Images",
+            "type": "array"
+          },
+          "proposed_images": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProposedImage"
+            },
+            "title": "Proposed Images",
             "type": "array"
           },
           "query": {
@@ -934,6 +1386,17 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "system_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Note"
           }
         },
         "required": [
@@ -941,10 +1404,35 @@
           "content",
           "created",
           "images",
+          "failed_images",
+          "proposed_images",
+          "system_note",
+          "brainstorm",
           "sources",
           "query"
         ],
         "title": "Message",
+        "type": "object"
+      },
+      "ModelPrice": {
+        "description": "Base USD rates per million text tokens.",
+        "properties": {
+          "input": {
+            "minimum": 0.0,
+            "title": "Input",
+            "type": "number"
+          },
+          "output": {
+            "minimum": 0.0,
+            "title": "Output",
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "title": "ModelPrice",
         "type": "object"
       },
       "ModelsQuery": {
@@ -1015,10 +1503,25 @@
             },
             "title": "Models",
             "type": "array"
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/ModelPrice"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices"
           }
         },
         "required": [
           "models",
+          "prices",
           "context_windows"
         ],
         "title": "ModelsResult",
@@ -1026,6 +1529,16 @@
       },
       "NewMessage": {
         "properties": {
+          "brainstorm": {
+            "default": false,
+            "title": "Brainstorm",
+            "type": "boolean"
+          },
+          "confirm_images": {
+            "default": false,
+            "title": "Confirm Images",
+            "type": "boolean"
+          },
           "content": {
             "default": "",
             "title": "Content",
@@ -1072,6 +1585,23 @@
             ],
             "title": "Context Window"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
+          },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1083,6 +1613,49 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
+          },
+          "image_only": {
+            "default": false,
+            "title": "Image Only",
+            "type": "boolean"
+          },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
           },
           "key": {
             "anyOf": [
@@ -1103,6 +1676,19 @@
             "title": "Model",
             "type": "string"
           },
+          "modelark_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelark Key"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -1113,6 +1699,30 @@
             "default": true,
             "title": "Needs Key",
             "type": "boolean"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
+          },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
           },
           "vision": {
             "default": false,
@@ -1208,6 +1818,23 @@
             "title": "Id",
             "type": "string"
           },
+          "image_budget": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Image Budget",
+            "type": "integer"
+          },
+          "image_confirm": {
+            "default": true,
+            "title": "Image Confirm",
+            "type": "boolean"
+          },
+          "image_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Image Key Profile",
+            "type": "string"
+          },
           "image_model": {
             "anyOf": [
               {
@@ -1219,6 +1846,60 @@
               }
             ],
             "title": "Image Model"
+          },
+          "image_moderation": {
+            "default": "low",
+            "enum": [
+              "low",
+              "auto"
+            ],
+            "title": "Image Moderation",
+            "type": "string"
+          },
+          "image_on_request": {
+            "default": false,
+            "title": "Image On Request",
+            "type": "boolean"
+          },
+          "image_only": {
+            "default": false,
+            "title": "Image Only",
+            "type": "boolean"
+          },
+          "image_provider": {
+            "default": "profile",
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "image_size": {
+            "default": "1024x1024",
+            "enum": [
+              "auto",
+              "256x256",
+              "512x512",
+              "1024x1024",
+              "1536x1024",
+              "1024x1536",
+              "1792x1024",
+              "1024x1792"
+            ],
+            "title": "Image Size",
+            "type": "string"
+          },
+          "image_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Warning"
           },
           "key_store": {
             "default": "keychain",
@@ -1251,6 +1932,11 @@
             "title": "Model",
             "type": "string"
           },
+          "modelark_configured": {
+            "default": false,
+            "title": "Modelark Configured",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -1261,6 +1947,30 @@
             "default": true,
             "title": "Needs Key",
             "type": "boolean"
+          },
+          "profile_image_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Model"
+          },
+          "scene_writer": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Scene Writer",
+            "type": "string"
+          },
+          "scene_writer_model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Scene Writer Model",
+            "type": "string"
           },
           "source": {
             "anyOf": [
@@ -1285,6 +1995,16 @@
           }
         },
         "required": [
+          "image_provider",
+          "profile_image_model",
+          "image_size",
+          "image_moderation",
+          "image_budget",
+          "image_confirm",
+          "image_on_request",
+          "image_key_profile",
+          "scene_writer",
+          "scene_writer_model",
           "id",
           "name",
           "base_url",
@@ -1293,6 +2013,9 @@
           "vision",
           "context_window",
           "image_model",
+          "image_only",
+          "modelark_configured",
+          "image_warning",
           "configured",
           "last4",
           "source",
@@ -1300,6 +2023,97 @@
           "key_store"
         ],
         "title": "ProfileView",
+        "type": "object"
+      },
+      "ProposedImage": {
+        "description": "An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet.",
+        "properties": {
+          "edit_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_provider": {
+            "enum": [
+              "profile",
+              "modelark"
+            ],
+            "title": "Image Provider",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "scene": {
+            "default": false,
+            "title": "Scene",
+            "type": "boolean"
+          },
+          "size": {
+            "title": "Size",
+            "type": "string"
+          },
+          "suggested": {
+            "default": false,
+            "title": "Suggested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "profile_id",
+          "image_provider",
+          "prompt",
+          "model",
+          "size",
+          "price",
+          "suggested",
+          "edit_of",
+          "scene",
+          "note"
+        ],
+        "title": "ProposedImage",
         "type": "object"
       },
       "RegisterBody": {
@@ -1346,6 +2160,44 @@
           "title"
         ],
         "title": "RenameChat",
+        "type": "object"
+      },
+      "SceneRequest": {
+        "properties": {
+          "edit_of": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Of"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "title": "SceneRequest",
         "type": "object"
       },
       "Source": {
@@ -1556,6 +2408,79 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VisualBrief": {
+        "properties": {
+          "cast": {
+            "additionalProperties": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "style": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "title": "VisualBrief",
+        "type": "object"
+      },
+      "Visuals": {
+        "properties": {
+          "cast": {
+            "additionalProperties": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "default": {},
+            "maxProperties": 200,
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "title": "Cast",
+            "type": "object"
+          },
+          "estimated_spend": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Spend"
+          },
+          "images_generated": {
+            "title": "Images Generated",
+            "type": "integer"
+          },
+          "style": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "style",
+          "cast",
+          "images_generated",
+          "estimated_spend"
+        ],
+        "title": "Visuals",
         "type": "object"
       },
       "WebKey": {
@@ -2345,6 +3270,57 @@
         "summary": "Update Behavior"
       }
     },
+    "/api/chats/{chat_id}/brainstorm": {
+      "post": {
+        "description": "Saves an answer, then adds the next question or, once enough is settled, a priced proposal. Without an answer it only\ndoes the second part, which is how a step that failed is tried again.",
+        "operationId": "answer_brainstorm_api_chats__chat_id__brainstorm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainstormAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Brainstorm"
+      }
+    },
     "/api/chats/{chat_id}/context": {
       "get": {
         "operationId": "get_context_api_chats__chat_id__context_get",
@@ -2431,6 +3407,178 @@
           }
         },
         "summary": "Get Image"
+      }
+    },
+    "/api/chats/{chat_id}/images/{image_id}/generate": {
+      "post": {
+        "description": "Generates a proposed illustration at the price the user accepted. If anything they were shown has changed, the card\nis updated and a 409 asks them again. A plain failure leaves the card in place, so it can be tried once more.",
+        "operationId": "generate_image_api_chats__chat_id__images__image_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptImage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Image"
+      }
+    },
+    "/api/chats/{chat_id}/images/{image_id}/proposal": {
+      "delete": {
+        "operationId": "skip_image_api_chats__chat_id__images__image_id__proposal_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skip Image"
+      }
+    },
+    "/api/chats/{chat_id}/images/{image_id}/retry": {
+      "post": {
+        "description": "Generates the provider's suggested prompt, or with `propose` puts it back as a priced proposal first.",
+        "operationId": "retry_image_api_chats__chat_id__images__image_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Image Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "propose",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Propose",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Image"
       }
     },
     "/api/chats/{chat_id}/messages": {
@@ -2655,6 +3803,57 @@
         "summary": "Update Chat Model"
       }
     },
+    "/api/chats/{chat_id}/scene": {
+      "post": {
+        "description": "Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model.",
+        "operationId": "picture_scene_api_chats__chat_id__scene_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Picture Scene"
+      }
+    },
     "/api/chats/{chat_id}/story": {
       "put": {
         "operationId": "update_story_api_chats__chat_id__story_put",
@@ -2794,6 +3993,153 @@
           }
         },
         "summary": "Update Summary"
+      }
+    },
+    "/api/chats/{chat_id}/visuals": {
+      "get": {
+        "operationId": "get_visuals_api_chats__chat_id__visuals_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visuals"
+      },
+      "put": {
+        "operationId": "put_visuals_api_chats__chat_id__visuals_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisualBrief"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Visuals"
+      }
+    },
+    "/api/chats/{chat_id}/visuals/cast/{name}": {
+      "put": {
+        "operationId": "put_cast_api_chats__chat_id__visuals_cast__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CastUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visuals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Cast"
       }
     },
     "/api/profiles": {

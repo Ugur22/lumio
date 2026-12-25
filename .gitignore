@@ -10,6 +10,7 @@ profiles.corrupt
 # Third-party design skill (reinstall with the skills CLI) and its inspector output, which holds chat screenshots.
 .agents/
 .claude/skills/
+frontend/.claude/
 skills-lock.json
 .taste-skill/
 logs/

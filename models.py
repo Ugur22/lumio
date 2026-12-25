@@ -1,14 +1,46 @@
 import base64
 import binascii
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, StringConstraints, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
 
-BASE_DIR = Path(__file__).parent
+from api_model import ApiModel as ApiModel
+from models_accounts import ExchangeBody as ExchangeBody
+from models_accounts import InviteCheck as InviteCheck
+from models_accounts import InviteCheckBody as InviteCheckBody
+from models_accounts import InviteCreate as InviteCreate
+from models_accounts import InviteCreated as InviteCreated
+from models_accounts import InviteItem as InviteItem
+from models_accounts import LOCAL_USER as LOCAL_USER
+from models_accounts import LoginBody as LoginBody
+from models_accounts import Password as Password
+from models_accounts import PasswordChange as PasswordChange
+from models_accounts import RegisterBody as RegisterBody
+from models_accounts import TokenLogin as TokenLogin
+from models_accounts import TrialStatus as TrialStatus
+from models_accounts import UserView as UserView
+from models_accounts import Username as Username
+from models_visuals import AcceptImage as AcceptImage
+from models_visuals import Appearance as Appearance
+from models_visuals import Brainstorm as Brainstorm
+from models_visuals import BrainstormAnswer as BrainstormAnswer
+from models_visuals import CastName as CastName
+from models_visuals import CastUpdate as CastUpdate
+from models_visuals import FailedImage as FailedImage
+from models_visuals import IllustrationSettings as IllustrationSettings
+from models_visuals import ImageBudget as ImageBudget
+from models_visuals import ImageModeration as ImageModeration
+from models_visuals import ImageProvider as ImageProvider
+from models_visuals import ImageSize as ImageSize
+from models_visuals import ProposedImage as ProposedImage
+from models_visuals import SceneRequest as SceneRequest
+from models_visuals import VisualBrief as VisualBrief
+from models_visuals import Visuals as Visuals
+from settings import BASE_DIR as BASE_DIR
+from settings import Settings as Settings
+
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 MAX_IMAGES = 4
@@ -25,108 +57,6 @@ IMAGE_EXTENSIONS: dict[str, str] = {
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class ApiModel(BaseModel):
-    # Responses always carry every field, so the generated TypeScript must not mark defaulted ones optional.
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=BASE_DIR / ".env", env_prefix="DOLPHINLLM_", extra="ignore"
-    )
-
-    api_key: str | None = None
-    base_url: str = "https://api.dolphinllm.com/v1"
-    model: str = "uncensored"
-    data_dir: Path = BASE_DIR / "data" / "chats"
-    # Where chats live. Unset, it sits next to the chat images; on a server point it at persistent storage
-    # that a release (rsync into /opt/lumio) never replaces.
-    db_file: Path | None = None
-    profiles_file: Path = BASE_DIR / "profiles.json"
-    # Set on a server: the hostname browsers use. It is also accepted by require_local_origin and
-    # switches on the checks that stop a stored key being sent to a different base URL.
-    public_host: str | None = None
-    # Env DOLPHINLLM_ADMIN_USER. On a server (public_host set): the username that takes over chats saved before
-    # accounts existed. It must already exist (python -m accounts create-user NAME --admin); needed only while
-    # such chats exist, and the app refuses to start without it rather than leave them readable by anyone.
-    admin_user: str | None = None
-    # Images are only kept so follow-up questions keep working; they are pruned after this.
-    image_retention_days: int = Field(default=30, ge=1)
-
-    # Free trial: new users sign in with Google or GitHub and get a few text-only replies on a key the operator owns.
-    # Off unless every piece below is configured (see trial_enabled); open_signup is the kill switch.
-    open_signup: bool = False
-    trial_api_key: SecretStr | None = None  # never the same setting as api_key: that one belongs to the admin
-    trial_base_url: str = "https://api.deepseek.com"
-    trial_model: str = "deepseek-flash"
-    trial_calls: int = Field(default=5, ge=1)
-    trial_daily_calls: int = Field(default=150, ge=1)  # all trials together, per UTC day
-    # The part of trial_daily_calls kept for users who sign up with a trial invite, so a flood of open sign-ups cannot use it up.
-    trial_reserved_share: float = Field(default=0.7, ge=0, le=1)
-    oauth_google_client_id: str | None = None
-    oauth_google_client_secret: SecretStr | None = None
-    oauth_github_client_id: str | None = None
-    oauth_github_client_secret: SecretStr | None = None
-    # Keys the HMACs that identify a person across account deletion; changing it forgets every earlier trial.
-    oauth_pepper: SecretStr | None = None
-    # Origin used to build the OAuth redirect URIs; defaults to https://<public_host>.
-    public_base_url: str | None = None
-    # Lets the native app's sign-in come back to an Expo Go address (exp://<host>/--/auth), which changes per network. For
-    # testing only; the only redirect accepted when it is off is lumio://auth.
-    oauth_app_dev_redirects: bool = False
-
-    @property
-    def deployed(self) -> bool:
-        return self.public_host is not None
-
-    def oauth_providers(self) -> list[str]:
-        """Providers with both a client id and a secret."""
-        found = []
-        for name in ("google", "github"):
-            if getattr(self, f"oauth_{name}_client_id") and getattr(self, f"oauth_{name}_client_secret"):
-                found.append(name)
-        return found
-
-    @property
-    def trial_enabled(self) -> bool:
-        return bool(
-            self.deployed and self.open_signup and self.trial_api_key and self.oauth_pepper and self.oauth_providers()
-        )
-
-    @property
-    def reserved_calls(self) -> int:
-        return round(self.trial_daily_calls * self.trial_reserved_share)
-
-    @property
-    def open_calls(self) -> int:
-        return self.trial_daily_calls - self.reserved_calls
-
-    # Sign-ups are tied to each pool's call cap so a rush ends at sign-up, with a clear message, not as a 503 on the first
-    # message of an account that was just created. A pool smaller than one trial allows no sign-ups at all.
-    @property
-    def open_signup_limit(self) -> int:
-        return self.open_calls // self.trial_calls
-
-    @property
-    def reserved_signup_limit(self) -> int:
-        return self.reserved_calls // self.trial_calls
-
-    def pool_calls(self, pool: str) -> int:
-        return self.reserved_calls if pool == "reserved" else self.open_calls
-
-    @property
-    def origin(self) -> str:
-        return (self.public_base_url or f"https://{self.public_host}").rstrip("/")
-
-    @property
-    def database(self) -> Path:
-        return self.db_file or self.data_dir / "lumio.db"
-
-    @property
-    def images_dir(self) -> Path:
-        return self.data_dir / "images"
 
 
 class Source(ApiModel):
@@ -160,6 +90,9 @@ class ImageRef(ApiModel):
     media_type: MediaType
     # What a generated illustration was asked to show: alt text, and its stand-in in history.
     prompt: str | None = None
+    scene: bool = False
+    edit_of: str | None = None
+    created: datetime | None = None
 
 
 class TextPart(ApiModel):
@@ -185,6 +118,10 @@ class Message(ApiModel):
     content: str
     created: datetime = Field(default_factory=utcnow)
     images: list[ImageRef] = []
+    failed_images: list[FailedImage] = []
+    proposed_images: list[ProposedImage] = []
+    system_note: str | None = None
+    brainstorm: Brainstorm | None = None
     # Web pages the reply was based on; kept on the user message so later turns can reuse them.
     sources: list[Source] = []
     # The search query actually used for this turn (may differ from the text typed).
@@ -265,7 +202,7 @@ def blank_to_none(v):
     return None if isinstance(v, str) and not v.strip() else v.strip() if isinstance(v, str) else v
 
 
-class Profile(ApiModel):
+class Profile(IllustrationSettings):
     id: str
     name: str = Field(min_length=1, max_length=60)
     base_url: str
@@ -278,6 +215,7 @@ class Profile(ApiModel):
     context_window: int | None = Field(default=None, ge=1000)
     # Model for POST /images/generations; None means the provider can't illustrate replies.
     image_model: str | None = Field(default=None, max_length=120)
+    image_only: bool = False
 
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
@@ -300,6 +238,8 @@ class ProfileStore(ApiModel):
 
 
 class ProfileView(Profile):
+    modelark_configured: bool = False
+    image_warning: str | None = None
     configured: bool
     last4: str | None = None
     # "server": the free-trial profile, whose key belongs to the operator and is never shown.
@@ -315,7 +255,8 @@ class ProfileList(ApiModel):
     profiles: list[ProfileView]
 
 
-class NewProfile(ApiModel):
+class NewProfile(IllustrationSettings):
+    modelark_key: SecretStr | None = None
     name: str = Field(min_length=1, max_length=60)
     base_url: str
     model: str = Field(min_length=1, max_length=120)
@@ -323,13 +264,15 @@ class NewProfile(ApiModel):
     vision: bool = False
     context_window: int | None = Field(default=None, ge=1000)
     image_model: str | None = Field(default=None, max_length=120)
+    image_only: bool = False
     key: SecretStr | None = None
 
     _url = field_validator("base_url")(lambda cls, v: clean_base_url(v))
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
 
-class EditProfile(ApiModel):
+class EditProfile(IllustrationSettings):
+    modelark_key: SecretStr | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=120)
@@ -359,8 +302,16 @@ class ModelsQuery(ApiModel):
         return None if v is None else clean_base_url(v)
 
 
+class ModelPrice(ApiModel):
+    """Base USD rates per million text tokens."""
+
+    input: float = Field(ge=0, allow_inf_nan=False)
+    output: float = Field(ge=0, allow_inf_nan=False)
+
+
 class ModelsResult(ApiModel):
     models: list[str]
+    prices: dict[str, ModelPrice] | None = None
     # Only present when the provider reports sizes (OpenRouter does); most don't.
     context_windows: dict[str, int] | None = None
 
@@ -370,102 +321,14 @@ class NewMessage(ApiModel):
     images: list[ImageData] = Field(default=[], max_length=MAX_IMAGES)
     web: bool = False
     illustrate: bool = False
+    confirm_images: bool = False
+    brainstorm: bool = False
 
     @model_validator(mode="after")
     def _not_empty(self) -> "NewMessage":
         if not self.content.strip() and not self.images:
             raise ValueError("Write a message or attach an image")
         return self
-
-
-def _lower(value):
-    return value.lower() if isinstance(value, str) else value
-
-
-# Stored lowercased; uniqueness is case-insensitive.
-Username = Annotated[str, BeforeValidator(_lower), StringConstraints(pattern=r"^[a-z0-9_-]{3,32}$")]
-Password = Annotated[SecretStr, Field(min_length=10, max_length=128)]
-
-
-class UserView(ApiModel):
-    id: str
-    username: str
-    is_admin: bool
-
-
-# Without a deployment (local dev, main.py, tests) there is one fixed user and no login.
-LOCAL_USER = UserView(id="local", username="local", is_admin=True)
-
-
-class RegisterBody(ApiModel):
-    username: Username
-    password: Password
-    invite: SecretStr = Field(min_length=1, max_length=256)
-
-
-class InviteCreate(ApiModel):
-    kind: Literal["trial", "account"]
-    note: str | None = Field(default=None, max_length=80)
-
-
-class InviteCreated(ApiModel):
-    id: str
-    code: str  # returned only here: just its hash is stored
-    kind: Literal["trial", "account"]
-    note: str | None
-    created: str
-    expires: str
-
-
-class InviteItem(ApiModel):
-    id: str
-    kind: Literal["trial", "account"]
-    note: str | None
-    created: str
-    expires: str
-    status: Literal["unused", "used", "expired", "revoked"]
-    used_at: str | None
-
-
-class InviteCheckBody(ApiModel):
-    invite: SecretStr = Field(min_length=1, max_length=256)
-
-
-class InviteCheck(ApiModel):
-    valid: bool
-    kind: Literal["trial", "account"] | None = None
-    reason: Literal["used", "expired", "revoked", "unknown"] | None = None
-
-
-class LoginBody(ApiModel):
-    # No format rules here: a malformed name must fail like a wrong one, not with a different status.
-    username: Annotated[str, BeforeValidator(_lower), Field(min_length=1, max_length=128)]
-    password: SecretStr = Field(min_length=1, max_length=1024)
-
-
-class TokenLogin(ApiModel):
-    token: str
-    user: UserView
-
-
-class ExchangeBody(ApiModel):
-    # No length rules here: any bad code or verifier must fail with the one generic 400, not a validation error.
-    code: str
-    verifier: str
-
-
-class PasswordChange(ApiModel):
-    current_password: SecretStr = Field(min_length=1, max_length=1024)
-    new_password: Password
-
-
-class TrialStatus(ApiModel):
-    enrolled: bool
-    limit: int
-    used: int
-    remaining: int
-    # Used up, or the operator switched trials off: either way the user's own provider is what is left.
-    ended: bool
 
 
 class WebKey(ApiModel):

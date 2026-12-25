@@ -6,60 +6,21 @@ import sqlite3
 from collections.abc import AsyncIterator
 
 from fastapi.concurrency import run_in_threadpool
-from openai import OpenAI, OpenAIError
-from pydantic import BaseModel, ValidationError
+from openai import OpenAIError
 
 import images
 import storage
 from app import providers, runtime
+from app.brainstorm import idea_of
+from app.directives import DirectiveFilter
+from app.illustration import Illustrator
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy
-from models import Chat, ImageData, ImageRef, Message, Source, Usage
+from models import Brainstorm, Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
 MAX_ILLUSTRATIONS = 3
-MAX_IMAGE_PROMPT_CHARS = 1_000
 MAX_PER_REPLY = f"at most {MAX_ILLUSTRATIONS} pictures per reply"
-_PARTIAL = tuple(OPENER[:n] for n in range(len(OPENER) - 1, 0, -1))
-
-
-class DirectiveFilter:
-    """Keeps [[image: ...]] directives out of the text streamed when no pictures are being made, so a client never
-    shows a skeleton for one. It uses the same scan as the saved text (app/story.py), so what is streamed equals what is
-    saved apart from tidy(). Holds back only what could still turn into a directive: a partial `[[image:` at the end of a
-    chunk, or an opened directive until it closes or is known never to (blank line, second opener, length cap)."""
-
-    def __init__(self) -> None:
-        self.held = ""
-
-    def feed(self, text: str) -> str:
-        buf = self.held + text
-        events, pending = scan_directives(buf, final=False)
-        out, last = [], 0
-        for start, end, _prompt in events:
-            out.append(buf[last:start])
-            last = end
-        if pending is not None:
-            out.append(buf[last:pending])
-            self.held = buf[pending:]
-            return "".join(out)
-        rest = buf[last:]
-        keep = next((len(p) for p in _PARTIAL if rest.endswith(p)), 0)
-        out.append(rest[: len(rest) - keep])
-        self.held = rest[len(rest) - keep :]
-        return "".join(out)
-
-    def finish(self) -> str:
-        """The held tail at the end of the reply: a cut-off directive goes as strip_directives drops it from the saved text; a stray `[` stays."""
-        held, self.held = self.held, ""
-        if not held.startswith(OPENER):
-            return held
-        events, _ = scan_directives(held)
-        out, last = [], 0
-        for start, end, _prompt in events:
-            out.append(held[last:start])
-            last = end
-        return "".join(out) + held[last:]
 
 
 def make_title(content: str, limit: int = 50) -> str:
@@ -74,12 +35,6 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-class IllustrationFailure(BaseModel):
-    prompt: str
-    status: int | None
-    detail: str
-
-
 def append_turn(
     chat: Chat,
     lease: storage.Lease,
@@ -91,6 +46,10 @@ def append_turn(
     usage: Usage | None = None,
     reply_images: list[ImageRef] = (),
     rev: int | None = None,
+    failed_images: list[FailedImage] = (),
+    system_note: str | None = None,
+    proposed_images: list[ProposedImage] = (),
+    brainstorm: Brainstorm | None = None,
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -103,7 +62,8 @@ def append_turn(
             lease,
             [
                 Message(role="user", content=content, sources=sources, images=refs, query=query),
-                Message(role="assistant", content=reply, images=list(reply_images)),
+                Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images),
+                        proposed_images=list(proposed_images), system_note=system_note, brainstorm=brainstorm),
             ],
             title=make_title(content),
             usage=usage,
@@ -148,7 +108,7 @@ async def stream_reply(
     uploads: list[ImageData] = (),
     query: str | None = None,
     window: int | None = None,
-    illustrate: tuple[OpenAI, str, str | None] | None = None,
+    illustrate: Illustrator | None = None,
     *,
     lease: storage.Lease,
     rev: int | None = None,
@@ -156,14 +116,6 @@ async def stream_reply(
     key: str | None = None,
     report: StopReport | None = None,
 ) -> AsyncIterator[str]:
-    """Yields the reply as SSE frames, then appends it in one short transaction. `lease` is released on every exit path.
-
-    Driven by a job (app/jobs.py), whose cancel() reaches the stop path below. Each [[image: ...]] directive starts
-    generating as soon as it closes in the text, in parallel with the rest of the reply, and its `image` event goes out
-    as soon as the file is stored. Images of a turn that is not saved are deleted.
-
-    A `trial_call` is given back when the provider fails before any text reached the client, or when the stream ends or is
-    stopped before anything arrived; never once the provider has started answering. `key` only keeps it out of error text."""
     parts: list[str] = []
     received = False  # any delta, reasoning included: the provider has already spent tokens on it
     usage: Usage | None = None
@@ -178,43 +130,56 @@ async def stream_reply(
     ready: list[str] = []  # frames written by image tasks, flushed by this generator
     stored: list[ImageRef] = []
     scanned = 0
+    brainstorming = False
     hidden = DirectiveFilter()  # used only when illustrate is off
     fetch: asyncio.Future | None = None
 
     def dropped(prompt: str, why: str) -> None:
         log.warning("Illustration dropped (%s) for prompt %r", why, prompt[:200])
-        failure = IllustrationFailure(prompt=prompt[:200], status=None, detail=why)
-        ready.append(sse("illustration_failed", failure.model_dump()))
+        ready.append(sse("illustration_failed", {"prompt": prompt[:200], "status": None, "detail": why}))
 
-    async def make_image(prompt: str) -> ImageRef | None:
-        client, model, image_key = illustrate
+    async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | None:
         try:
-            data = await run_in_threadpool(providers.generate_image, client, model, prompt)
-        except (OpenAIError, ValueError, ValidationError, IndexError, AttributeError) as e:
-            log.warning("Illustration failed (%s) for prompt %r", providers.describe_provider_error(e, image_key), prompt[:200])
-            status, detail = providers.provider_error_parts(e, image_key, 2000)
-            failure = IllustrationFailure(prompt=prompt[:200], status=status, detail=providers.readable_reason(detail)[:200])
-            ready.append(sse("illustration_failed", failure.model_dump()))
+            prompt, edit_of = illustrate.resolve(directive)
+            data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt, edit_of)
+        except LookupError as e:
+            data = illustrate.missing(directive, str(e))
+        if data is None or isinstance(data, ProposedImage):
+            return data
+        if isinstance(data, FailedImage):
+            if illustrate.profile.image_only or data.status in (401, 402, 403, 410, 422, 429, 503):
+                ready.append(sse("illustration_failed", data.model_dump()))
+                return data
+            ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
-        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt})
+        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt, "edit_of": edit_of})
         stored.append(ref)
-        ready.append(sse("image", {"id": ref.id, "media_type": ref.media_type, "prompt": ref.prompt}))
+        ready.append(sse("image", ref.model_dump()))
         return ref
 
     def start_images(final: bool = False) -> None:
         # A directive split across chunks starts once its `]]` arrives; one still open is looked at again with the next chunk.
-        nonlocal scanned
+        nonlocal scanned, brainstorming
         text = "".join(parts)
         events, pending = scan_directives(text, scanned, final)
         scanned = pending if pending is not None else (events[-1][1] if events else scanned)
         for start, end, prompt in events:
-            if prompt is None:
+            idea = idea_of(prompt) if prompt and illustrate.start_brainstorm else None
+            if brainstorming:
+                pass
+            elif idea is not None:
+                brainstorming = True
+                task = asyncio.ensure_future(run_in_threadpool(illustrate.start_brainstorm, *illustrate.picture_to_improve(idea)))
+                tasks.append(task)
+                slots.append((start, end, task))
+                continue
+            elif prompt is None:
                 dropped(text[start + len(OPENER) : end].strip(), "the picture description was never closed")
             elif not prompt or len(tasks) >= MAX_ILLUSTRATIONS:
                 # Removed on purpose, so the client is told instead of left with a skeleton that never fills.
                 dropped(prompt, "the picture description was empty" if not prompt else MAX_PER_REPLY)
             else:
-                task = asyncio.ensure_future(make_image(prompt[:MAX_IMAGE_PROMPT_CHARS]))
+                task = asyncio.ensure_future(make_image(prompt))
                 tasks.append(task)
                 slots.append((start, end, task))
                 continue
@@ -305,12 +270,23 @@ async def stream_reply(
                 break
             await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
         reply_images: list[ImageRef] = []
+        failures: list[FailedImage] = []
+        proposals: list[ProposedImage] = []
+        storm: Brainstorm | None = None
         if illustrate:
+            storm = next((t.result() for t in tasks if isinstance(t.result(), Brainstorm)), None)
             out, last = [], 0
             for start, end, task in slots:
                 ref = task.result() if task else None
+                if storm and isinstance(ref, ProposedImage):
+                    ref = None
                 out += [raw[last:start], f"[[img:{ref.id}]]" if ref else ""]
-                reply_images += [ref] if ref else []
+                if isinstance(ref, FailedImage):
+                    failures.append(ref)
+                elif isinstance(ref, ProposedImage):
+                    proposals.append(ref)
+                elif isinstance(ref, ImageRef):
+                    reply_images.append(ref)
                 last = end
             out.append(raw[last:])
             reply = tidy("".join(out)) if slots else raw
@@ -326,7 +302,11 @@ async def stream_reply(
         def save_and_release() -> Chat:
             # Released only once the commit is visible, so the next send never builds its history from a chat missing this turn.
             try:
-                return append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev)
+                note = illustrate.usage.note(illustrate.profile.image_budget) if illustrate else None
+                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm)
+                if note:
+                    illustrate.usage.notified = illustrate.profile.image_budget
+                return saved
             finally:
                 lease.release()
 
@@ -355,13 +335,17 @@ async def stream_reply(
         try:
             if fetch is not None:
                 fetch.cancel()
+            if illustrate:
+                illustrate.cancelled.set()
             for task in tasks:
                 task.cancel()
             stream.close()
             # Reached unfinished when the job is cancelled: keep what was written, without directives or images.
             if not finished:
                 last = sse("error", {"detail": "The reply was stopped before anything was written."})
-                if "".join(parts).strip():
+                if illustrate and illustrate.profile.image_only:
+                    last = sse("error", {"detail": "Stopped before the picture was ready. It may still be billed if it was already being drawn."})
+                elif "".join(parts).strip():
                     if "[[image:" in "".join(parts):
                         log.warning("Illustrations dropped from a stopped reply in chat %s", chat.id)
                     try:

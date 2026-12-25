@@ -14,6 +14,8 @@ store = profile_store.load_store(settings, LOCAL_USER)
 profile = next((p for p in store.profiles if p.id == store.active), None)
 if profile is None:
     sys.exit("No provider configured: add one in the web app's Providers dialog (or set DOLPHINLLM_API_KEY, see .env.example)")
+if profile.image_only:
+    sys.exit(f"{profile.name} only makes pictures: choose a chat provider as the default in the web app's Providers dialog")
 api_key = profile_store.resolve_key(settings, LOCAL_USER, profile)[0] or (None if profile.needs_key else "not-needed")
 if not api_key:
     sys.exit(f"No API key for {profile.name}: add one in the web app's Providers dialog")

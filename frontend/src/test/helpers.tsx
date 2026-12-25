@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
+import { MODELARK_MODEL } from "../lib/providers";
 import { useSession } from "../store/session";
+import type { Profile } from "../types";
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -48,8 +50,41 @@ export function renderWithClient(ui: ReactElement, client = new QueryClient()) {
 export const alice = { id: "u1", username: "alice", is_admin: false };
 export const localUser = { id: "local", username: "local", is_admin: true };
 
+export const ownProfile = {
+  id: "own",
+  name: "Groq",
+  base_url: "https://api.groq.com/openai/v1",
+  model: "llama",
+  needs_key: true,
+  configured: true,
+  last4: "wxyz",
+  source: "keychain",
+  key_store: "keychain",
+  vision: false,
+  image_model: null,
+  image_only: false,
+  image_provider: "profile",
+  profile_image_model: null,
+  modelark_configured: false,
+  image_size: "1024x1024",
+  image_budget: 0,
+  image_confirm: true,
+  image_on_request: false,
+  image_key_profile: "",
+  scene_writer: "",
+  scene_writer_model: "",
+  image_moderation: "low",
+  image_warning: null,
+  context_window: null,
+  managed: false,
+} satisfies Profile;
+export const seedreamProfile = { ...ownProfile, id: "s", name: "Seedream 5.5", base_url: "https://ark.example/v3", model: MODELARK_MODEL, image_model: MODELARK_MODEL,
+  image_only: true, image_provider: "modelark", modelark_configured: true, last4: "1234" } satisfies Profile;
+
 export function bodyOf(fn: ReturnType<typeof mockFetch>, path: string): Record<string, unknown> | undefined {
   const call = fn.mock.calls.find(([url]) => String(url) === path);
   const body = call?.[1]?.body;
   return typeof body === "string" ? (JSON.parse(body) as Record<string, unknown>) : undefined;
 }
+
+export const modelsRefreshed = () => screen.findByText(/^Connected\./, {}, { timeout: 5000 });

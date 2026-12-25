@@ -1,11 +1,3 @@
-"""Every chat belongs to one user, and every chat route is scoped to the caller.
-
-Identity is faked by overriding the `auth.current_user` dependency from a request header. That keeps these tests about
-ownership only: how a caller is identified (cookie, session, argon2, CSRF) is covered in test_accounts.py, and running it
-here would add hashing time and deployed-mode side effects to every case without testing anything about chats.
-`test_real_logins_are_scoped` is the one end-to-end check through the real login routes.
-"""
-
 import base64
 import os
 import sqlite3
@@ -24,6 +16,7 @@ import images
 import server
 import storage
 from app import auth, runtime
+from chat_routes import CHAT_ROUTES
 from conftest import ORIGIN, REPLY_PIECES
 from models import Chat, ImageData, Message, UserView
 
@@ -72,27 +65,10 @@ def a_chat(alice):
 
 
 MISSING = "0" * 32
-
 # (method, path template, json body). Every route with {chat_id} must be listed; test_every_chat_route_is_covered enforces it.
-CHAT_ROUTES = [
-    ("GET", "/api/chats/{c}", None),
-    ("PATCH", "/api/chats/{c}", {"title": "mine now"}),
-    ("DELETE", "/api/chats/{c}", None),
-    ("PUT", "/api/chats/{c}/story", {"bible": "stolen", "lore": []}),
-    ("PUT", "/api/chats/{c}/behavior", {"system_prompt": "stolen"}),
-    ("PUT", "/api/chats/{c}/model", {"model": "stolen"}),
-    ("POST", "/api/chats/{c}/summarize", None),
-    ("PUT", "/api/chats/{c}/summary", {"summary": "stolen", "summary_upto": 0}),
-    ("GET", "/api/chats/{c}/context", None),
-    ("GET", "/api/chats/{c}/images/{i}", None),
-    ("POST", "/api/chats/{c}/messages", {"content": "stolen question"}),
-    ("GET", "/api/chats/{c}/messages/stream", None),
-    ("POST", "/api/chats/{c}/messages/cancel", None),
-]
-
 
 def call(client, method, template, body, chat_id, image_id="f" * 32):
-    return client.request(method, template.format(c=chat_id, i=image_id), json=body)
+    return client.request(method, template.format(c=chat_id, i=image_id, name="Mira"), json=body)
 
 
 def test_every_chat_route_is_covered():

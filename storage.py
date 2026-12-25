@@ -33,6 +33,7 @@ from storage_accounts import (  # noqa: F401  re-exported: callers use storage.<
     UsernameTaken,
 )
 from storage_common import _ts
+from storage_visuals import VisualsMixin, message_visuals, upgrade_visuals
 from storage_invites import INVITES_TABLE, InvitesMixin, upgrade_invites
 from storage_trials import Trial, TrialCall, TrialExhausted, TrialFull, TrialsMixin  # noqa: F401  re-exported like the above
 
@@ -215,7 +216,7 @@ class Lease:
             log.warning("Could not release the generation lease for chat %s; it expires on its own", self.chat_id)
 
 
-class Store(AccountsMixin, InvitesMixin, TrialsMixin):
+class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin):
     def __init__(self, path: Path, lease_ttl: float = LEASE_TTL, lease_beat: float = LEASE_BEAT, acquire_wait: float = 0.0):
         self.path = Path(path)
         # How long acquire() waits for a held lease before giving up: Stop followed by an instant resend
@@ -274,6 +275,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin):
                 conn.execute("ALTER TABLE chats ADD COLUMN owner TEXT")  # chats from before accounts stay NULL until claimed at startup
             self._upgrade_pools(conn)
             upgrade_invites(conn)
+            upgrade_visuals(conn)
             for statement in _INDEXES:
                 conn.execute(statement)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
@@ -298,8 +300,6 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin):
             conn.execute("INSERT INTO trial_usage (day, pool, calls) SELECT day, 'open', calls FROM trial_usage_v3")
             conn.execute("DROP TABLE trial_usage_v3")
 
-    # --- reading ----------------------------------------------------------------------------
-
     @staticmethod
     def _load(conn: sqlite3.Connection, chat_id: str, owner: str | None) -> tuple[Chat, int]:
         """`owner` None matches nothing (SQL NULL never equals), so a missing owner can never read another user's chat.
@@ -320,6 +320,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin):
                 images=json.loads(m["images"]),
                 sources=json.loads(m["sources"]),
                 query=m["query"],
+                **json.loads(m["visuals"]),
             )
             for m in conn.execute("SELECT * FROM messages WHERE chat_id=? ORDER BY seq", (chat_id,))
         ]
@@ -397,12 +398,10 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin):
                         return ImageRef(**ref)
         return None
 
-    # --- writing ----------------------------------------------------------------------------
-
     @staticmethod
     def _insert_message(conn: sqlite3.Connection, chat_id: str, seq: int, m: Message) -> None:
         conn.execute(
-            "INSERT INTO messages (chat_id, seq, role, content, created, images, sources, query) VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO messages (chat_id, seq, role, content, created, images, sources, query, visuals) VALUES (?,?,?,?,?,?,?,?,?)",
             (
                 chat_id,
                 seq,
@@ -411,7 +410,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin):
                 _ts(m.created),
                 json.dumps([i.model_dump(mode="json") for i in m.images], ensure_ascii=False),
                 json.dumps([s.model_dump(mode="json") for s in m.sources], ensure_ascii=False),
-                m.query,
+                m.query, message_visuals(m),
             ),
         )
 

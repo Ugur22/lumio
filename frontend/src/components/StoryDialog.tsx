@@ -1,10 +1,7 @@
 import { DialogTitle, Tab, TabGroup, TabList, TabPanel, TabPanels } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
 import { useChat } from "../hooks/useChats";
-import { useProfiles } from "../hooks/useProfiles";
-import { effectiveProfile } from "../lib/providers";
-import { useSaveBehavior, useSaveStory, useSaveSummary, useSummarize } from "../hooks/useStory";
+import { useSaveBehavior, useSaveStory } from "../hooks/useStory";
 import {
   behaviorProblems,
   blankDraft,
@@ -15,22 +12,22 @@ import {
   MAX_CONTENT,
   MAX_LORE,
   MAX_NAME,
-  MAX_SUMMARY,
   MAX_SYSTEM_PROMPT,
   sanitizeNumber,
   stepNumber,
   BEHAVIOR_LIMITS,
-  storyErrorText,
+  failure,
   toBehaviorBody,
   toBehaviorDraft,
   toBody,
   toDraft,
   type BehaviorDraft,
   type LoreDraft,
-  type StoryAction,
 } from "../lib/story";
 import type { Chat, StoryBody } from "../types";
 import { CheckIcon, CloseIcon, TrashIcon } from "./icons";
+import { Counter } from "./StoryParts";
+import { SummaryTab, type SummaryDraft } from "./SummaryTab";
 import { Button, CheckboxField, Modal, PressButton, TextArea, TextAreaField, TextField, TextInput, focusRing } from "./ui";
 
 export type StoryTab = "bible" | "lore" | "summary" | "behavior";
@@ -50,9 +47,6 @@ const TABS: { id: StoryTab; label: string }[] = [
   { id: "summary", label: "Summary" },
   { id: "behavior", label: "Behavior" },
 ];
-
-const failure = (action: StoryAction, err: unknown) =>
-  storyErrorText(action, err instanceof ApiError ? err.status : undefined, (err as Error).message);
 
 export function StoryDialog({ open, chatId, tab, onClose }: Props) {
   // A ref as well as state: the close handler must see the latest value synchronously.
@@ -118,13 +112,6 @@ function StoryBody({ chatId, initialTab, ...rest }: BodyProps) {
     );
   }
   return <StoryEditor chat={data} initialTab={initialTab} {...rest} />;
-}
-
-interface SummaryDraft {
-  text: string;
-  upto: number;
-  // Came from Generate and has never been saved.
-  proposed: boolean;
 }
 
 function StoryEditor({
@@ -256,14 +243,6 @@ function CloseButton({ onClick }: { onClick: () => void }) {
     >
       <CloseIcon width={18} height={18} />
     </Button>
-  );
-}
-
-function Counter({ n, max }: { n: number; max: number }) {
-  return (
-    <span className={`text-[12px] tabular-nums ${n >= max ? "text-warn-bar" : "text-muted"}`}>
-      {n.toLocaleString()} / {max.toLocaleString()}
-    </span>
   );
 }
 
@@ -501,110 +480,6 @@ function LoreTab({ drafts, onChange }: { drafts: LoreDraft[]; onChange: (d: Lore
       >
         Add entry
       </PressButton>
-    </div>
-  );
-}
-
-function SummaryTab({ chat, draft, onChange }: { chat: Chat; draft: SummaryDraft; onChange: (d: SummaryDraft) => void }) {
-  const summarize = useSummarize(chat.id);
-  const save = useSaveSummary(chat.id);
-  // The server refuses to generate summaries on the free trial's provider, so the button is not offered there.
-  const canGenerate = !effectiveProfile(useProfiles().data, chat.profile_id).profile?.managed;
-  const [error, setError] = useState<string | null>(null);
-  const busy = summarize.isPending || save.isPending;
-  const edited = !draft.proposed && draft.text !== chat.summary;
-  const total = chat.messages.length;
-
-  async function generate() {
-    setError(null);
-    try {
-      const res = await summarize.mutateAsync();
-      onChange({ text: res.summary, upto: res.summary_upto, proposed: true });
-    } catch (err) {
-      setError(failure("summarize", err));
-    }
-  }
-
-  async function persist(next: { summary: string; summary_upto: number }) {
-    setError(null);
-    try {
-      const saved = await save.mutateAsync(next);
-      onChange({ text: saved.summary, upto: saved.summary_upto, proposed: false });
-    } catch (err) {
-      setError(failure("save-summary", err));
-    }
-  }
-
-  const status = draft.proposed
-    ? `Not saved yet. This proposal would cover the first ${draft.upto} of ${total} messages. Edit it if you like, then Save to use it.`
-    : edited
-      ? "Unsaved edits."
-      : chat.summary_upto > 0
-        ? `Saved. Covers the first ${chat.summary_upto} of ${total} messages.`
-        : "No summary yet.";
-
-  return (
-    <div className="flex flex-col gap-2">
-      <TextAreaField
-        label="Story so far"
-        description="Replaces the older messages in what the model reads, which frees up context. Your chat itself is not changed."
-        value={draft.text}
-        maxLength={MAX_SUMMARY}
-        rows={10}
-        onChange={(e) => onChange({ ...draft, text: e.target.value })}
-        className={`min-h-40 ${draft.proposed ? "border-accent" : ""}`}
-        footer={<Counter n={draft.text.length} max={MAX_SUMMARY} />}
-      >
-        <p
-          role="status"
-          className={`rounded-xl px-3 py-2 text-[13px] ${draft.proposed ? "bg-note-bg text-text" : "text-muted"}`}
-        >
-          {status}
-        </p>
-      </TextAreaField>
-      {error && <p role="alert" className="text-warn-bar">{error}</p>}
-      {!canGenerate && <p className="text-[12px] text-muted">Generating a summary is not part of the free trial. You can still write one yourself.</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {canGenerate && (
-          <PressButton
-            type="button"
-            onClick={generate}
-            disabled={busy || edited}
-            loading={summarize.isPending}
-            title={edited ? "Save or discard your edits first" : undefined}
-            hover={1.02}
-            press={0.97}
-            variant="secondary"
-          >
-            {summarize.isPending ? "Generating…" : "Generate"}
-          </PressButton>
-        )}
-        <PressButton
-          type="button"
-          onClick={() => persist({ summary: draft.text, summary_upto: draft.text.trim() ? draft.upto : 0 })}
-          disabled={busy || !(draft.proposed || edited)}
-          loading={save.isPending}
-          hover={1.02}
-          press={0.97}
-          variant="primary"
-        >
-          {!save.isPending && <CheckIcon width={16} height={16} />}
-          {save.isPending ? "Saving…" : "Save"}
-        </PressButton>
-        {(draft.proposed || edited) && (
-          <Button disabled={busy} onClick={() => onChange({ text: chat.summary, upto: chat.summary_upto, proposed: false })}>
-            Discard changes
-          </Button>
-        )}
-        <Button
-          variant="danger"
-          disabled={busy || (chat.summary_upto === 0 && !chat.summary && !draft.text)}
-          onClick={() => persist({ summary: "", summary_upto: 0 })}
-          className="ml-auto"
-        >
-          Reset
-        </Button>
-      </div>
     </div>
   );
 }

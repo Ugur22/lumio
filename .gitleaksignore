@@ -22,3 +22,6 @@ ab22aaa2d4c079da5b00a5178567caa405537789:tests/test_trial.py:generic-api-key:901
 579043bfd8033127dd00cf87f157d4b169c3b134:tests/test_trial_restrictions.py:generic-api-key:114
 579043bfd8033127dd00cf87f157d4b169c3b134:tests/test_trial_restrictions.py:generic-api-key:123
 579043bfd8033127dd00cf87f157d4b169c3b134:tests/test_trial_restrictions.py:generic-api-key:133
+
+# Fake ModelArk key used by the offline images-only provider tests; it is not a credential.
+83e6d84658b610f19ec231d23bb49592f2983ba6:tests/test_image_only.py:generic-api-key:18

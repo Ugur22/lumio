@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import type { Attachment } from "../lib/images";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { GlobeIcon, PaperclipIcon, SparklesIcon } from "./icons";
+import { CloseIcon, GlobeIcon, PaperclipIcon, SparklesIcon } from "./icons";
 import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
@@ -70,6 +71,39 @@ export function TrialBannerView({ banner, onAddProvider }: { banner: NonNullable
   );
 }
 
+export function Thumbs({ attachments, preparing, onRemove }: { attachments: Attachment[]; preparing: number; onRemove: (id: string) => void }) {
+  if (attachments.length === 0 && preparing === 0) return null;
+  return (
+    <ul className="mb-2 flex flex-wrap gap-2 px-1 pt-1" aria-label="Attached images">
+      {attachments.map((a, i) => (
+        <li key={a.id} className="group/thumb relative">
+          <img
+            src={a.preview}
+            alt={`Attached image ${i + 1}`}
+            className="size-16 rounded-lg border border-border object-cover"
+          />
+          <Button variant="bare"
+            type="button"
+            aria-label={`Remove image ${i + 1}`}
+            onClick={() => onRemove(a.id)}
+            className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-border bg-surface text-muted shadow-soft hover:text-text"
+          >
+            <CloseIcon width={11} height={11} />
+          </Button>
+        </li>
+      ))}
+      {Array.from({ length: preparing }, (_, i) => (
+        <li
+          key={`prep-${i}`}
+          role="status"
+          aria-label="Preparing image"
+          className="size-16 animate-pulse rounded-lg border border-border bg-bubble"
+        />
+      ))}
+    </ul>
+  );
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
@@ -112,7 +146,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
           <li>
             <button type="button" aria-pressed={illustrate} onClick={onIllustrate} className={`${sheetRow} group/row`}>
               <SparklesIcon width={24} height={24} className="flex-none text-muted" />
-              <SheetText title="Illustrate the reply" hint="Adds pictures between paragraphs." />
+              <SheetText title="Illustrate the reply" hint="Adds pictures until you turn it off." />
               <span aria-hidden="true" className={sw} />
             </button>
           </li>

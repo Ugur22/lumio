@@ -83,8 +83,8 @@ export function MessageList({ messages, chatId, onManage }: Props) {
     const q = messages[i];
     const a = messages[i + 1];
     if (q) {
-      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null })) : [];
-      const reply: Reply = a ? { kind: "text", content: a.content, illustrations } : { kind: "none" };
+      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of })) : [];
+      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, brainstorm: a.brainstorm, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
       turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }
@@ -96,7 +96,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
       reply: match(pending)
         .returnType<Reply>()
         .with({ status: "thinking" }, () => ({ kind: "thinking", startedAt: startedAt ?? Date.now(), reasoning }))
-        .with({ status: "streaming" }, (p) => ({ kind: "text", content: p.reply, streaming: true, illustrate: p.illustrate, thought: thoughtOf(reasoning, startedAt, textAt) }))
+        .with({ status: "streaming" }, (p) => ({ kind: "text", content: p.reply, streaming: true, illustrate: p.illustrate, confirm: p.confirm, thought: thoughtOf(reasoning, startedAt, textAt) }))
         .with({ status: "error" }, (p) => ({ kind: "error", message: p.error, notice: p.notice }))
         .exhaustive(),
       sources: liveSources,
@@ -107,7 +107,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
   } else if (chatId && failuresChatId === chatId) {
     // The turn just sent is now saved; the notes stay on its reply until the next send or chat switch.
     const last = turns[turns.length - 1];
-    if (last && last.reply.kind === "text") last.failures = failures;
+    if (last && last.reply.kind === "text") last.failures = failures.filter((f) => !f.id);
   }
   // The reasoning of the turn just sent stays folded on its reply until the next send or chat switch; it was never saved.
   if (!pending && chatId && reasoningChatId === chatId) {
@@ -125,7 +125,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
       // Blank chat: the heading hugs the composer below instead of floating at the top.
-      className={`flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 max-[720px]:px-4 [overflow-wrap:anywhere] ${turns.length === 0 ? "flex flex-col justify-end max-[720px]:justify-center" : ""}`}
+      className={`relative flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 max-[720px]:px-4 [overflow-wrap:anywhere] ${turns.length === 0 ? "flex flex-col justify-end max-[720px]:justify-center" : ""}`}
     >
       <div ref={content} className="mx-auto w-full max-w-[720px]">
         {turns.length === 0 ? (

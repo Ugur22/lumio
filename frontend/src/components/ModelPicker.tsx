@@ -1,7 +1,8 @@
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
-import { useId, useMemo, useState } from "react";
+import { useState } from "react";
 import { useProviderModels } from "../hooks/useProviderModels";
-import { customCandidate, groupModels } from "../lib/modelOptions";
+import type { PriceFilter } from "../lib/modelOptions";
+import { ModelFilters, ModelOptions, type ModelCatalog } from "./ModelOptions";
 import { ChevronDownIcon } from "./icons";
 import { fieldClass, focusRing } from "./ui/styles";
 
@@ -12,14 +13,13 @@ const sameChoice = (a: Choice | null, b: Choice | null) =>
 
 const optionClass = "cursor-pointer truncate px-3 py-1.5 max-[720px]:py-3 max-[720px]:text-base text-text data-[focus]:bg-bg data-[selected]:font-medium";
 
-interface ChoicesProps {
+interface ChoicesProps extends ModelCatalog {
   heading: string;
   // The model in force for this chat, marked as selected in the list.
   current: string;
   // The profile's model, offered as "use provider default" only when `showDefault`.
   defaultModel: string;
   showDefault: boolean;
-  models: readonly string[];
   loading: boolean;
   // A failed model fetch or a failed save, shown inline.
   error: string | null;
@@ -29,12 +29,9 @@ interface ChoicesProps {
 }
 
 // Presentational so the list can be rendered without a query client or an open popover.
-export function ModelChoices({ heading, current, defaultModel, showDefault, models, loading, error, onPick, onManage }: ChoicesProps) {
-  const uid = useId();
+export function ModelChoices({ heading, current, defaultModel, showDefault, models, prices, loading, error, onPick, onManage }: ChoicesProps) {
+  const [filter, setFilter] = useState<PriceFilter>("all");
   const [query, setQuery] = useState("");
-  const groups = useMemo(() => groupModels(models, query), [models, query]);
-  const custom = customCandidate(models, query);
-
   const choose = (c: Choice | null) => {
     if (!c) return;
     if (c.kind === "model") onPick(c.model);
@@ -46,6 +43,7 @@ export function ModelChoices({ heading, current, defaultModel, showDefault, mode
     <Combobox<Choice | null> value={{ kind: "model", model: current }} by={sameChoice} onChange={choose}>
       <p className="px-3 pb-1.5 pt-2.5 text-[12px] font-semibold text-muted">{heading}</p>
       <div className="px-2 pb-2">
+        <ModelFilters models={models} prices={prices} filter={filter} onFilter={setFilter} />
         <ComboboxInput
           aria-label="Search or type a model ID"
           placeholder="Search or type a model ID"
@@ -57,8 +55,8 @@ export function ModelChoices({ heading, current, defaultModel, showDefault, mode
         />
       </div>
       {/* Rendered inline and always open: the panel itself is the popup, and no portal keeps focus handling simple. */}
-      <ComboboxOptions static className="max-h-60 overflow-y-auto border-t border-border py-1 text-[13px]">
-        {showDefault && (
+      <ComboboxOptions key={filter} static className="max-h-60 overflow-y-auto border-t border-border py-1 text-[13px]">
+        {showDefault && filter !== "free" && (
           <ComboboxOption value={{ kind: "default" } as Choice} className={optionClass}>
             Use provider default ({defaultModel})
           </ComboboxOption>
@@ -69,26 +67,8 @@ export function ModelChoices({ heading, current, defaultModel, showDefault, mode
             {error}
           </div>
         )}
-        {groups.map((g, gi) => (
-          <div key={g.vendor} role="group" aria-labelledby={`${uid}-g-${gi}`}>
-            <div id={`${uid}-g-${gi}`} className="px-3 pb-0.5 pt-1.5 text-[12px] font-medium text-muted">
-              {g.vendor}
-            </div>
-            {g.items.map((m) => (
-              <ComboboxOption key={m} value={{ kind: "model", model: m } as Choice} className={optionClass}>
-                {m}
-              </ComboboxOption>
-            ))}
-          </div>
-        ))}
-        {custom && (
-          <ComboboxOption value={{ kind: "model", model: custom } as Choice} className={optionClass}>
-            Use &ldquo;{custom}&rdquo;
-          </ComboboxOption>
-        )}
-        {!loading && !error && groups.length === 0 && !custom && (
-          <div className="px-3 py-1.5 text-[12px] text-muted">No models listed. Type a model ID.</div>
-        )}
+        <ModelOptions models={models} prices={prices} query={query} filter={filter} valueFor={(model): Choice => ({ kind: "model", model })}
+          empty={loading || error ? undefined : "No models listed. Type a model ID."} />
         <ComboboxOption value={{ kind: "settings" } as Choice} className={`${optionClass} mt-1 border-t border-border text-muted`}>
           Provider settings…
         </ComboboxOption>
@@ -108,12 +88,13 @@ interface PanelProps extends Shared {
 
 // Mounted only while the popover is open, which is what keeps the model list from being fetched up front.
 function ModelPanel({ profileId, saveError, onPickWithWindows, onManage, close, ...rest }: PanelProps & { close: () => void }) {
-  const { models, windows, error, isPending } = useProviderModels(profileId);
+  const { models, windows, prices, error, isPending } = useProviderModels(profileId);
   const fetchError = error ? `Couldn't load models: ${error.message}` : null;
   return (
     <ModelChoices
       {...rest}
       models={models}
+      prices={prices}
       loading={isPending}
       error={saveError ?? fetchError}
       onPick={(model) => void Promise.resolve(onPickWithWindows(model, windows)).then(close, () => undefined)}

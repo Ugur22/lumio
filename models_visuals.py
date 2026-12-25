@@ -1,0 +1,116 @@
+from typing import Annotated, Literal
+
+from pydantic import Field, StringConstraints
+
+from api_model import ApiModel
+
+ImageProvider = Literal["profile", "modelark"]
+
+
+class FailedImage(ApiModel):
+    image_provider: ImageProvider = "profile"
+    id: str
+    profile_id: str
+    prompt: str
+    status: int | None
+    detail: str
+    retryable: bool = False
+    suggested_prompt: str | None = None
+    recommended_model: str | None = None
+    credits_refunded: bool | None = None
+
+
+class ProposedImage(ApiModel):
+    """An illustration waiting for the user to accept its price. Nothing has been sent to the image provider yet."""
+
+    id: str
+    profile_id: str
+    image_provider: ImageProvider
+    prompt: str
+    model: str
+    size: str
+    # USD per image; None when the provider publishes no price. An estimate: free quota is not visible to us.
+    price: float | None
+    suggested: bool = False
+    edit_of: str | None = None
+    scene: bool = False
+    note: str | None = None
+
+
+class BrainstormOption(ApiModel):
+    label: str
+    hint: str = ""
+
+
+class BrainstormStep(ApiModel):
+    topic: str
+    question: str
+    multi: bool = False
+    options: list[BrainstormOption]
+    answers: list[str] = []
+
+
+class Brainstorm(ApiModel):
+    """Questions that settle a picture before it is described. Its place in the reply is marked like a picture's."""
+
+    id: str
+    idea: str = ""
+    edit_of: str | None = None
+    steps: list[BrainstormStep] = []
+    offer_id: str | None = None
+    description_due: bool = False
+
+
+class BrainstormAnswer(ApiModel):
+    seq: int = Field(ge=0)
+    id: str
+    step: int | None = Field(default=None, ge=0)
+    answers: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=10)
+    finish: bool = False
+
+
+class AcceptImage(ApiModel):
+    price: float | None
+    prompt: str | None = Field(default=None, max_length=1500)
+
+
+class SceneRequest(ApiModel):
+    seq: int = Field(ge=0)
+    prompt: str | None = Field(default=None, max_length=1500)
+    edit_of: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Appearance = Annotated[str, Field(max_length=5000)]
+
+
+class CastUpdate(ApiModel):
+    appearance: Appearance
+
+
+class VisualBrief(ApiModel):
+    style: str = Field(default="", max_length=5000)
+    cast: dict[CastName, Appearance] = Field(default={}, max_length=200)
+
+
+class Visuals(VisualBrief):
+    images_generated: int
+    estimated_spend: float | None
+
+
+ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
+ImageModeration = Literal["low", "auto"]
+ImageBudget = Annotated[int, Field(ge=0, strict=True)]
+
+
+class IllustrationSettings(ApiModel):
+    image_provider: ImageProvider = "profile"
+    profile_image_model: str | None = Field(default=None, max_length=120)
+    image_size: ImageSize = "1024x1024"
+    image_moderation: ImageModeration = "low"
+    image_budget: ImageBudget = 0
+    image_confirm: bool = True
+    image_on_request: bool = False
+    image_key_profile: str = Field(default="", max_length=32)
+    scene_writer: str = Field(default="", max_length=64)
+    scene_writer_model: str = Field(default="", max_length=120)

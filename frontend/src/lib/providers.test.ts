@@ -8,6 +8,7 @@ describe("detectPreset", () => {
     ["sk-ant-api03-abc", "anthropic"],
     ["gsk_abc", "groq"],
     ["xai-abc123", "xai"],
+    ["ak_abc123", "abliteration"],
     ["sk-proj-abc", "openai"],
     ["sk-abc", "openai"],
   ])("%s -> %s", (key, id) => {
@@ -42,7 +43,14 @@ describe("vision defaults", () => {
 });
 
 describe("image model defaults", () => {
-  it("prefills only the xAI preset", () => {
+  it("sets the Venice chat, vision and image defaults without a key hint", () => {
+    expect(PRESETS.find((p) => p.id === "venice")).toEqual({
+      id: "venice", label: "Venice", baseUrl: "https://api.venice.ai/api/v1",
+      model: "venice-uncensored-1-2", needsKey: true, vision: true, imageModel: "seedream-v5-5", keyPrefixes: [],
+    });
+  });
+
+  it("prefills the xAI preset and leaves OpenAI and custom blank", () => {
     const models = Object.fromEntries(PRESETS.map((p) => [p.id, p.imageModel]));
     expect(models.xai).toBe("grok-imagine-image-2.0");
     expect(models.openai).toBeUndefined();

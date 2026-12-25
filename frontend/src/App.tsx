@@ -6,12 +6,14 @@ import { Composer, type ComposerHandle } from "./components/Composer";
 import { BookIcon, MenuIcon } from "./components/icons";
 import { MessageList, QuickActions, Starters } from "./components/MessageList";
 import { Button, ConfirmDialog, PressButton, PromptDialog } from "./components/ui";
+import { VisualsPanel } from "./components/VisualsPanel";
 import { ProviderSwitcher } from "./components/ProviderSwitcher";
 import { FlashNotice } from "./components/FlashNotice";
 import { ProvidersDialog } from "./components/ProvidersDialog";
 import { Sidebar } from "./components/Sidebar";
 import { StoryDialog, type StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
+import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useEmptyKind } from "./hooks/useEmptyKind";
@@ -19,6 +21,7 @@ import { useProfiles } from "./hooks/useProfiles";
 import { useStreamingSend } from "./hooks/useStreamingSend";
 import { useTrial } from "./hooks/useTrial";
 import { useTheme } from "./hooks/useTheme";
+import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
 import type { Attachment } from "./lib/images";
 import { effectiveProfile } from "./lib/providers";
@@ -36,6 +39,8 @@ export function App() {
   const chat = useChat(currentId);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [visualsOpen, setVisualsOpen] = useState(false);
+  const illustrationToggle = useIllustrateToggle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [story, setStory] = useState<{ open: boolean; tab: StoryTab }>({ open: false, tab: "bible" });
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
@@ -44,7 +49,6 @@ export function App() {
   // A blank chat's model pick; not persisted, it only lives until the chat exists.
   const [pendingModel, setPendingModel] = useState<ChatModelBody | null>(null);
 
-  const context = useChatContext(currentId);
   const pendingHere = useStream((s) => s.pending?.chatId === currentId);
   // One Composer instance serves both layouts, so a draft survives the move to the bottom.
   const blank = !pendingHere && (currentId === null || (chat.isSuccess && chat.data.messages.length === 0));
@@ -101,7 +105,11 @@ export function App() {
   const activeProfile = effectiveProfile(profiles, chat.data?.profile_id).profile;
   const trial = useTrial().data;
   const managed = isManaged(activeProfile);
+  const imageOnly = activeProfile?.image_only ?? false;
+  const context = useChatContext(imageOnly ? null : currentId);
 
+  const showHint = (illustrationToggle[0] || imageOnly) && Boolean(activeProfile?.image_model) && !managed;
+  const visuals = useVisuals(currentId, visualsOpen || showHint);
   const setChatModel = useSetChatModel();
 
   const select = (id: string | null) => {
@@ -132,19 +140,27 @@ export function App() {
         if (chatId === null) setPendingModel((cur) => (cur === model ? null : cur));
       },
       model,
+      activeProfile?.image_confirm,
     );
   }
 
-  // The story lives in the chat file, so a blank chat has to be created before the dialog can save to it.
   function openStory() {
-    if (currentId) return setStory({ open: true, tab: "bible" });
+    openPanel(() => setStory({ open: true, tab: "bible" }));
+  }
+
+  function openVisuals() {
+    setMenuOpen(false);
+    openPanel(() => setVisualsOpen(true));
+  }
+
+  function openPanel(open: () => void) {
+    if (currentId) return open();
     if (create.isPending) return;
     create.mutate(undefined, {
       onSuccess: (created) => {
-        // The story dialog creates the chat early, so the pick is stored on it here instead of at the first send.
         if (pendingModel) setChatModel.mutate({ id: created.id, body: pendingModel });
         select(created.id);
-        setStory({ open: true, tab: "bible" });
+        open();
       },
     });
   }
@@ -199,11 +215,16 @@ export function App() {
         onDelete={setDeleting}
         onToggleTheme={toggle}
         onOpenChange={setMenuOpen}
+        onVisuals={managed || locked ? undefined : openVisuals}
         onOpenSettings={() => {
           setMenuOpen(false);
           setSettingsOpen(true);
         }}
       />
+      {currentId && (
+        <VisualsPanel key={currentId} open={visualsOpen} onClose={() => setVisualsOpen(false)} chatId={currentId}
+          profile={activeProfile} bible={chat.data?.bible ?? ""} visuals={visuals.data} error={visuals.error} />
+      )}
       <ProvidersDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <PromptDialog
         open={renaming !== null}
@@ -256,6 +277,11 @@ export function App() {
             <MenuIcon />
           </PressButton>
           <h1 title={title} className="min-w-0 flex-1 truncate font-display text-lg font-semibold max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:text-center max-[720px]:text-base">{title}</h1>
+          {showHint && (!currentId || (visuals.data && !visuals.data.style.trim())) && (
+            <Button variant="link" onClick={openVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-3">
+              No style set
+            </Button>
+          )}
           <Button variant="bare"
             type="button"
             aria-label="Story"
@@ -294,7 +320,7 @@ export function App() {
           onSetWindow={() => setSettingsOpen(true)}
           onSummarize={managed ? undefined : () => setStory({ open: true, tab: "summary" })}
         />
-        {blank && phone && !locked && (
+        {blank && phone && !locked && !imageOnly && (
           <QuickActions
             focused={focused}
             canAttach={activeProfile?.vision ?? false}
@@ -311,7 +337,9 @@ export function App() {
             disabled={sending}
             vision={activeProfile?.vision ?? false}
             canIllustrate={Boolean(activeProfile?.image_model)}
+            illustrationToggle={illustrationToggle}
             managed={managed}
+            imageOnly={imageOnly}
             locked={locked}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
@@ -320,7 +348,7 @@ export function App() {
             onSend={onSend}
           />
         </animated.div>
-        {(centered || fading) && !locked && (
+        {(centered || fading) && !locked && !imageOnly && (
           <Starters
             ref={tiles}
             leavingAt={centered ? undefined : tilesTop.current}

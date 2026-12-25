@@ -58,6 +58,10 @@ def profile_account(user: UserView, profile_id: str) -> str:
     return secret_store.user_profile_account(_safe_id(user), profile_id)
 
 
+def modelark_account(user: UserView, profile_id: str) -> str:
+    return f"{profile_account(user, profile_id)}:modelark"
+
+
 def tavily_account(user: UserView) -> str:
     if is_local(user):
         return secret_store.TAVILY_ACCOUNT
@@ -154,6 +158,9 @@ def _migrate_global_to_user(settings: Settings, admin: UserView) -> list[str]:
             key, old = legacy_key, secret_store.LEGACY_ACCOUNT
         if key is not None:
             secrets[profile_account(admin, p.id)] = (key, old)
+        old_image = modelark_account(LOCAL_USER, p.id)
+        if image_key := secret_store.get_key(old_image):
+            secrets[modelark_account(admin, p.id)] = (image_key, old_image)
     tavily = secret_store.get_key(secret_store.TAVILY_ACCOUNT)
     if tavily:
         secrets[tavily_account(admin)] = (tavily, secret_store.TAVILY_ACCOUNT)

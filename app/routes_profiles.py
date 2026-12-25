@@ -2,6 +2,7 @@
 
 import uuid
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Path as PathParam
@@ -10,11 +11,12 @@ from openai import OpenAI, OpenAIError
 
 import profile_store
 import secret_store
-from app import auth, providers, runtime
+from app import auth, illustration, providers, runtime
 from app.logs import log
 from models import (
     LOCAL_HOSTS,
     EditProfile,
+    ModelPrice,
     ModelsQuery,
     ModelsResult,
     NewProfile,
@@ -48,18 +50,19 @@ def new_profile_id() -> str:
     return uuid.uuid4().hex[:8]
 
 
-def view(profile: Profile, user: UserView) -> ProfileView:
+def view(profile: Profile, user: UserView, mine: list[Profile]) -> ProfileView:
     if providers.is_trial(profile):
         return ProfileView(**profile.model_dump(), configured=True, last4=None, source="server", managed=True, key_store=secret_store.store_kind())
     key, source = profile_store.resolve_key(runtime.settings, user, profile)
     configured = key is not None or not profile.needs_key
     last4 = key[-4:] if key and len(key) >= 12 else None
-    return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind())
+    return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind(),
+                       modelark_configured=bool(key if profile.image_only else illustration.modelark_key(profile, user, mine)))
 
 
 def listing(user: UserView, store=None) -> ProfileList:
     store = providers.user_store(user, store)
-    return ProfileList(active=store.active, profiles=[view(p, user) for p in store.profiles])
+    return ProfileList(active=store.active, profiles=[view(p, user, store.profiles) for p in store.profiles])
 
 
 def store_key(account: str, key: str | None) -> None:
@@ -86,6 +89,51 @@ def refuse_key_redirect(profile: Profile, base_url: str | None) -> None:
         raise HTTPException(403, "Changing the base URL needs the API key entered again")
 
 
+def save_profile(user: UserView, store, profile: Profile, body: NewProfile | EditProfile) -> ProfileList:
+    key = body.key.get_secret_value().strip() if has_key(body.key) else None
+    ark_key = body.modelark_key.get_secret_value().strip() if has_key(body.modelark_key) else None
+    if any(len(value) > 512 for value in (key, ark_key) if value):
+        raise HTTPException(422, "Enter a valid API key")
+    new_image_key, where = ark_key, " under Illustrations"
+    if profile.image_only:
+        illustration.pin_image_only(profile)
+        key, ark_key = key or ark_key, None
+        new_image_key, where = key, ""
+    direct = profile.image_provider == "modelark"
+    if direct:
+        if profile.image_model != illustration.MODELARK_MODEL:
+            raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model must be Seedream 5.5 for ModelArk."}])
+        if profile.image_size not in illustration.MODELARK_SIZES:
+            raise HTTPException(422, "Choose a fixed image size of at least 1024×1024 for ModelArk.")
+        if ark_key:
+            profile.image_key_profile = ""
+        image_key = new_image_key or illustration.modelark_key(profile, user, store.profiles)
+        if not image_key:
+            raise HTTPException(422, f"Enter your ModelArk API key{where}.")
+    else:
+        if ark_key:
+            raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
+        profile.profile_image_model = None
+    warning = None
+    if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
+        if not direct:
+            image_key = key or providers.profile_key(profile, user)
+        models = illustration.catalog(profile, image_key)
+        if models is None:
+            warning = "Could not verify the image model. Check the provider’s model list before illustrating."
+            log.warning("Image model list unavailable for profile %s", profile.id)
+        elif profile.image_model not in models:
+            raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model not found in this provider’s image catalog."}])
+    store_key(profile_store.profile_account(user, profile.id), key)
+    if ark_key:
+        store_key(profile_store.modelark_account(user, profile.id), ark_key)
+    profile_store.save_store(runtime.settings, user, store)
+    result = listing(user, store)
+    if warning:
+        providers.find_profile(result, profile.id).image_warning = warning
+    return result
+
+
 @profiles.get("", response_model=ProfileList)
 def list_profiles(user: CurrentUser):
     return listing(user)
@@ -102,12 +150,10 @@ def create_profile(body: NewProfile, user: CurrentUser):
     while profile_id in taken:
         profile_id = new_profile_id()
     providers.ensure_public_url(body.base_url)
-    profile = Profile(id=profile_id, **body.model_dump(exclude={"key"}))
-    store_key(profile_store.profile_account(user, profile.id), body.key.get_secret_value() if body.key else None)
+    profile = Profile(id=profile_id, **body.model_dump(exclude={"key", "modelark_key"}))
     store.profiles.append(profile)
     store.active = store.active or profile.id
-    profile_store.save_store(runtime.settings, user, store)
-    return listing(user, store)
+    return save_profile(user, store, profile, body)
 
 
 @profiles.patch("/{profile_id}", response_model=ProfileList)
@@ -118,15 +164,15 @@ def edit_profile(profile_id: ProfileId, body: EditProfile, user: CurrentUser):
         refuse_key_redirect(profile, body.base_url)
     if body.base_url is not None:
         providers.ensure_public_url(body.base_url)
-    for field, value in body.model_dump(exclude={"key"}, exclude_none=True).items():
+    if body.image_provider == "modelark" and profile.image_provider == "profile":
+        profile.profile_image_model = profile.image_model
+    for field, value in body.model_dump(exclude={"key", "modelark_key"}, exclude_none=True, exclude_unset=True).items():
         setattr(profile, field, value)
     if "context_window" in body.model_fields_set:  # an explicit null clears it
         profile.context_window = body.context_window
     if "image_model" in body.model_fields_set:
         profile.image_model = body.image_model
-    store_key(profile_store.profile_account(user, profile.id), body.key.get_secret_value() if body.key else None)
-    profile_store.save_store(runtime.settings, user, store)
-    return listing(user, store)
+    return save_profile(user, store, profile, body)
 
 
 @profiles.delete("/{profile_id}", response_model=ProfileList)
@@ -134,9 +180,13 @@ def delete_profile(profile_id: ProfileId, user: CurrentUser):
     store = profile_store.load_store(runtime.settings, user)
     providers.find_profile(store, profile_id)
     store.profiles = [p for p in store.profiles if p.id != profile_id]
+    for other in store.profiles:
+        if other.image_key_profile == profile_id:
+            other.image_key_profile = ""
     if store.active == profile_id:
         store.active = store.profiles[0].id if store.profiles else None
     secret_store.delete_key(profile_store.profile_account(user, profile_id))
+    secret_store.delete_key(profile_store.modelark_account(user, profile_id))
     if profile_id == profile_store.DEFAULT_ID and profile_store.is_local(user):
         secret_store.delete_key()
     profile_store.save_store(runtime.settings, user, store)
@@ -160,6 +210,30 @@ def context_size(model) -> int | None:
     return None
 
 
+def model_price(model) -> ModelPrice | None:
+    spec = getattr(model, "model_spec", None)
+    nested = spec.get("pricing") if isinstance(spec, dict) else None
+    rates = nested or getattr(model, "pricing", None)
+    if not isinstance(rates, dict):
+        return None
+
+    def amount(value) -> float:
+        if isinstance(value, dict):
+            value = value["usd"]
+        if isinstance(value, bool):
+            raise ValueError
+        return float(value)
+
+    try:
+        if amount(rates.get("request", 0)) != 0:
+            return None
+        if nested:
+            return ModelPrice(input=amount(rates["input"]), output=amount(rates["output"]))
+        return ModelPrice(input=amount(rates["prompt"]) * 1_000_000, output=amount(rates["completion"]) * 1_000_000)
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
 @profiles.post("/models", response_model=ModelsResult)
 async def list_models(body: ModelsQuery, user: CurrentUser):
     """Lists the provider's models; doubles as the key test. Works on unsaved profiles."""
@@ -171,7 +245,7 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
         profile = providers.find_profile(profile_store.load_store(runtime.settings, user), body.profile_id)
         if runtime.settings.deployed and not has_key(body.key):
             refuse_key_redirect(profile, base_url)
-        base_url = base_url or profile.base_url
+        base_url = profile.base_url if profile.image_only else base_url or profile.base_url
         needs_key = profile.needs_key
         key = key or profile_store.resolve_key(runtime.settings, user, profile)[0]
     if not base_url:
@@ -183,6 +257,7 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
     try:
         page = list(await run_in_threadpool(client.models.list))
         result: dict = {"models": sorted(m.id for m in page)}
+        result["prices"] = {m.id: price for m in page if (price := model_price(m))} or None
         # OpenRouter reports sizes; most providers don't, so the key is only present when known.
         windows = {m.id: n for m in page if (n := context_size(m))}
         if windows:

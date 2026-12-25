@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 import accounts
 import secret_store
-from app import routes_auth, routes_chats, routes_invites, routes_oauth, routes_profiles, runtime
+from app import routes_auth, routes_brainstorm, routes_chats, routes_invites, routes_oauth, routes_profiles, routes_visuals, runtime
 from models import BASE_DIR
 
 try:
@@ -26,9 +26,9 @@ app = FastAPI(**_no_docs)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if not request.url.path.startswith("/api/auth/"):
+    if not request.url.path.startswith(("/api/auth/", "/api/profiles")):
         return await request_validation_exception_handler(request, exc)
-    # FastAPI echoes the offending input back; for passwords and invite codes that would put a secret in a response.
+    # FastAPI can echo passwords, invite codes and provider keys inside the offending input.
     errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
     return JSONResponse({"detail": errors}, status_code=422)
 
@@ -46,6 +46,8 @@ app.include_router(routes_invites.public)
 app.include_router(routes_oauth.router)
 app.include_router(routes_oauth.trial_router)
 app.include_router(routes_chats.router)
+app.include_router(routes_visuals.router)
+app.include_router(routes_brainstorm.router)
 app.include_router(routes_profiles.profiles)
 app.include_router(routes_profiles.web_settings)
 

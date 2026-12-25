@@ -12,8 +12,8 @@ from openai import OpenAIError
 
 import server
 import storage
-from app import auth, runtime, streaming, routes_chats
-from models import ImageData, NewMessage
+from app import auth, illustration, runtime, streaming, routes_chats
+from models import ImageData, NewMessage, Profile, VisualBrief
 from conftest import sse_blocks
 
 WAIT = 10
@@ -337,7 +337,9 @@ def test_a_stale_completed_reply_is_rejected_and_the_replacement_saves(api, monk
 
     async def run():
         pieces = [REPLY_PIECES[0], "[[image: a barn]]", REPLY_PIECES[1]]
-        gen = streaming.stream_reply(chat, "stale", FakeStream(pieces), [], [], [PNG], illustrate=(None, "m", None), lease=stale)
+        profile = Profile(id="p", name="P", base_url="https://example.test", model="m", image_model="img-1")
+        worker = illustration.Illustrator(None, profile, None, "local", VisualBrief(), illustration.SessionUsage())
+        gen = streaming.stream_reply(chat, "stale", FakeStream(pieces), [], [], [PNG], illustrate=worker, lease=stale)
         await anext(gen)
         expire(cid)
         fresh = runtime.db.acquire(cid, owner="local")

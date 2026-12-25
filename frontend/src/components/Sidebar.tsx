@@ -5,7 +5,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { Theme } from "../hooks/useTheme";
 import type { ChatSummary } from "../types";
-import { ChatIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, TrashIcon } from "./icons";
+import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -23,6 +23,7 @@ interface Props {
   onDelete: (chat: ChatSummary) => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  onVisuals?: () => void;
   // Swipe gestures open and close the drawer without going through a button.
   onOpenChange: (open: boolean) => void;
 }
@@ -66,7 +67,7 @@ function toRows(chats: ChatSummary[]): Row[] {
   return rows;
 }
 
-export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename, onDelete, onToggleTheme, onOpenSettings, onOpenChange }: Props) {
+export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onOpenChange }: Props) {
   const mobile = useMediaQuery("(max-width: 720px)");
   const calm = useReducedMotion();
   const slide = useSpring({ x: mobile && !open ? -105 : 0, immediate: calm, config: { tension: 300, friction: 32 } });
@@ -107,6 +108,12 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
       >
         <PlusIcon /> New chat
       </PressButton>
+
+      {onVisuals && (
+        <Button onClick={onVisuals} className="flex items-center justify-start gap-2 px-2.5 text-muted hover:text-text">
+          <ImageIcon /> Visuals
+        </Button>
+      )}
 
       <nav aria-label="Saved chats" className="-mx-1 flex flex-1 flex-col overflow-y-auto">
         {transitions((style, row) => (

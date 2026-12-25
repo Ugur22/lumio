@@ -9,6 +9,7 @@ from fake_upstream import app as upstream_app
 from fastapi.testclient import TestClient
 from openai import OpenAIError
 
+import profile_store
 import storage
 from app import providers, routes_profiles, runtime, story
 from models import UserView
@@ -40,6 +41,20 @@ def test_illustrate_is_ignored_for_the_trial(idp, model):
 
     assert res.status_code == 200
     assert story.ILLUSTRATE_NOTE not in model.calls[0]["messages"][0]["content"]
+
+
+def test_a_scene_is_refused_when_the_trial_is_the_only_provider(idp, model, monkeypatch):
+    build = profile_store.trial_profile
+    monkeypatch.setattr(profile_store, "trial_profile", lambda settings: build(settings).model_copy(update={"image_model": "img-1"}))
+    client = trial_client(idp)
+    chat_id = new_chat(client)
+    send(client, chat_id)
+    calls = len(model.calls)
+
+    res = client.post(f"/api/chats/{chat_id}/scene", json={"seq": 1})
+
+    assert res.status_code == 409 and "no image model" in res.json()["detail"]
+    assert len(model.calls) == calls and trial_row(client).used == 1
 
 
 def test_a_long_history_is_cut_to_twenty_messages_and_the_prompt_budget(idp, model):
@@ -110,7 +125,7 @@ def test_own_providers_unlock_only_after_the_trial(idp, model, monkeypatch):
 
     monkeypatch.setattr(routes_profiles, "OpenAI", FakeSdk)
     assert client.post("/api/profiles", json=body).status_code == 201
-    assert client.post("/api/profiles/models", json={"base_url": "https://api.example.com/v1", "key": "k"}).json() == {"models": ["m1"], "context_windows": None}
+    assert client.post("/api/profiles/models", json={"base_url": "https://api.example.com/v1", "key": "k"}).json() == {"models": ["m1"], "context_windows": None, "prices": None}
     assert client.put("/api/web/key", json={"key": "tvly-0123456789abcdef"}).status_code == 200
 
 
