@@ -48,7 +48,7 @@ In **Providers → Edit → Illustration provider**, choose **ModelArk**, paste 
 
 Lumio uses the [BytePlus ModelArk endpoint](https://docs.byteplus.com/en/docs/modelark/quick-start) at `https://ark.ap-southeast.bytepluses.com/api/v3`. Enable [Seedream 5.5](https://docs.byteplus.com/en/docs/ModelArk/seedream-5-5) (`dola-seedream-5-5-261028`) on the account. Lumio checks the [account catalog](https://docs.byteplus.com/en/docs/modelark/models-api) on save. The image request contains the saved model, composed prompt, size and Base64 response format. It also turns off the visible "AI generated" label that ModelArk adds by default. Venice moderation settings apply only when Venice handles images.
 
-The five supported fixed sizes from `1024x1024` through `1792x1024` and `1024x1792` fall in the first [BytePlus output price tier](https://docs.byteplus.com/en/docs/ModelArk/model-pricing). The estimate uses the published $0.02 per text-to-image output. Actual charges can vary with pricing changes and account discounts. Switching providers keeps the same session count and spend.
+Standard 1.5K sizes (up to 2.60 MP, from `1536x1536` through `2688x896` 3:1) fall in the first [BytePlus output price tier](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) ($0.02 per new image, $0.028 per edit), and HD 2K sizes (up to 4.62 MP, from `2048x2048` through `3456x1152`) fall in the second tier ($0.035 per new image, $0.043 per edit). Actual charges can vary with pricing changes and account discounts. Switching providers keeps the same session count and spend.
 
 ## Requirements
 

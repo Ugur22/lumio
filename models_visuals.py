@@ -5,7 +5,12 @@ from pydantic import Field, StringConstraints
 from api_model import ApiModel
 
 ImageProvider = Literal["profile", "modelark"]
-ImageSize = Literal["auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"]
+ImageSize = Literal[
+    "auto", "256x256", "512x512",
+    "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792",
+    "2688x896", "2352x1008", "2048x1152", "1872x1248", "1536x1536", "1248x1872", "1152x2048",
+    "3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816",
+]
 MAX_PICTURE_CHARS = 5000
 
 

@@ -23,7 +23,7 @@ make deploy
 
 It runs `make check`, refuses to continue unless you are on `main` with a clean tracked tree and the key file exists, copies `deploy/docker/docker-compose.yml`, `Caddyfile` and `release.sh` to `/opt/lumio-compose`, and runs `release.sh <the 12-character commit id>` there. The script pulls that image (it stops, changing nothing, if the workflow has not pushed it yet), records the new and previous tag in the `.env` next to it, recreates the containers that changed, waits until the app reports healthy and prints `docker compose ps`. Recreating the app interrupts replies that are streaming at that moment. A changed compose file or Caddyfile takes effect in the same release.
 
-Overrides (the defaults are `~/Downloads/lumio-keypair.pem`, `ubuntu@16-192-71-141.sslip.io` and `/opt/lumio-compose`):
+Overrides (the defaults are `~/.ssh/lumio-keypair.pem`, `ubuntu@16-192-71-141.sslip.io` and `/opt/lumio-compose`):
 
 ```sh
 make deploy DEPLOY_KEY=/path/to/key.pem DEPLOY_HOST=ubuntu@<host> DEPLOY_DIR=/opt/lumio-compose
@@ -100,7 +100,7 @@ Store that key in a password manager: without it the saved API keys cannot be de
 From your laptop, in the repo root (pick the admin username now; it is stored in the unit file):
 
 ```sh
-export DEPLOY_KEY=~/Downloads/lumio-keypair.pem DEPLOY_HOST=ubuntu@<host>
+export DEPLOY_KEY=~/.ssh/lumio-keypair.pem DEPLOY_HOST=ubuntu@<host>
 scp -i "$DEPLOY_KEY" deploy/lumio.service deploy/Caddyfile "$DEPLOY_HOST":/tmp/
 ```
 
@@ -162,7 +162,7 @@ One time, on the box that runs the systemd setup today. Expect a minute or two o
 5. **Prove the image before stopping anything.** From your laptop run `make check` (it is part of `make deploy`, and doing it now keeps it out of the downtime), then copy the compose files and pull the image for the current `main` commit while the old setup still serves:
 
    ```sh
-   scp -i ~/Downloads/lumio-keypair.pem deploy/docker/docker-compose.yml deploy/docker/Caddyfile deploy/docker/release.sh ubuntu@<host>:/opt/lumio-compose/
+   scp -i ~/.ssh/lumio-keypair.pem deploy/docker/docker-compose.yml deploy/docker/Caddyfile deploy/docker/release.sh ubuntu@<host>:/opt/lumio-compose/
    ```
 
    ```sh

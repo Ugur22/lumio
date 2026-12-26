@@ -1,11 +1,15 @@
 import { animated, useSpring } from "@react-spring/web";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ComponentPropsWithoutRef } from "react";
 import { match } from "ts-pattern";
+import { api } from "../api";
+import { chatKey } from "../hooks/useChats";
 import { APP_NAME } from "../lib/brand";
 import { copyText } from "../lib/illustrations";
 import { hostOf } from "../lib/providers";
 import type { Illustration } from "../lib/illustrations";
 import type { Thought } from "../lib/thinking";
+import { useStream } from "../store/stream";
 import type { Brainstorm, FailedImage, IllustrationFailure, ProposedImage, SourceRef } from "../types";
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, LumioMark } from "./icons";
 import { AttachedImage } from "./AttachedImage";
@@ -19,7 +23,7 @@ export type Reply =
   // `thought` is the reasoning streamed live for this turn; it is never saved, so a reloaded chat has none.
   | { kind: "text"; content: string; streaming?: boolean; illustrate?: boolean; illustrations?: Illustration[]; chatId?: string | null; seq?: number; failedImages?: FailedImage[]; proposedImages?: ProposedImage[]; brainstorm?: Brainstorm | null; confirm?: boolean; systemNote?: string | null; thought?: Thought | null }
   | { kind: "thinking"; startedAt: number; reasoning: string }
-  | { kind: "error"; message: string; notice?: boolean }
+  | { kind: "error"; message: string; notice?: boolean; busy?: boolean; chatId?: string | null }
   | { kind: "none" };
 
 type AppearProps = ComponentPropsWithoutRef<"div"> & { live: boolean };
@@ -94,11 +98,33 @@ export function Turn({ question, images = [], reply, sources = [], notes = [], q
             }`}
           >
             {r.notice ? <InfoIcon className="mt-0.5 shrink-0" /> : <AlertIcon className="mt-0.5 shrink-0" />}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{r.notice ? r.message : `Failed: ${r.message}`}</span>
+            <div className="min-w-0 flex-1 space-y-2">
+              <span className="block [overflow-wrap:anywhere]">{r.notice ? r.message : `Failed: ${r.message}`}</span>
+              {r.busy && r.chatId && <CancelRunningButton chatId={r.chatId} />}
+            </div>
           </Appear>
         ))
         .with({ kind: "none" }, () => null)
         .exhaustive()}
+    </div>
+  );
+}
+
+function CancelRunningButton({ chatId }: { chatId: string }) {
+  const qc = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: () => api.cancelReply(chatId),
+    onSuccess: () => {
+      useStream.getState().clear();
+      void qc.invalidateQueries({ queryKey: chatKey(chatId) });
+    },
+  });
+  return (
+    <div className="space-y-1">
+      <Button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+        {cancel.isPending ? "Stopping…" : "Stop running reply"}
+      </Button>
+      {cancel.isError && <p className="text-xs">{cancel.error.message}</p>}
     </div>
   );
 }

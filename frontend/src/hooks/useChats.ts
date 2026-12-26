@@ -113,6 +113,10 @@ export function useSendMessage() {
   return useMutation<SentChat, Error, SendVars>({
     mutationFn: async ({ chatId, content, images, web, illustrate, model, signal, onDelta, onReasoning, onSources, onIllustrationFailed }) => {
       const id = chatId ?? (await api.createChat()).id;
+      if (signal.aborted) {
+        if (chatId === null) await api.deleteChat(id).catch(() => undefined);
+        throw new DOMException("aborted", "AbortError");
+      }
       // Chats are created before the first message, so the pick is stored with its own call.
       if (chatId === null && model) {
         try {
@@ -140,8 +144,12 @@ export function useSendMessage() {
           },
         });
       } catch (err) {
-        // Stopped before any text arrived: nothing was saved, same as a failure.
-        if (signal.aborted && received) return await savedAfterStop(id, knownCount);
+        if (signal.aborted) {
+          // Cancel on the server before polling for a partial save or deleting a brand-new chat.
+          await api.cancelReply(id).catch(() => undefined);
+          // Stopped before any text arrived: nothing was saved, same as a failure.
+          if (received) return await savedAfterStop(id, knownCount);
+        }
         // Drop the chat we just created so a failed first send leaves no empty file.
         if (chatId === null) await api.deleteChat(id).catch(() => undefined);
         throw err;

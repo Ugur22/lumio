@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "../api";
 import { createSmoother } from "../lib/smoother";
 import { useStream } from "../store/stream";
 import type { Attachment } from "../lib/images";
@@ -111,7 +112,8 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
               refused.current?.(trial);
               return;
             }
-            useStream.getState().fail(err.message);
+            const busy = err instanceof ApiError && err.status === 409 && /already being generated/i.test(err.message);
+            useStream.getState().fail(err.message, false, busy);
           },
         },
       );
@@ -119,7 +121,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
     [mutate, onDelta, onReasoning, endStream, smoother],
   );
 
-  // Stop shows the rest of the buffered text before aborting; the server saves exactly what it had streamed.
+  // Stop flushes buffered text and aborts the stream; useSendMessage awaits /messages/cancel before cleanup.
   const stop = useCallback(() => {
     smoother.flush();
     abort.current?.abort();

@@ -83,18 +83,45 @@ it("does not generate all while one description is empty", async () => {
   expect((screen.getByRole("button", { name: /Generate all/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-const shapes = [{ size: "1792x1024", price: 0.06 }, { size: "1024x1024", price: 0.02 }, { size: "1024x1792", price: 0.06 }];
+const shapes = [
+  { size: "2352x1008", price: 0.02 },
+  { size: "1792x1024", price: 0.06 },
+  { size: "1024x1024", price: 0.02 },
+  { size: "1024x1792", price: 0.06 },
+];
 
 it("changes the price with the shape and sends both", async () => {
   const one = { ...offer("a"), sizes: shapes };
   const { fetch } = show([one, offer("b")]);
   expect(screen.getByRole("radio", { name: "Square 1:1" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(screen.getByRole("radio", { name: "Cinema 21:9" }));
+  expect(screen.getByText("Seedream 5.5 · 2352x1008")).toBeTruthy();
+  expect(screen.getByText("Very wide, good for 3 frames or panoramas")).toBeTruthy();
   await userEvent.click(screen.getByRole("radio", { name: "Wide 16:9" }));
   expect(screen.getByText("Seedream 5.5 · 1792x1024")).toBeTruthy();
   expect(screen.getByText("Fills a computer or TV screen")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Generate all 2 · about $0.08" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.06" }));
   await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.06, prompt: "scene a", size: "1792x1024" }));
+});
+
+it("switches between Standard 1.5K and HD 2K while keeping the picked shape", async () => {
+  const sizes = [
+    { size: "2688x896", price: 0.02 },
+    { size: "1536x1536", price: 0.02 },
+    { size: "3456x1152", price: 0.035 },
+    { size: "2048x2048", price: 0.035 },
+  ];
+  const one = { ...offer("a"), size: "1536x1536", price: 0.02, sizes };
+  const { fetch } = show([one]);
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  await userEvent.click(screen.getByRole("radio", { name: "Strip 3:1" }));
+  expect(screen.getByText("Seedream 5.5 · 2688x896")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "HD 2K · $0.035" }));
+  expect(screen.getByText("Seedream 5.5 · 3456x1152")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Strip 3:1" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.035" }));
+  await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.035, prompt: "scene a", size: "3456x1152" }));
 });
 
 it("picks a shape with the arrow keys", async () => {

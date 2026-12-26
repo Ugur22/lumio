@@ -61,7 +61,7 @@ build:
 # site, and runs the full check first so an API that has drifted from the frontend types stops the deploy early.
 # Wait for the `image` workflow on main to finish: release.sh refuses a tag that has not been pushed yet.
 DEPLOY_HOST ?= ubuntu@16-192-71-141.sslip.io
-DEPLOY_KEY ?= $(HOME)/Downloads/lumio-keypair.pem
+DEPLOY_KEY ?= $(HOME)/.ssh/lumio-keypair.pem
 DEPLOY_DIR ?= /opt/lumio-compose
 deploy: check
 	@test "$$(git branch --show-current)" = main || { echo "deploy only from main"; exit 1; }

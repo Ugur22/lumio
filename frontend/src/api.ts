@@ -178,6 +178,7 @@ export const api = {
     request<Chat>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
+  cancelReply: (id: string) => request<void>(`/chats/${id}/messages/cancel`, { method: "POST" }),
   getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
   saveVisuals: (id: string, body: VisualBrief) =>
     request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),

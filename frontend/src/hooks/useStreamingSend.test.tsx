@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Turn } from "../components/Turn";
 import type { TrialFailure } from "../lib/trial";
 import { useStream } from "../store/stream";
 import { json, mockFetch } from "../test/helpers";
@@ -124,18 +126,19 @@ describe("useStreamingSend reasoning and smoothing", () => {
   it("shows the whole buffered reply when the user stops", async () => {
     let stream!: ReadableStreamDefaultController<Uint8Array>;
     const enc = new TextEncoder();
-    mockFetch(
-      (_url, init) =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(c) {
-              stream = c;
-              init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "text/event-stream" } },
-        ),
-    );
+    mockFetch((url, init) => {
+      if (String(url).endsWith("/cancel")) return new Response(null, { status: 204 });
+      if (String(url) === "/api/chats/c1") return json(doneChat);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            stream = c;
+            init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+    });
     const setReply = vi.spyOn(useStream.getState(), "setReply");
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -150,25 +153,52 @@ describe("useStreamingSend reasoning and smoothing", () => {
     setReply.mockRestore();
   });
   it("shows a neutral notice, not a failure, when the user stops before any text", async () => {
-    mockFetch(
-      (_url, init) =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(c) {
-              init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "text/event-stream" } },
-        ),
-    );
+    const calls: string[] = [];
+    mockFetch((url, init) => {
+      const path = `${init?.method ?? "GET"} ${String(url)}`;
+      calls.push(path);
+      if (String(url) === "/api/chats") return json({ id: "cnew", messages: [], title: "New" }, 201);
+      if (String(url).endsWith("/cancel") || init?.method === "DELETE") return new Response(null, { status: 204 });
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+    });
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const hook = renderHook(() => useStreamingSend(), { wrapper });
-    act(() => hook.result.current.send("c1", "hello", [], false, false, () => undefined));
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    act(() => hook.result.current.send(null, "hello", [], false, false, () => undefined));
+    await waitFor(() => expect(calls).toContain("POST /api/chats/cnew/messages"));
     act(() => hook.result.current.stop());
     await waitFor(() => expect(useStream.getState().pending?.status).toBe("error"));
     expect(useStream.getState().pending).toMatchObject({ notice: true, error: expect.stringMatching(/^Stopped/) });
+    expect(calls.indexOf("POST /api/chats/cnew/messages/cancel")).toBeGreaterThan(-1);
+    expect(calls.indexOf("POST /api/chats/cnew/messages/cancel")).toBeLessThan(calls.indexOf("DELETE /api/chats/cnew"));
+  });
+
+  it("marks a 409 chat-busy error so the user can stop the running reply", async () => {
+    const fetcher = mockFetch((url) =>
+      String(url).endsWith("/cancel")
+        ? new Response(null, { status: 204 })
+        : json({ detail: "A reply is already being generated in this chat" }, 409),
+    );
+    const { client, send } = setup();
+    send();
+    await waitFor(() => expect(pending()?.status).toBe("error"));
+    expect(pending()).toMatchObject({ error: "A reply is already being generated in this chat", busy: true });
+
+    render(
+      <QueryClientProvider client={client}>
+        <Turn question="hello" reply={{ kind: "error", message: "A reply is already being generated in this chat", busy: true, chatId: "c1" }} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Stop running reply" }));
+    await waitFor(() => expect(pending()).toBeNull());
+    expect(fetcher).toHaveBeenCalledWith("/api/chats/c1/messages/cancel", expect.objectContaining({ method: "POST" }));
   });
 });
 

@@ -40,6 +40,9 @@ EOF
 
 The title matches the commit's first line. Mention API or behaviour changes under What, and anything the user has to do by hand (an install, a deploy) under Check.
 
+## Deploy
+After a PR is merged, the user deploys from an up-to-date `main` with `! make deploy` (Claude never runs it: it needs the SSH key, `~/.ssh/lumio-keypair.pem`, which the sandbox hides). First wait until the `image` workflow on `main` is green. `! make rollback` goes back to the previous image, not the database. Details: `deploy/README.md`.
+
 ## Agents
 `.claude/agents/frontend-developer.md` (anything under `frontend/`) and `backend-developer.md` (`server.py`, `app/`, `models.py`, `tests/`). Use them for scoped changes; use `bug-fixer`-style work (reproduce, root cause, smallest fix, regression test) for bugs.
 

@@ -27,8 +27,21 @@ from models import MAX_PICTURE_CHARS, Brainstorm, FailedImage, ImageData, ImageR
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
-MODELARK_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
+VENICE_SIZES = {"auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
 CARD_SIZES = ("1792x1024", "1536x1024", "1024x1024", "1024x1536", "1024x1792")
+# Seedream 5.5 official 1.5K (Tier 1, <= 2.60 MP, $0.02) and 2K (Tier 2, <= 4.62 MP, $0.035) sizes, widest to tallest.
+MODELARK_STANDARD_SIZES = ("2688x896", "2352x1008", "2048x1152", "1872x1248", "1536x1536", "1248x1872", "1152x2048")
+MODELARK_HD_SIZES = ("3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816")
+MODELARK_LEGACY_UPGRADE = {
+    "1792x1024": "2048x1152",
+    "1536x1024": "1872x1248",
+    "1024x1024": "1536x1536",
+    "1024x1536": "1248x1872",
+    "1024x1792": "1152x2048",
+}
+MODELARK_CARD_SIZES = (*MODELARK_STANDARD_SIZES, *MODELARK_HD_SIZES)
+MODELARK_SIZES = {*MODELARK_LEGACY_UPGRADE, *MODELARK_CARD_SIZES}
+MODELARK_TIER1_MAX_PIXELS = 2_601_123  # floor(1536**2 * 1.05**2)
 PROMPT_LIMIT = MAX_PICTURE_CHARS
 EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
 _HASH_NUMBER = r"#\s*(\d{1,6})\b[\s:;,.–—-]*"
@@ -160,8 +173,10 @@ def price(profile: Profile, key: str | None, edit: bool = False) -> float | None
     if profile.image_provider == "modelark":
         if profile.image_model != MODELARK_MODEL or profile.image_size not in MODELARK_SIZES:
             return None
-        # All supported fixed sizes fall within the first Seedream 5.5 output tier; a picture sent along to be changed adds $0.008.
-        return 0.028 if edit else 0.02
+        w, h = (int(part) for part in profile.image_size.split("x"))
+        # Tier 1 (<= 2.60 MP, 1.5K) is $0.02; Tier 2 (<= 4.62 MP, 2K) is $0.035; an input image for editing adds $0.008.
+        base = 0.02 if w * h <= MODELARK_TIER1_MAX_PIXELS else 0.035
+        return round(base + (0.008 if edit else 0.0), 4)
     try:
         spec = (catalog(profile, key) or {}).get(profile.image_model)
         pricing = spec["pricing"]
@@ -232,7 +247,8 @@ def size_offers(profile: Profile, key: str | None, edit: bool) -> list[SizeOffer
     if profile.image_provider != "modelark" and not providers.is_venice(profile):
         return []
     own = profile.image_size
-    sizes = [own if size == "1024x1024" and own in ("256x256", "512x512") else size for size in CARD_SIZES]
+    base = MODELARK_CARD_SIZES if profile.image_provider == "modelark" else CARD_SIZES
+    sizes = [own if size == "1024x1024" and own in ("256x256", "512x512") else size for size in base]
     if own == "auto":
         sizes.insert(0, own)
     return [SizeOffer(size=size, price=price(profile.model_copy(update={"image_size": size}), key, edit)) for size in sizes]
@@ -240,9 +256,11 @@ def size_offers(profile: Profile, key: str | None, edit: bool) -> list[SizeOffer
 
 def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False, edit_of: str | None = None) -> ProposedImage:
     limit = prompt_limit(profile, key)
+    size = MODELARK_LEGACY_UPGRADE.get(profile.image_size, profile.image_size) if profile.image_provider == "modelark" else profile.image_size
+    priced = profile.model_copy(update={"image_size": size}) if size != profile.image_size else profile
     return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt[:limit], max_chars=limit,
-                         model=profile.image_model, size=profile.image_size, price=price(profile, key, bool(edit_of)), suggested=suggested,
-                         edit_of=edit_of, sizes=size_offers(profile, key, bool(edit_of)))
+                         model=profile.image_model, size=size, price=price(priced, key, bool(edit_of)), suggested=suggested,
+                         edit_of=edit_of, sizes=size_offers(priced, key, bool(edit_of)))
 
 
 @dataclass
@@ -334,6 +352,8 @@ class Illustrator:
                         continue
                     if suggested or failure.status == 422:
                         log.warning("Illustration failed (%s)", failure.status)
+                    elif failure.status is None:
+                        log.warning("Illustration failed (%s: %s) for prompt %r", type(error).__name__, failure.detail, directive[:200])
                     else:
                         log.warning("Illustration failed (%s: %s) for prompt %r", failure.status, failure.detail, directive[:200])
                     return failure

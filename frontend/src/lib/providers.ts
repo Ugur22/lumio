@@ -91,7 +91,7 @@ export function illustrationForm(profile: Profile | null, presetModel = "", imag
     direct,
     model: (direct ? profile?.profile_image_model : profile?.image_model) ?? presetModel,
     arkKey: "",
-    size: profile?.image_size ?? "1024x1024",
+    size: profile?.image_size ?? (direct ? "1536x1536" : "1024x1024"),
     moderation: profile?.image_moderation ?? "low",
     budget: String(profile?.image_budget ?? 0),
     confirm: profile?.image_confirm ?? true,

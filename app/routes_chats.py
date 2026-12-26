@@ -194,13 +194,20 @@ def sse_headers(job: jobs.Job) -> dict[str, str]:
     return {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Job-Id": job.id}
 
 
+class _PrepareCancelled(Exception):
+    pass
+
+
 @router.post("/api/chats/{chat_id}/messages")
 async def send_message(chat_id: ChatId, body: NewMessage, user: CurrentUser, session: SessionId):
     """Starts the reply as a job and streams its events. The job outlives this request: see app/jobs.py."""
 
     async def begin() -> jobs.Job:
         report = streaming.StopReport()
-        reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report, session)
+        try:
+            reply = await run_in_threadpool(prepare_reply, chat_id, body, user, report, session)
+        except _PrepareCancelled:
+            return jobs.stopped(chat_id, user.id)
         # No await between here and the job owning the lease and the trial call.
         return jobs.start(chat_id, user.id, reply, report)
 
@@ -233,9 +240,10 @@ def resume_stream(
 
 
 @router.post("/api/chats/{chat_id}/messages/cancel", status_code=204)
-def cancel_reply(chat_id: ChatId, user: CurrentUser):
+async def cancel_reply(chat_id: ChatId, user: CurrentUser):
     """The only way to stop a reply: the text so far is saved. Does nothing when no reply is running."""
-    load_chat(chat_id, user)
+    await run_in_threadpool(load_chat, chat_id, user)
+    jobs.cancel_preparing(chat_id, user.id)
     if job := jobs.find(chat_id, user.id):
         job.cancel()
 
@@ -244,6 +252,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
     """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
     # Taken before the chat is read, so the history sent is the one the previous reply left behind.
     lease = acquire_chat(chat_id, user)
+    cancelled = jobs.mark_preparing(chat_id, user.id)
     call = None
     try:
         chat, rev = runtime.db.get_chat_rev(chat_id, owner=user.id)
@@ -294,16 +303,23 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
                 messages = [messages[0], *messages[1:][-RECENT_ONLY_COUNT:]]
             sampling = providers.sampling_params(chat)
         if not profile.image_only:
+            if cancelled.is_set():
+                raise _PrepareCancelled()
             try:
                 stream = providers.open_stream(client, profile, messages, sampling)
             except OpenAIError as e:
                 raise HTTPException(502, providers.client_error(e, key))
+            if cancelled.is_set():
+                stream.close()
+                raise _PrepareCancelled()
     except storage.ChatNotFound:
+        jobs.clear_preparing(chat_id, cancelled)
         lease.release()
         if call:
             call.refund()
         raise chat_gone()
     except BaseException:
+        jobs.clear_preparing(chat_id, cancelled)
         lease.release()
         if call:
             call.refund()  # nothing reached the model's reply, so the call is not spent
@@ -326,5 +342,6 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         report=report,
     )
     # Backstop for a generator that is dropped without ever starting (its own finally never runs); release is idempotent.
+    weakref.finalize(reply, jobs.clear_preparing, chat_id, cancelled)
     weakref.finalize(reply, lease.release)
     return reply

@@ -97,7 +97,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
         .returnType<Reply>()
         .with({ status: "thinking" }, () => ({ kind: "thinking", startedAt: startedAt ?? Date.now(), reasoning }))
         .with({ status: "streaming" }, (p) => ({ kind: "text", content: p.reply, streaming: true, illustrate: p.illustrate, confirm: p.confirm, thought: thoughtOf(reasoning, startedAt, textAt) }))
-        .with({ status: "error" }, (p) => ({ kind: "error", message: p.error, notice: p.notice }))
+        .with({ status: "error" }, (p) => ({ kind: "error", message: p.error, notice: p.notice, busy: p.busy, chatId }))
         .exhaustive(),
       sources: liveSources,
       notes: liveNotes,
