@@ -146,6 +146,7 @@ def test_animate_picture_sends_first_frame_base64_to_modelark(api, linked_chat, 
     assert gen.status_code == 200, gen.text
     vid = gen.json()["messages"][1]["videos"][0]
     assert vid["source_image"] == ref.id
+    assert ark.created[0]["ratio"] == "adaptive"
     assert ark.created[0]["content"] == [
         {"type": "text", "text": offer["prompt"]},
         {"type": "image_url", "role": "first_frame", "image_url": {"url": f"data:image/png;base64,{PNG}"}},

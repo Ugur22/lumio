@@ -199,7 +199,7 @@ def create_task(
         "model": model,
         "content": content,
         "resolution": resolution,
-        "ratio": ratio,
+        "ratio": "adaptive" if source_image_url else ratio,
         "duration": duration,
         "generate_audio": audio,
         "watermark": False,

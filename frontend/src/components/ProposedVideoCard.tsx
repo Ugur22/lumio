@@ -103,15 +103,17 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
           </div>
         </div>
 
-        <Field className="flex flex-col gap-1">
-          <Label className="text-[13px] font-medium">Aspect ratio</Label>
-          <Select
-            disabled={busy}
-            value={ratio}
-            onChange={(value) => setRatio(value as VideoRatio)}
-            options={VIDEO_RATIOS}
-          />
-        </Field>
+        {!offer.source_image && (
+          <Field className="flex flex-col gap-1">
+            <Label className="text-[13px] font-medium">Aspect ratio</Label>
+            <Select
+              disabled={busy}
+              value={ratio}
+              onChange={(value) => setRatio(value as VideoRatio)}
+              options={VIDEO_RATIOS}
+            />
+          </Field>
+        )}
 
         <div role="group" aria-label="Duration" className="space-y-1">
           <p className="text-[13px] font-medium">Duration</p>
@@ -140,7 +142,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       />
 
       <p className="text-xs text-muted">
-        {videoModelName(model)} · {effectiveResolution} · {ratio} · {duration}s · {audio ? "Audio" : "Silent"}
+        {videoModelName(model)} · {effectiveResolution} · {offer.source_image ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
