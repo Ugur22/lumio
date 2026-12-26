@@ -25,3 +25,7 @@ ab22aaa2d4c079da5b00a5178567caa405537789:tests/test_trial.py:generic-api-key:901
 
 # Fake ModelArk key used by the offline images-only provider tests; it is not a credential.
 83e6d84658b610f19ec231d23bb49592f2983ba6:tests/test_image_only.py:generic-api-key:18
+
+# Fake keys used by the offline video provider tests; neither is a credential.
+22bb426d5944895fbb67d340ff428565bcac96c1:tests/test_video.py:generic-api-key:21
+22bb426d5944895fbb67d340ff428565bcac96c1:tests/test_video_chat.py:generic-api-key:89
