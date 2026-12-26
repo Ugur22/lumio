@@ -189,8 +189,16 @@ export const api = {
     request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
   generateImage: (id: string, imageId: string, price: number | null, prompt: string, size?: string) =>
     request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt, size }) }),
-  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string) =>
-    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt, edit_of: editOf }) }),
+  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string, editSources?: string[]) =>
+    request<Chat>(`/chats/${id}/scene`, {
+      method: "POST",
+      body: JSON.stringify({
+        seq,
+        prompt,
+        edit_of: editOf,
+        ...(editSources && editSources.length > 1 ? { edit_sources: editSources } : {}),
+      }),
+    }),
   answerBrainstorm: (id: string, body: BrainstormAnswerBody) =>
     request<Chat>(`/chats/${id}/brainstorm`, { method: "POST", body: JSON.stringify(body) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),

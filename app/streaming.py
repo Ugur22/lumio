@@ -149,8 +149,12 @@ async def stream_reply(
 
     async def make_image(directive: str) -> ImageRef | FailedImage | ProposedImage | None:
         try:
-            prompt, edit_of = illustrate.resolve(directive)
-            data = await run_in_threadpool(illustrate.propose if illustrate.confirm else illustrate.generate, prompt, edit_of)
+            prompt, sources = illustrate.resolve_sources(directive)
+            edit_of = sources[0] if sources else None
+            if illustrate.confirm:
+                data = await run_in_threadpool(illustrate.propose, prompt, edit_of, sources)
+            else:
+                data = await run_in_threadpool(illustrate.generate, prompt, edit_of, False, sources)
         except LookupError as e:
             data = illustrate.missing(directive, str(e))
         if data is None or isinstance(data, ProposedImage):
@@ -161,7 +165,8 @@ async def stream_reply(
                 return data
             ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
-        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(update={"prompt": prompt, "edit_of": edit_of})
+        ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(
+            update={"prompt": prompt, "edit_of": edit_of, "edit_sources": sources})
         stored.append(ref)
         ready.append(sse("image", ref.model_dump()))
         return ref

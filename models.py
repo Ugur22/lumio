@@ -16,6 +16,7 @@ from models_videos import (  # noqa: F401
     WAN3_MODEL, WAN3_PRIME_MODEL, AcceptVideo, FailedVideo, ProposedVideo, RedoVideoRequest, VideoMediaType, VideoModel,
     VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
 )
+from models_visuals import MAX_EDIT_SOURCES as MAX_EDIT_SOURCES
 from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS
 from models_visuals import AcceptImage as AcceptImage
 from models_visuals import Appearance as Appearance
@@ -88,6 +89,7 @@ class ImageRef(ApiModel):
     prompt: str | None = None
     scene: bool = False
     edit_of: str | None = None
+    edit_sources: list[str] = []
     created: datetime | None = None
 
 

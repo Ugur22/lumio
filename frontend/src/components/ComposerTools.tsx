@@ -12,36 +12,39 @@ interface Props {
   onVideo?: () => void;
   canVideo?: boolean;
   vision: boolean;
+  imageOnly?: boolean;
   unsupported: string;
   locked: boolean;
   onAttach: () => void;
 }
 
-export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, video = false, onVideo, canVideo = false, vision, unsupported, locked, onAttach }: Props) {
+export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, video = false, onVideo, canVideo = false, vision, imageOnly = false, unsupported, locked, onAttach }: Props) {
   return (
     <>
-      <div className="group/tip flex-none">
-        <PressButton
-          type="button"
-          aria-pressed={web}
-          disabled={locked}
-          aria-label="Search the web"
-          aria-describedby="web-tip"
-          onClick={onWeb}
-          hover={1.04}
-          press={0.94}
-          className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${web ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
-        >
-          <GlobeIcon />
-          {web && <span className="text-[13px] font-medium">Web on</span>}
-        </PressButton>
-        <Tip id="web-tip" title={web ? "Web search is on" : "Search the web"}>
-          {web
-            ? "Each message is looked up online first. Click to turn it off."
-            : "Looks your message up online and reads the top results before answering. Links you paste are always read."}
-        </Tip>
-      </div>
-      {canIllustrate && (
+      {!imageOnly && (
+        <div className="group/tip flex-none">
+          <PressButton
+            type="button"
+            aria-pressed={web}
+            disabled={locked}
+            aria-label="Search the web"
+            aria-describedby="web-tip"
+            onClick={onWeb}
+            hover={1.04}
+            press={0.94}
+            className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${web ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
+          >
+            <GlobeIcon />
+            {web && <span className="text-[13px] font-medium">Web on</span>}
+          </PressButton>
+          <Tip id="web-tip" title={web ? "Web search is on" : "Search the web"}>
+            {web
+              ? "Each message is looked up online first. Click to turn it off."
+              : "Looks your message up online and reads the top results before answering. Links you paste are always read."}
+          </Tip>
+        </div>
+      )}
+      {!imageOnly && canIllustrate && (
         <div className="group/tip flex-none">
           <PressButton
             type="button"
@@ -64,7 +67,7 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
           </Tip>
         </div>
       )}
-      {canVideo && onVideo && (
+      {!imageOnly && canVideo && onVideo && (
         <div className="group/tip flex-none">
           <PressButton
             type="button"
@@ -104,7 +107,9 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
         </PressButton>
         <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
           {vision
-            ? "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
+            ? imageOnly
+              ? "Choose up to 4 reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each)."
+              : "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
             : unsupported}
         </Tip>
       </div>

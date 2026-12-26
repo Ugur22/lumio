@@ -12,6 +12,8 @@ ImageSize = Literal[
     "3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816",
 ]
 MAX_PICTURE_CHARS = 5000
+MAX_EDIT_SOURCES = 10
+ImageIdStr = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
 
 class FailedImage(ApiModel):
@@ -45,6 +47,7 @@ class ProposedImage(ApiModel):
     price: float | None
     suggested: bool = False
     edit_of: str | None = None
+    edit_sources: list[str] = []
     scene: bool = False
     note: str | None = None
     # What the image model takes, so the card never accepts text that would be cut from a paid picture.
@@ -72,6 +75,7 @@ class Brainstorm(ApiModel):
     id: str
     idea: str = ""
     edit_of: str | None = None
+    edit_sources: list[str] = []
     steps: list[BrainstormStep] = []
     # The proposal, picture or failure the answers led to; the brainstorm's own id once the user turned the proposal down.
     offer_id: str | None = None
@@ -100,6 +104,7 @@ class SceneRequest(ApiModel):
     seq: int = Field(ge=0)
     prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
     edit_of: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    edit_sources: list[ImageIdStr] = Field(default=[], max_length=MAX_EDIT_SOURCES)
 
 
 CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

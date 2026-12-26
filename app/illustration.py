@@ -23,7 +23,7 @@ from app.image_usage import BUDGET_REACHED as BUDGET_REACHED
 from app.image_usage import SessionUsage, session
 from app.image_usage import forget as forget
 from app.logs import log
-from models import MAX_PICTURE_CHARS, Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SizeOffer, UserView, VisualBrief
+from models import MAX_EDIT_SOURCES, MAX_PICTURE_CHARS, Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SizeOffer, UserView, VisualBrief
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
@@ -44,9 +44,11 @@ MODELARK_SIZES = {*MODELARK_LEGACY_UPGRADE, *MODELARK_CARD_SIZES}
 MODELARK_TIER1_MAX_PIXELS = 2_601_123  # floor(1536**2 * 1.05**2)
 PROMPT_LIMIT = MAX_PICTURE_CHARS
 EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
-_HASH_NUMBER = r"#\s*(\d{1,6})\b[\s:;,.–—-]*"
-_BARE_NUMBER_WITH_COLON = r"(\d{1,6})\s*:\s*"
-_EDIT = re.compile(rf"edit\s*(?:{_HASH_NUMBER}|{_BARE_NUMBER_WITH_COLON})(.*)", re.I | re.S)
+_SEP = r"(?:\s*,\s*(?:and\s+)?|\s+(?:and|\+|&)\s+|\s*[+&]\s*)"
+_HASH_NUMBERS = rf"(#\s*\d{{1,6}}(?:(?:{_SEP}|\s+)#\s*\d{{1,6}})*)\b[\s:;,.–—-]*"
+_BARE_NUMBERS_WITH_COLON = rf"(\d{{1,6}}(?:{_SEP}\d{{1,6}})*)\s*:\s*"
+_EDIT = re.compile(rf"edit\s*(?:{_HASH_NUMBERS}|{_BARE_NUMBERS_WITH_COLON})(.*)", re.I | re.S)
+_DIGITS = re.compile(r"\d{1,6}")
 ROOM_KEPT_FOR_DIRECTIVE = 600
 _markdown = MarkdownIt().enable("strikethrough")
 
@@ -96,6 +98,17 @@ def require_edits(profile: Profile) -> None:
 
 def can_edit(profile: Profile) -> bool:
     return supports_edits(profile) and not profile.image_only
+
+
+def accepts_uploads(profile: Profile) -> bool:
+    return profile.vision or (profile.image_only and supports_edits(profile))
+
+
+def source_ids(edit_of: str | None = None, edit_sources: list[str] | tuple[str, ...] = ()) -> list[str]:
+    ids = list(edit_sources)
+    if edit_of and edit_of not in ids:
+        ids.insert(0, edit_of)
+    return list(dict.fromkeys(ids))
 
 
 def pin_image_only(profile: Profile) -> None:
@@ -170,14 +183,14 @@ def catalog(profile: Profile, key: str | None) -> dict | None:
     return models
 
 
-def price(profile: Profile, key: str | None, edit: bool = False) -> float | None:
+def price(profile: Profile, key: str | None, edit: bool | int = False) -> float | None:
     if profile.image_provider == "modelark":
         if profile.image_model != MODELARK_MODEL or profile.image_size not in MODELARK_SIZES:
             return None
         w, h = (int(part) for part in profile.image_size.split("x"))
-        # Tier 1 (<= 2.60 MP, 1.5K) is $0.02; Tier 2 (<= 4.62 MP, 2K) is $0.035; an input image for editing adds $0.008.
+        # Tier 1 (<= 2.60 MP, 1.5K) is $0.02; Tier 2 (<= 4.62 MP, 2K) is $0.035; each input reference image adds $0.008.
         base = 0.02 if w * h <= MODELARK_TIER1_MAX_PIXELS else 0.035
-        return round(base + (0.008 if edit else 0.0), 4)
+        return round(base + 0.008 * int(edit), 4)
     try:
         spec = (catalog(profile, key) or {}).get(profile.image_model)
         pricing = spec["pricing"]
@@ -243,7 +256,7 @@ def image_failure(error: Exception, profile: Profile, key: str | None, prompt: s
     return failure
 
 
-def size_offers(profile: Profile, key: str | None, edit: bool) -> list[SizeOffer]:
+def size_offers(profile: Profile, key: str | None, edit: bool | int) -> list[SizeOffer]:
     """The shapes to choose from with their prices; none for a provider that is never sent a size."""
     if profile.image_provider != "modelark" and not providers.is_venice(profile):
         return []
@@ -255,13 +268,16 @@ def size_offers(profile: Profile, key: str | None, edit: bool) -> list[SizeOffer
     return [SizeOffer(size=size, price=price(profile.model_copy(update={"image_size": size}), key, edit)) for size in sizes]
 
 
-def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False, edit_of: str | None = None) -> ProposedImage:
+def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False, edit_of: str | None = None,
+             edit_sources: list[str] | tuple[str, ...] = ()) -> ProposedImage:
     limit = prompt_limit(profile, key)
     size = MODELARK_LEGACY_UPGRADE.get(profile.image_size, profile.image_size) if profile.image_provider == "modelark" else profile.image_size
     priced = profile.model_copy(update={"image_size": size}) if size != profile.image_size else profile
+    sources = source_ids(edit_of, edit_sources)
+    primary = sources[0] if sources else None
     return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt[:limit], max_chars=limit,
-                         model=profile.image_model, size=size, price=price(priced, key, bool(edit_of)), suggested=suggested,
-                         edit_of=edit_of, sizes=size_offers(priced, key, bool(edit_of)))
+                         model=profile.image_model, size=size, price=price(priced, key, len(sources)), suggested=suggested,
+                         edit_of=primary, edit_sources=sources, sizes=size_offers(priced, key, len(sources)))
 
 
 @dataclass
@@ -278,7 +294,8 @@ class Illustrator:
     chat_id: str = ""
     pictures: list[ImageRef] = field(default_factory=list)
     pending_sources: dict[str, str] = field(default_factory=dict)
-    start_brainstorm: Callable[[str, str | None], Brainstorm] | None = None
+    default_sources: list[str] = field(default_factory=list)
+    start_brainstorm: Callable[..., Brainstorm] | None = None
 
     @classmethod
     def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, chat_id: str, session_id: str):
@@ -289,54 +306,70 @@ class Illustrator:
             client = providers.client_for(MODELARK_URL, key)
         return cls(client, profile, key, user.id, brief, session(chat_id, session_id), chat_id=chat_id)
 
-    def edit_request(self, text: str) -> tuple[int, str, str | None] | None:
+    def edit_request(self, text: str) -> tuple[list[int], str, list[str | None]] | None:
         match = _EDIT.fullmatch(text)
         if not match:
             return None
-        number = int(match[1] or match[2])
-        known = 1 <= number <= len(self.pictures)
-        return number, match[3].strip(), self.pictures[number - 1].id if known else None
+        numbers = list(dict.fromkeys(int(n) for n in _DIGITS.findall(match[1] or match[2])))
+        ids = [self.pictures[n - 1].id if 1 <= n <= len(self.pictures) else None for n in numbers]
+        return numbers, match[3].strip(), ids
 
-    def resolve(self, directive: str) -> tuple[str, str | None]:
+    def resolve_sources(self, directive: str) -> tuple[str, list[str]]:
+        if self.default_sources:
+            return directive, list(self.default_sources)
         edit = self.edit_request(directive) if can_edit(self.profile) else None
         if not edit:
-            return directive, None
-        number, change, picture_id = edit
-        if not picture_id:
-            raise LookupError(f"There is no picture #{number} in this chat to change.")
+            return directive, []
+        numbers, change, picture_ids = edit
+        for number, picture_id in zip(numbers, picture_ids):
+            if not picture_id:
+                raise LookupError(f"There is no picture #{number} in this chat to change.")
+        if len(picture_ids) > MAX_EDIT_SOURCES:
+            raise LookupError(f"At most {MAX_EDIT_SOURCES} reference pictures can be used at once.")
         if not change:
-            raise LookupError(f"What to change about picture #{number} was not described.")
-        return change, picture_id
+            if len(numbers) == 1:
+                raise LookupError(f"What to change about picture #{numbers[0]} was not described.")
+            raise LookupError("What to make with those reference pictures was not described.")
+        return change, [pid for pid in picture_ids if pid]
 
-    def picture_to_improve(self, idea: str) -> tuple[str, str | None]:
+    def resolve(self, directive: str) -> tuple[str, str | None]:
+        prompt, sources = self.resolve_sources(directive)
+        return prompt, (sources[0] if sources else None)
+
+    def picture_to_improve(self, idea: str) -> tuple[str, str | None, list[str]]:
         edit = self.edit_request(idea)
         if not edit:
-            return idea, None
-        _, change, picture_id = edit
-        return change, picture_id if can_edit(self.profile) else None
+            return idea, None, []
+        _, change, picture_ids = edit
+        valid = [pid for pid in picture_ids if pid] if can_edit(self.profile) and all(picture_ids) else []
+        valid = valid[:MAX_EDIT_SOURCES]
+        return change, (valid[0] if valid else None), valid
 
     def missing(self, prompt: str, why: str) -> FailedImage:
         return FailedImage(id=uuid.uuid4().hex, profile_id=self.profile.id, image_provider=self.profile.image_provider, prompt=prompt,
                            status=410, detail=why)
 
-    def propose(self, directive: str, edit_of: str | None = None) -> ProposedImage | None:
+    def propose(self, directive: str, edit_of: str | None = None, edit_sources: list[str] | tuple[str, ...] = ()) -> ProposedImage | None:
         if self.usage.full(self.profile.image_budget, extra=next(self.offered)):
             return None
-        return proposal(self.profile, self.key, directive, edit_of=edit_of)
+        return proposal(self.profile, self.key, directive, edit_of=edit_of, edit_sources=edit_sources)
 
-    def generate(self, directive: str, edit_of: str | None = None, suggested: bool = False) -> ImageData | FailedImage | None:
+    def generate(self, directive: str, edit_of: str | None = None, suggested: bool = False,
+                 edit_sources: list[str] | tuple[str, ...] = ()) -> ImageData | FailedImage | None:
         # The picture being changed already has the cast and style; repeating them would invite other changes.
         limit = prompt_limit(self.profile, self.key)
-        prompt = directive[:limit] if suggested or edit_of else compose_prompt(directive, self.brief, limit)
-        source = None
-        if edit_of:
-            source = self.pending_sources.get(edit_of)
+        ids = source_ids(edit_of, edit_sources)
+        prompt = directive[:limit] if suggested or ids else compose_prompt(directive, self.brief, limit)
+        sources: list[str] = []
+        for sid in ids:
+            source = self.pending_sources.get(sid)
             if source is None:
-                ref = runtime.db.find_image(self.chat_id, edit_of, owner=self.owner)
+                ref = runtime.db.find_image(self.chat_id, sid, owner=self.owner)
                 source = images.data_url(runtime.settings, self.chat_id, ref) if ref else None
             if source is None:
                 return self.missing(directive, "The picture to change is no longer stored. Ask for a new one instead.")
-        cost = price(self.profile, self.key, bool(edit_of))
+            sources.append(source)
+        cost = price(self.profile, self.key, len(ids))
         if not self.usage.wait_for_slot(self.profile.image_budget):
             return None
         try:
@@ -345,7 +378,7 @@ class Illustrator:
                 if self.cancelled.is_set():
                     return None
                 try:
-                    data = providers.generate_image(self.client, self.profile, prompt, self.owner, source)
+                    data = providers.generate_image(self.client, self.profile, prompt, self.owner, sources or None)
                 except (OpenAIError, ValueError, TypeError, IndexError, AttributeError) as error:
                     failure = image_failure(error, self.profile, self.key, directive)
                     if failure.credits_refunded is False:

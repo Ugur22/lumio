@@ -93,8 +93,10 @@ def next_step(client: OpenAI, model: str, chat: Chat, context: str, storm: Brain
                           options=list(options.values())[:MAX_OPTIONS])
 
 
-def start(client: OpenAI, model: str, chat: Chat, content: str, idea: str, edit_of: str | None = None) -> Brainstorm:
-    storm = Brainstorm(id=uuid.uuid4().hex, idea=idea[:500], edit_of=edit_of)
+def start(client: OpenAI, model: str, chat: Chat, content: str, idea: str, edit_of: str | None = None,
+          edit_sources: list[str] | tuple[str, ...] = ()) -> Brainstorm:
+    sources = list(dict.fromkeys([*([edit_of] if edit_of else []), *edit_sources]))
+    storm = Brainstorm(id=uuid.uuid4().hex, idea=idea[:500], edit_of=sources[0] if sources else None, edit_sources=sources)
     context = "\n".join(filter(None, [scene.scene_text(chat, len(chat.messages) - 1), f"user: {web.clip(scene.clean_markers(content), scene.SCENE_CHARS)}"]))
     try:
         if step := next_step(client, model, chat, context, storm):

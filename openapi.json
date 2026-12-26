@@ -275,6 +275,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -308,6 +316,7 @@
           "id",
           "idea",
           "edit_of",
+          "edit_sources",
           "steps",
           "offer_id",
           "description_due"
@@ -1247,6 +1256,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -1285,6 +1302,7 @@
           "prompt",
           "scene",
           "edit_of",
+          "edit_sources",
           "created"
         ],
         "title": "ImageRef",
@@ -2590,6 +2608,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2674,6 +2700,7 @@
           "price",
           "suggested",
           "edit_of",
+          "edit_sources",
           "scene",
           "note",
           "max_chars",
@@ -2900,6 +2927,16 @@
               }
             ],
             "title": "Edit Of"
+          },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Edit Sources",
+            "type": "array"
           },
           "prompt": {
             "anyOf": [

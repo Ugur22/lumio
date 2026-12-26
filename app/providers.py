@@ -267,12 +267,13 @@ def sniff_media_type(raw: bytes) -> str | None:
 MAX_GENERATED_IMAGE_BYTES = 25 * 1024 * 1024
 
 
-def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | None = None) -> ImageData:
+def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | list[str] | None = None) -> ImageData:
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
     payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
     if profile.image_provider == "modelark":
         # ModelArk prints "AI generated" on every picture unless told not to, and once more on each change to it.
-        payload.update(size=profile.image_size, extra_body={"watermark": False} | ({"image": source} if source else {}))
+        image_arg = source[0] if isinstance(source, list) and len(source) == 1 else (source or None)
+        payload.update(size=profile.image_size, extra_body={"watermark": False} | ({"image": image_arg} if image_arg else {}))
     elif is_venice(profile):
         # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
         payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})

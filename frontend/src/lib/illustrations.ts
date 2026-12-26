@@ -8,6 +8,12 @@ export interface Illustration {
   url: string;
   prompt: string | null;
   editOf?: string | null;
+  editSources?: string[];
+}
+
+export function editSourcesOf(item: { edit_of?: string | null; edit_sources?: string[] }): string[] {
+  if (item.edit_sources && item.edit_sources.length > 0) return item.edit_sources;
+  return item.edit_of ? [item.edit_of] : [];
 }
 
 export interface VideoItem {

@@ -9,7 +9,7 @@ from test_scene import accept
 from test_video import StubModelArk
 
 from app import illustration, providers, story
-from models import Chat, ImageRef, Message, SEEDANCE_FLASH_MODEL
+from models import Chat, ImageRef, Message, Profile, SEEDANCE_FLASH_MODEL
 
 UPLOADED_DATA_URL = f"data:{USER_IMG['media_type']};base64,{USER_IMG['data']}"
 GEN_SOURCE = f"data:image/png;base64,{PNG_B64}"
@@ -106,3 +106,56 @@ def test_uploaded_photo_can_be_animated_via_directive_and_propose_endpoint(api, 
     propose = api.post(f"/api/chats/{scene}/videos/propose", json={"seq": 1, "source_image": user_img["id"], "prompt": "Slow pan across the portrait"})
     assert propose.status_code == 200, propose.text
     assert propose.json()["messages"][1]["proposed_videos"][-1]["source_image"] == user_img["id"]
+
+
+def test_multiple_uploaded_photos_sent_as_array_to_seedream_and_priced_per_reference(api, scene, vision_agent):
+    messages = vision_agent(
+        "[[image: edit #1, #2, #3: combine all three into a cozy collage]]",
+        illustrate=True,
+        confirm_images=True,
+        images=[USER_IMG, USER_IMG, USER_IMG],
+    )
+    uploaded_ids = [img["id"] for img in messages[-2]["images"]]
+    assert len(uploaded_ids) == 3
+    [offer] = messages[-1]["proposed_images"]
+    assert offer["edit_of"] == uploaded_ids[0] and offer["edit_sources"] == uploaded_ids and offer["price"] == 0.044
+
+    done = accept(api, scene, offer, prompt="combine all three in oil paint")
+    assert done.status_code == 200, done.text
+    generated = done.json()["messages"][-1]["images"][0]
+    assert generated["edit_of"] == uploaded_ids[0] and generated["edit_sources"] == uploaded_ids
+    assert IMAGE_REQUESTS[-1]["image"] == [UPLOADED_DATA_URL, UPLOADED_DATA_URL, UPLOADED_DATA_URL]
+
+    # Next turn lists the generated picture as based on #1, #2, #3.
+    vision_agent("Looks great!", illustrate=True)
+    assert "#4 (latest): based on #1, #2, #3: combine all three in oil paint" in vision_agent.seen[-1][-1]["content"]
+
+    # Redoing via /scene with edit_sources preserves all 3 references and pricing.
+    redo = api.post(
+        f"/api/chats/{scene}/scene",
+        json={"seq": 1, "prompt": "combine all three in pastel", "edit_of": uploaded_ids[0], "edit_sources": uploaded_ids},
+    )
+    assert redo.status_code == 200, redo.text
+    redone_offer = redo.json()["messages"][1]["proposed_images"][-1]
+    assert redone_offer["edit_sources"] == uploaded_ids and redone_offer["price"] == 0.044
+
+
+@pytest.mark.parametrize(("directive", "expected_indices", "expected_prompt"), [
+    ("edit #1, #2: blend them", [0, 1], "blend them"),
+    ("edit #1 + #2: blend them", [0, 1], "blend them"),
+    ("edit #1, #2 and #3: blend all three", [0, 1, 2], "blend all three"),
+    ("edit 1, 2: blend them", [0, 1], "blend them"),
+    ("edit #2, #1, #2: dedupe order", [1, 0], "dedupe order"),
+])
+def test_multi_reference_edit_directive_forms_and_limits(directive, expected_indices, expected_prompt):
+    profile = Profile(id="p", name="P", base_url="https://api.example.com/v1", model="m", image_provider="modelark")
+    refs = [ImageRef(id=f"{i:032x}", media_type="image/png") for i in range(1, 13)]
+    worker = illustration.Illustrator(None, profile, None, "local", None, None, pictures=refs)
+    prompt, sources = worker.resolve_sources(directive)
+    assert prompt == expected_prompt and sources == [refs[i].id for i in expected_indices]
+
+    # Exceeding Seedream's 10-reference cap or citing missing / empty instructions raises LookupError.
+    too_many = "edit " + ", ".join(f"#{i}" for i in range(1, 12)) + ": combine"
+    for bad in (too_many, "edit #1, #99: x", "edit #1, #2:"):
+        with pytest.raises(LookupError):
+            worker.resolve_sources(bad)

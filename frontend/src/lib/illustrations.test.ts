@@ -59,7 +59,7 @@ describe("splitReply", () => {
 describe("splitReply with a question card", () => {
   const card = "c".repeat(32);
   const text = `[[img:${card}]]\n\n[[img:${ID}]]`;
-  const storm: Brainstorm = { id: card, idea: "a cat", edit_of: null, steps: [], offer_id: ID, description_due: false };
+  const storm: Brainstorm = { id: card, idea: "a cat", edit_of: null, edit_sources: [], steps: [], offer_id: ID, description_due: false };
   const offer = { id: ID } as ProposedImage;
 
   it("hands what the answers led to to the card only", () => {

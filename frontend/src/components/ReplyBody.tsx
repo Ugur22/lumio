@@ -93,14 +93,14 @@ export function ReplyBody({
           return <IllustratingBox key={i} label={confirm ? "Preparing video" : "Generating video"} ratio="16 / 9" />;
         }
         n += 1;
-        const { id, url, prompt, editOf } = seg.illustration;
+        const { id, url, prompt, editOf, editSources } = seg.illustration;
         return (
           <figure key={i} className="my-4 max-w-[62ch]">
             <AttachedImage url={url} label={`Illustration ${n}`} />
             {prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
             {chatId && seq !== undefined && (
               <div className="flex flex-wrap items-center gap-x-3">
-                {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} />}
+                {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} editSources={editSources} />}
                 <AnimatePicture chatId={chatId} seq={seq} imageId={id} />
               </div>
             )}

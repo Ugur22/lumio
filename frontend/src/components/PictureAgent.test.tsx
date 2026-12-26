@@ -72,13 +72,32 @@ const id = "b".repeat(32);
 
 it("shows which picture a change starts from, and its price", () => {
   const offer: ProposedImage = { id, profile_id: "g", image_provider: "modelark", prompt: "make the hat blue", model: MODELARK_MODEL, size: "1024x1024",
-    price: 0.028, suggested: false, edit_of: source, scene: false, note: null, max_chars: 5000, sizes: [] };
+    price: 0.028, suggested: false, edit_of: source, edit_sources: [source], scene: false, note: null, max_chars: 5000, sizes: [] };
   mockFetch(() => json({}));
   renderWithClient(<ReplyBody chatId="c" content={`[[img:${id}]]`} proposedImages={[offer]} />);
   expect(screen.getByText("Picture change ready to generate")).toBeTruthy();
   expect(screen.getByAltText("The picture that will be changed").getAttribute("src")).toBe(`/api/chats/c/images/${source}`);
   expect(screen.getByRole("textbox", { name: "What to change" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Generate · about $0.028" })).toBeTruthy();
+});
+
+it("shows all reference thumbnails on a multi-reference proposal and keeps them on redo", async () => {
+  const source2 = "c".repeat(32);
+  const offer: ProposedImage = { id, profile_id: "g", image_provider: "modelark", prompt: "combine both", model: MODELARK_MODEL, size: "1536x1536",
+    price: 0.036, suggested: false, edit_of: source, edit_sources: [source, source2], scene: false, note: null, max_chars: 5000, sizes: [] };
+  mockFetch(() => json({}));
+  const view = renderWithClient(<ReplyBody chatId="c" content={`[[img:${id}]]`} proposedImages={[offer]} />);
+  expect(screen.getByText("Picture from 2 references ready to generate")).toBeTruthy();
+  expect(screen.getByAltText("Reference picture 1").getAttribute("src")).toBe(`/api/chats/c/images/${source}`);
+  expect(screen.getByAltText("Reference picture 2").getAttribute("src")).toBe(`/api/chats/c/images/${source2}`);
+  expect(screen.getByRole("button", { name: "Generate · about $0.036" })).toBeTruthy();
+  view.unmount();
+
+  const fetch = mockFetch((url) => (url === "/api/profiles"
+    ? json({ active: "g", profiles: [{ ...grok, image_model: MODELARK_MODEL }] }) : json({ id: "c", profile_id: null })));
+  renderWithClient(<ReplyBody chatId="c" seq={3} content={`[[img:${id}]]`} illustrations={[{ id, url: "/x", prompt: "combine both", editOf: source, editSources: [source, source2] }]} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Edit and redo" }));
+  await waitFor(() => expect(bodyOf(fetch, "/api/chats/c/scene")).toEqual({ seq: 3, prompt: "combine both", edit_of: source, edit_sources: [source, source2] }));
 });
 
 it("redoes a change from the same original picture", async () => {

@@ -109,7 +109,7 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
     const q = messages[i];
     const a = messages[i + 1];
     if (q) {
-      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of })) : [];
+      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of, editSources: r.edit_sources })) : [];
       const videos = chatId && a
         ? (a.videos ?? []).map((v) => ({
             id: v.id,

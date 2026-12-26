@@ -833,6 +833,11 @@ export interface components {
             description_due: boolean;
             /** Edit Of */
             edit_of: string | null;
+            /**
+             * Edit Sources
+             * @default []
+             */
+            edit_sources: string[];
             /** Id */
             id: string;
             /**
@@ -1206,6 +1211,11 @@ export interface components {
             created: string | null;
             /** Edit Of */
             edit_of: string | null;
+            /**
+             * Edit Sources
+             * @default []
+             */
+            edit_sources: string[];
             /** Id */
             id: string;
             /**
@@ -1783,6 +1793,11 @@ export interface components {
         ProposedImage: {
             /** Edit Of */
             edit_of: string | null;
+            /**
+             * Edit Sources
+             * @default []
+             */
+            edit_sources: string[];
             /** Id */
             id: string;
             /**
@@ -1907,6 +1922,11 @@ export interface components {
         SceneRequest: {
             /** Edit Of */
             edit_of?: string | null;
+            /**
+             * Edit Sources
+             * @default []
+             */
+            edit_sources?: string[];
             /** Prompt */
             prompt?: string | null;
             /** Seq */

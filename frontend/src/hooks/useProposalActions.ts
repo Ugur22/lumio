@@ -66,7 +66,7 @@ export function useProposalActions(chatId: string) {
           return api.answerBrainstorm(chatId, { seq, id, stepwise: true });
         },
       }]),
-    picture: (seq: number, prompt?: string, editOf?: string) =>
-      run("writing", [{ key: sceneKey(chatId, seq), call: () => api.pictureScene(chatId, seq, prompt, editOf) }]),
+    picture: (seq: number, prompt?: string, editOf?: string, editSources?: string[]) =>
+      run("writing", [{ key: sceneKey(chatId, seq), call: () => api.pictureScene(chatId, seq, prompt, editOf, editSources) }]),
   };
 }

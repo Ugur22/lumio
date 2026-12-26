@@ -41,16 +41,17 @@ interface RedoProps {
   seq: number;
   prompt: string;
   editOf?: string;
+  editSources?: string[];
   label?: string;
   variant?: "link" | "secondary";
   className?: string;
 }
 
-export function RedoPicture({ chatId, seq, prompt, editOf, label = "Edit and redo", variant = "link", className = "mt-1 text-[13px]" }: RedoProps) {
+export function RedoPicture({ chatId, seq, prompt, editOf, editSources, label = "Edit and redo", variant = "link", className = "mt-1 text-[13px]" }: RedoProps) {
   const { busy, picture } = useProposalActions(chatId);
   const profile = useImageProfile(chatId);
   if (!profile) return null;
-  return <Button variant={variant} className={className} disabled={busy} onClick={() => void picture(seq, prompt, editOf)}>{label}</Button>;
+  return <Button variant={variant} className={className} disabled={busy} onClick={() => void picture(seq, prompt, editOf, editSources)}>{label}</Button>;
 }
 
 export function VideoScene({ chatId, seq }: { chatId: string; seq: number }) {

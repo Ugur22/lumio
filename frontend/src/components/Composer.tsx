@@ -14,7 +14,7 @@ import { continueList, shiftList, type Edit } from "../lib/lists";
 import { ACCEPT_ATTR, prepareImage, rejectReason, type Attachment } from "../lib/images";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { trialBanner } from "../lib/trial";
-import { CloseIcon, PlusIcon, SendIcon, StopIcon } from "./icons";
+import { CloseIcon, PaperclipIcon, PlusIcon, SendIcon, StopIcon } from "./icons";
 import { AddSheet, chip, Thumbs, TrialBannerView } from "./ComposerParts";
 import { ComposerTools } from "./ComposerTools";
 import type { TrialStatus } from "../types";
@@ -112,31 +112,30 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   }));
 
   const plain = managed || imageOnly || videoOnly;
+  const canAttach = vision || imageOnly;
   // Images picked on a vision model and then left behind by a provider switch can't be sent.
-  const blocked = !vision && attachments.length > 0;
+  const blocked = !canAttach && attachments.length > 0;
   const banner = managed ? trialBanner(trial) : null;
   // Sending would only bounce off a 402, so the button says no before the request does.
   const ended = banner?.kind === "ended";
   const webOn = web && !plain;
-  const ready = (value.trim() !== "" || attachments.length > 0) && !disabled && !locked && !blocked && !ended && preparing === 0;
+  const ready = (value.trim() !== "" || (!imageOnly && attachments.length > 0)) && !disabled && !locked && !blocked && !ended && preparing === 0;
   const inList = /^\s*([-*]|\d+\.) +\S/.test(value.slice(value.lastIndexOf("\n") + 1));
   const unsupported = managed
     ? "Images are not part of the free trial. Add your own provider to use them."
-    : imageOnly
-    ? `${providerName ?? "This provider"} draws from text only, so images can't be attached.`
     : videoOnly
     ? `${providerName ?? "This provider"} creates videos from text only, so images can't be attached.`
     : `${providerName ?? "This provider"} can't read images. Switch to a vision-capable provider, or turn on "Can read images" for it in Providers.`;
 
   function openPicker() {
     if (locked) return;
-    if (vision) picker.current?.click();
+    if (canAttach) picker.current?.click();
     else setNotice(unsupported);
   }
 
   async function addFiles(files: File[]) {
     if (files.length === 0 || locked) return;
-    if (!vision) {
+    if (!canAttach) {
       setNotice(unsupported);
       return;
     }
@@ -171,7 +170,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   function submit(e?: FormEvent) {
     e?.preventDefault();
     const text = value.trim();
-    if ((!text && attachments.length === 0) || disabled || locked || blocked || ended || preparing > 0) return;
+    if ((!text && (imageOnly || attachments.length === 0)) || disabled || locked || blocked || ended || preparing > 0) return;
     const sending = attachments;
     setValue("");
     setAttachments([]);
@@ -274,7 +273,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[inherit] bg-surface/90 text-[14px] font-medium text-accent"
           >
-            {vision ? "Drop images to attach" : managed ? "Images are not part of the free trial" : `${providerName ?? "This provider"} can't read images`}
+            {canAttach ? "Drop images to attach" : managed ? "Images are not part of the free trial" : `${providerName ?? "This provider"} can't read images`}
           </div>
         )}
         <Thumbs attachments={attachments} preparing={preparing} onRemove={remove} />
@@ -289,6 +288,17 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
               className="grid size-10 flex-none place-items-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <PlusIcon />
+            </PressButton>
+          )}
+          {phone && imageOnly && (
+            <PressButton
+              type="button"
+              aria-label="Attach images"
+              disabled={locked}
+              onClick={openPicker}
+              className="grid size-10 flex-none place-items-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <PaperclipIcon />
             </PressButton>
           )}
           <div className={phone ? "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 px-1 py-[7px]" : undefined}>
@@ -323,7 +333,11 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                 locked
                   ? "Add a provider to start chatting"
                   : imageOnly
-                  ? "Describe the picture you want…"
+                  ? attachments.length > 1
+                    ? "Describe what to make with these reference images…"
+                    : attachments.length === 1
+                      ? "Describe what to make with this reference image…"
+                      : "Describe the picture you want…"
                   : videoOnly
                   ? "Describe the video you want…"
                   : attachments.length > 0
@@ -342,10 +356,10 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         {!phone && (
           <div className="mt-1 flex items-center justify-between gap-2">
             <div className="relative flex min-w-0 items-center gap-1">
-              {!plain && (
+              {(!plain || imageOnly) && (
                 <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
                   canIllustrate={canIllustrate} video={videoOn} onVideo={() => setVideoOn(!videoOn)} canVideo={canVideo}
-                  vision={vision} unsupported={unsupported} locked={locked} onAttach={openPicker} />
+                  vision={canAttach} imageOnly={imageOnly} unsupported={unsupported} locked={locked} onAttach={openPicker} />
               )}
             </div>
             {sendButton}
@@ -388,7 +402,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
           ? "Web search on · your message is sent to Tavily"
           : inList
             ? "Enter adds an item · Enter on an empty item ends the list · Ctrl+Enter sends"
-            : `Enter sends · Shift+Enter for a new line${vision ? " · Paste or drop images" : ""}`}
+            : `Enter sends · Shift+Enter for a new line${canAttach ? " · Paste or drop images" : ""}`}
       </p>
     </form>
   );

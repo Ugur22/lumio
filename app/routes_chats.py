@@ -289,7 +289,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             weakref.finalize(reply, jobs.clear_preparing, chat_id, cancelled)
             weakref.finalize(reply, lease.release)
             return reply
-        if body.images and not profile.vision:
+        if body.images and not illustration.accepts_uploads(profile):
             raise HTTPException(422, f"{profile.name} can't read images. Switch to a vision-capable provider.")
         illustrate = (body.illustrate or profile.image_only) and not trial
         if illustrate and not profile.image_model:
@@ -312,7 +312,8 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
             worker.confirm = body.confirm_images and profile.image_confirm
             worker.pictures = all_pictures if edits else []
-            worker.pending_sources = pending_sources if edits else {}
+            worker.pending_sources = pending_sources if (edits or (profile.image_only and upload_refs)) else {}
+            worker.default_sources = [ref.id for ref in upload_refs] if (profile.image_only and upload_refs) else []
             if body.brainstorm and not profile.image_only and not worker.usage.full(profile.image_budget):
                 worker.start_brainstorm = partial(brainstorm.start, client, profile.model, chat, body.content)
         if want_video:
