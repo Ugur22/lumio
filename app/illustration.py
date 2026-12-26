@@ -352,6 +352,8 @@ class Illustrator:
                         continue
                     if suggested or failure.status == 422:
                         log.warning("Illustration failed (%s)", failure.status)
+                    elif failure.status is None:
+                        log.warning("Illustration failed (%s: %s) for prompt %r", type(error).__name__, failure.detail, directive[:200])
                     else:
                         log.warning("Illustration failed (%s: %s) for prompt %r", failure.status, failure.detail, directive[:200])
                     return failure

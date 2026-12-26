@@ -285,3 +285,28 @@ def test_modelark_bad_key_never_echoed_or_saved(api, memory_keyring, monkeypatch
         response = api.post("/api/profiles", json=direct | {"modelark_key": key})
         assert response.status_code == 422 and "stub-invalid" not in response.text
     assert not memory_keyring.store
+
+
+def test_generate_image_accepts_large_2k_png_and_surfaces_item_errors():
+    import base64
+    from types import SimpleNamespace
+    from models import MAX_IMAGE_BYTES, ImageData, Profile
+
+    profile = Profile(id="p", name="P", base_url="https://api.example/v1", model="m", image_provider="modelark", image_model=illustration.MODELARK_MODEL)
+
+    def client_returning(data):
+        res = SimpleNamespace(data=data)
+        images_api = SimpleNamespace(generate=lambda **_: res)
+        return SimpleNamespace(with_options=lambda **_: SimpleNamespace(images=images_api))
+
+    # Over the 5 MB browser upload limit (e.g. a detailed 2K Seedream PNG) must still succeed.
+    large_png = b"\x89PNG\r\n\x1a\n" + (b"\x00" * (MAX_IMAGE_BYTES + 1024))
+    encoded = base64.b64encode(large_png).decode()
+    out = providers.generate_image(client_returning([SimpleNamespace(b64_json=encoded)]), profile, "hi", "local")
+    assert isinstance(out, ImageData) and out.media_type == "image/png" and out.data == encoded
+
+    # Empty data and nested item errors give clear ValueErrors instead of IndexError/TypeError.
+    with pytest.raises(ValueError, match="no image data"):
+        providers.generate_image(client_returning([]), profile, "hi", "local")
+    with pytest.raises(ValueError, match="filtered by safety"):
+        providers.generate_image(client_returning([SimpleNamespace(b64_json=None, error={"message": "filtered by safety"})]), profile, "hi", "local")

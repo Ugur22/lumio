@@ -262,6 +262,10 @@ def sniff_media_type(raw: bytes) -> str | None:
     return None
 
 
+# Browser uploads are capped at 5 MB in ImageData; provider-generated 1.5K/2K PNGs routinely exceed that.
+MAX_GENERATED_IMAGE_BYTES = 25 * 1024 * 1024
+
+
 def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, source: str | None = None) -> ImageData:
     # The illustration worker owns the single retry, including for errors the SDK normally retries itself.
     payload = dict(model=profile.image_model, prompt=prompt, response_format="b64_json")
@@ -272,13 +276,24 @@ def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, so
         # Other providers reject fields they do not know: xAI answers "Argument not supported: size".
         payload.update(size=profile.image_size, moderation=profile.image_moderation, extra_body={"anon_user_id": owner})
     res = client.with_options(max_retries=0).images.generate(**payload)
-    encoded = res.data[0].b64_json
-    if not encoded:
+    items = getattr(res, "data", None)
+    if not items:
         raise ValueError("the provider returned no image data")
-    media_type = sniff_media_type(base64.b64decode(encoded, validate=True)[:12])
+    item = items[0]
+    encoded = getattr(item, "b64_json", None)
+    if not encoded:
+        err = getattr(item, "error", None)
+        msg = err.get("message") if isinstance(err, dict) else getattr(err, "message", None)
+        raise ValueError(msg.strip() if isinstance(msg, str) and msg.strip() else "the provider returned no image data")
+    if len(encoded) > MAX_GENERATED_IMAGE_BYTES * 4 // 3 + 4:
+        raise ValueError(f"the generated image exceeded {MAX_GENERATED_IMAGE_BYTES // (1024 * 1024)} MB")
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) > MAX_GENERATED_IMAGE_BYTES:
+        raise ValueError(f"the generated image exceeded {MAX_GENERATED_IMAGE_BYTES // (1024 * 1024)} MB")
+    media_type = sniff_media_type(raw[:12])
     if media_type is None:
         raise ValueError("the provider returned an unsupported image format")
-    return ImageData(media_type=media_type, data=encoded)
+    return ImageData.model_construct(media_type=media_type, data=encoded)
 
 
 def provider_error_parts(e: Exception, key: str | None, limit: int = 500) -> tuple[int | None, str]:
