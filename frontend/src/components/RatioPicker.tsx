@@ -1,4 +1,5 @@
 import { Radio, RadioGroup } from "@headlessui/react";
+import { formatUsd } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 
@@ -6,22 +7,47 @@ interface Shape {
   name: string;
   ratio: string;
   use: string;
+  hd?: boolean;
 }
 
+const STRIP: Shape = { name: "Strip", ratio: "3:1", use: "Extra wide, fits 4–5 frames in a row" };
+const CINEMA: Shape = { name: "Cinema", ratio: "21:9", use: "Very wide, good for 3 frames or panoramas" };
+const WIDE: Shape = { name: "Wide", ratio: "16:9", use: "Fills a computer or TV screen" };
+const PHOTO: Shape = { name: "Photo", ratio: "3:2", use: "Like a photo from a camera, or a 2-row grid" };
 const SQUARE: Shape = { name: "Square", ratio: "1:1", use: "Good for a profile picture or a post" };
+const PORTRAIT: Shape = { name: "Portrait", ratio: "2:3", use: "Like a poster or a book cover" };
+const PHONE: Shape = { name: "Phone", ratio: "9:16", use: "Fills a phone screen held upright" };
+
 const SHAPES: Record<string, Shape> = {
-  "1792x1024": { name: "Wide", ratio: "16:9", use: "Fills a computer or TV screen" },
-  "1536x1024": { name: "Photo", ratio: "3:2", use: "Like a photo from a camera" },
+  // ModelArk 1.5K Standard ($0.02)
+  "2688x896": STRIP,
+  "2352x1008": CINEMA,
+  "2048x1152": WIDE,
+  "1872x1248": PHOTO,
+  "1536x1536": SQUARE,
+  "1248x1872": PORTRAIT,
+  "1152x2048": PHONE,
+  // ModelArk 2K HD ($0.035)
+  "3456x1152": { ...STRIP, hd: true },
+  "3136x1344": { ...CINEMA, hd: true },
+  "2816x1584": { ...WIDE, hd: true },
+  "2496x1664": { ...PHOTO, hd: true },
+  "2048x2048": { ...SQUARE, hd: true },
+  "1664x2496": { ...PORTRAIT, hd: true },
+  "1584x2816": { ...PHONE, hd: true },
+  // Venice / legacy sizes
+  "1792x1024": WIDE,
+  "1536x1024": PHOTO,
   "1024x1024": SQUARE,
   "512x512": SQUARE,
   "256x256": SQUARE,
-  "1024x1536": { name: "Portrait", ratio: "2:3", use: "Like a poster or a book cover" },
-  "1024x1792": { name: "Phone", ratio: "9:16", use: "Fills a phone screen held upright" },
+  "1024x1536": PORTRAIT,
+  "1024x1792": PHONE,
   auto: { name: "Auto", ratio: "Any", use: "The image model chooses the shape" },
 };
 const shapeOf = (size: string): Shape => SHAPES[size] ?? { name: size, ratio: "", use: "" };
 
-const AREA = 1100;
+const AREA = 1000;
 
 // The same small landscape cropped to each shape, all with the same area, so only the shape differs.
 function Preview({ size }: { size: string }) {
@@ -45,16 +71,59 @@ function Preview({ size }: { size: string }) {
 
 export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; size: string; disabled: boolean }) {
   if (offer.sizes.length < 2) return null;
+  const standard = offer.sizes.filter((s) => !shapeOf(s.size).hd);
+  const hd = offer.sizes.filter((s) => shapeOf(s.size).hd);
+  const hasDetailToggle = standard.length > 0 && hd.length > 0;
+  const current = shapeOf(size);
+  const isHd = hasDetailToggle && Boolean(current.hd);
+  const visible = hasDetailToggle ? (isHd ? hd : standard) : offer.sizes;
+
+  const pick = (nextSize: string) =>
+    useProposals.setState((s) => ({ sizes: { ...s.sizes, [offer.id]: nextSize } }));
+
+  const switchDetail = (wantHd: boolean) => {
+    if (wantHd === isHd) return;
+    const pool = wantHd ? hd : standard;
+    const matched = pool.find((s) => shapeOf(s.size).ratio === current.ratio) ?? pool[0];
+    if (matched) pick(matched.size);
+  };
+
+  const stdPrice = standard[0]?.price ?? null;
+  const hdPrice = hd[0]?.price ?? null;
+
   return (
     <div className="space-y-1.5">
-      <p aria-hidden="true" className="text-[13px] font-medium">Shape</p>
-      <RadioGroup aria-label="Shape" value={size} disabled={disabled} className="flex flex-wrap gap-1.5"
-        onChange={(picked) => useProposals.setState((s) => ({ sizes: { ...s.sizes, [offer.id]: picked } }))}>
-        {offer.sizes.map((s) => {
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p aria-hidden="true" className="text-[13px] font-medium">Shape</p>
+        {hasDetailToggle && (
+          <div role="group" aria-label="Detail" className="inline-flex rounded-lg border border-border bg-bg p-0.5 text-xs">
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={!isHd}
+              onClick={() => switchDetail(false)}
+              className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Standard{stdPrice !== null ? ` · ${formatUsd(stdPrice)}` : ""}
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isHd}
+              onClick={() => switchDetail(true)}
+              className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              HD 2K{hdPrice !== null ? ` · ${formatUsd(hdPrice)}` : ""}
+            </button>
+          </div>
+        )}
+      </div>
+      <RadioGroup aria-label="Shape" value={size} disabled={disabled} className="flex flex-wrap gap-1.5" onChange={pick}>
+        {visible.map((s) => {
           const { name, ratio } = shapeOf(s.size);
           return (
             <Radio key={s.size} value={s.size} aria-label={`${name} ${ratio}`.trim()}
-              className="group flex min-w-[60px] max-w-24 flex-1 cursor-pointer flex-col items-center rounded-xl border border-border bg-surface px-1 pb-2 pt-1.5 text-center text-[13px] leading-tight outline-none hover:border-accent data-[checked]:border-accent data-[checked]:bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[focus]:outline data-[focus]:outline-2 data-[focus]:outline-offset-2 data-[focus]:outline-accent">
+              className="group flex min-w-[64px] max-w-24 flex-1 cursor-pointer flex-col items-center rounded-xl border border-border bg-surface px-1 pb-2 pt-1.5 text-center text-[13px] leading-tight outline-none hover:border-accent data-[checked]:border-accent data-[checked]:bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[focus]:outline data-[focus]:outline-2 data-[focus]:outline-offset-2 data-[focus]:outline-accent">
               <span className="text-muted group-data-[checked]:text-accent"><Preview size={s.size} /></span>
               <span className="mt-1 font-medium group-data-[checked]:font-semibold">{name}</span>
               <span className="text-xs text-muted">{ratio}</span>
@@ -62,7 +131,10 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
           );
         })}
       </RadioGroup>
-      <p className="text-[13px] text-muted">{shapeOf(size).use}</p>
+      <p className="text-[13px] text-muted">
+        {current.use}
+        {isHd ? " · sharper 2K for multi-frame detail" : ""}
+      </p>
     </div>
   );
 }

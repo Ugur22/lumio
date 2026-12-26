@@ -2,7 +2,7 @@ import pytest
 from fake_upstream import IMAGE_FAILURES, IMAGE_REQUESTS, RECEIVED
 from test_illustrate import STORY, events, new_chat, post, reply_with, setup_profile
 
-from app import illustration, runtime
+from app import illustration, providers, runtime
 
 MARK = "draw [[fake:visuals]]"
 
@@ -201,3 +201,22 @@ def test_a_card_from_before_the_shapes_can_still_be_accepted(api, scene, monkeyp
     [offer] = propose(api, scene)["proposed_images"]
     monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
     assert generate(api, scene, offer).status_code == 200
+
+
+def test_modelark_offers_1_5k_and_2k_shapes_and_venice_refuses_them(api, scene, image_catalog, memory_keyring, monkeypatch):
+    sdk = providers.get_client(None, None)
+    monkeypatch.setattr(providers, "client_for", lambda url, key: sdk)
+    monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
+    assert api.patch(active_path(api), json={"image_size": "2688x896"}).status_code == 422
+    image_catalog.append({"id": illustration.MODELARK_MODEL})
+    patch = api.patch(active_path(api), json={"image_provider": "modelark", "image_model": illustration.MODELARK_MODEL, "modelark_key": "stub-direct"})
+    assert patch.status_code == 200, patch.text
+    [offer] = propose(api, scene)["proposed_images"]
+    assert offer["size"] == "1536x1536" and offer["price"] == 0.02
+    prices = {s["size"]: s["price"] for s in offer["sizes"]}
+    assert list(prices) == list(illustration.MODELARK_CARD_SIZES)
+    assert all(prices[s] == 0.02 for s in illustration.MODELARK_STANDARD_SIZES)
+    assert all(prices[s] == 0.035 for s in illustration.MODELARK_HD_SIZES)
+    assert generate(api, scene, offer, size="3456x1152", price=0.035).status_code == 200
+    assert IMAGE_REQUESTS[-1]["size"] == "3456x1152"
+    assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.035

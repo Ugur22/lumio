@@ -113,6 +113,8 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
     else:
         if ark_key:
             raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
+        if providers.is_venice(profile) and profile.image_size not in illustration.VENICE_SIZES:
+            raise HTTPException(422, "Venice supports sizes up to 1792×1024 (16:9).")
         profile.profile_image_model = None
     warning = None
     if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
