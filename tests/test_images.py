@@ -128,6 +128,69 @@ def test_history_downgrades_images_on_text_only_profiles(api, calls):
     assert calls[1][1]["content"] == f"one\n\n{story.IMAGE_UNSUPPORTED}"
 
 
+def _image_url_count(messages):
+    return sum(
+        1
+        for m in messages
+        if isinstance(m["content"], list)
+        for p in m["content"]
+        if p["type"] == "image_url"
+    )
+
+
+def test_history_caps_total_images_per_request_keeping_newest(api, calls):
+    use_profile(api, vision=True)
+    cid = new_chat(api)
+    first_chat = done(post(api, cid, content="t1", images=[IMG] * 4))
+    for i in range(2, 5):
+        post(api, cid, content=f"t{i}", images=[IMG] * 4)
+    post(api, cid, content="t5")
+
+    sent = calls[-1]
+    assert _image_url_count(sent) == story.MAX_REQUEST_IMAGES
+    # Turn 1's four images are oldest and become placeholders; turns 2..4 keep theirs.
+    assert sent[1]["content"] == [{"type": "text", "text": "t1"}, *[{"type": "text", "text": story.IMAGE_OMITTED}] * 4]
+    for idx in (3, 5, 7):
+        assert [p["type"] for p in sent[idx]["content"]] == ["text", "image_url", "image_url", "image_url", "image_url"]
+    # Omitted images stay stored and readable via the image endpoint.
+    ref_id = first_chat["messages"][0]["images"][0]["id"]
+    assert api.get(f"/api/chats/{cid}/images/{ref_id}").status_code == 200
+
+
+def test_history_reserves_image_budget_for_current_turn_uploads(api, calls):
+    use_profile(api, vision=True)
+    cid = new_chat(api)
+    for i in range(1, 4):
+        post(api, cid, content=f"t{i}", images=[IMG] * 4)
+    post(api, cid, content="t4", images=[IMG] * 2)
+
+    sent = calls[-1]
+    assert _image_url_count(sent) == story.MAX_REQUEST_IMAGES
+    # Turn 1 had 4 images; 2 remain in budget after reserving 2 for t4 and 8 for t2+t3, so the newest 2 stay.
+    assert [p["type"] for p in sent[1]["content"]] == ["text", "text", "text", "image_url", "image_url"]
+    assert sent[1]["content"][1:3] == [{"type": "text", "text": story.IMAGE_OMITTED}] * 2
+    assert [p["type"] for p in sent[-1]["content"]] == ["text", "image_url", "image_url"]
+
+
+def test_pruned_history_images_do_not_consume_image_budget(api, calls, monkeypatch):
+    monkeypatch.setattr(story, "MAX_REQUEST_IMAGES", 2)
+    use_profile(api, vision=True)
+    cid = new_chat(api)
+    post(api, cid, content="t1", images=[IMG])
+    t2 = done(post(api, cid, content="t2", images=[IMG]))
+    post(api, cid, content="t3", images=[IMG])
+
+    t2_ref = t2["messages"][2]["images"][0]
+    images.image_path(runtime.settings, cid, images.ImageRef(**t2_ref)).unlink()
+
+    post(api, cid, content="t4")
+    sent = calls[-1]
+    assert _image_url_count(sent) == 2
+    assert [p["type"] for p in sent[1]["content"]] == ["text", "image_url"]
+    assert sent[3]["content"][-1] == {"type": "text", "text": story.IMAGE_GONE}
+    assert [p["type"] for p in sent[5]["content"]] == ["text", "image_url"]
+
+
 # --- lifecycle ---
 
 def test_pruned_image_becomes_a_placeholder_and_410(api, calls):
