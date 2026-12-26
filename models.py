@@ -12,7 +12,7 @@ from models_accounts import (  # noqa: F401
     InviteItem, LoginBody, Password, PasswordChange, RegisterBody, TokenLogin, TrialStatus, UserView, Username,
 )
 from models_videos import (  # noqa: F401
-    SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, AcceptVideo, FailedVideo, ProposedVideo,
+    SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, AcceptVideo, FailedVideo, ProposedVideo,
     RedoVideoRequest, VideoMediaType, VideoModel, VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
 )
 from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS

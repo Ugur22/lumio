@@ -793,7 +793,7 @@ export interface components {
             /** Duration */
             duration?: number | null;
             /** Model */
-            model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
             /** Price */
             price: number | null;
             /** Prompt */
@@ -1100,7 +1100,7 @@ export interface components {
              */
             video_key_profile?: string;
             /** Video Model */
-            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
             /**
              * Video Provider
              * @default none
@@ -1558,7 +1558,7 @@ export interface components {
              */
             video_key_profile?: string;
             /** Video Model */
-            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
             /**
              * Video Only
              * @default false
@@ -1722,7 +1722,7 @@ export interface components {
              */
             video_key_profile: string;
             /** Video Model */
-            video_model: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            video_model: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
             /**
              * Video Only
              * @default false
@@ -1826,7 +1826,7 @@ export interface components {
              * @default dreamina-seedance-2-6-flash-261215
              * @enum {string}
              */
-            model: "dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215";
+            model: "dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628";
             /** Note */
             note: string | null;
             /** Price */

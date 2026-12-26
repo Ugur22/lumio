@@ -8,12 +8,19 @@ from models_visuals import MAX_PICTURE_CHARS
 
 VideoMediaType = Literal["video/mp4"]
 VideoProvider = Literal["none", "modelark"]
-VideoModel = Literal["dreamina-seedance-2-6-flash-261215", "dreamina-seedance-2-6-261215"]
+VideoModel = Literal[
+    "dreamina-seedance-2-6-flash-261215",
+    "dreamina-seedance-2-6-261215",
+    "dreamina-seedance-2-5-flash-261115",
+    "dreamina-seedance-2-5-260628",
+]
 VideoResolution = Literal["480p", "720p", "1080p"]
 VideoRatio = Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
 
 SEEDANCE_FLASH_MODEL: VideoModel = "dreamina-seedance-2-6-flash-261215"
 SEEDANCE_PRO_MODEL: VideoModel = "dreamina-seedance-2-6-261215"
+SEEDANCE_25_FLASH_MODEL: VideoModel = "dreamina-seedance-2-5-flash-261115"
+SEEDANCE_25_MODEL: VideoModel = "dreamina-seedance-2-5-260628"
 
 
 class VideoRef(ApiModel):

@@ -13,6 +13,8 @@ from app import illustration, providers, runtime, story
 from app.logs import log
 from models import (
     MAX_PICTURE_CHARS,
+    SEEDANCE_25_FLASH_MODEL,
+    SEEDANCE_25_MODEL,
     SEEDANCE_FLASH_MODEL,
     SEEDANCE_PRO_MODEL,
     Profile,
@@ -23,21 +25,28 @@ from models import (
     VideoResolution,
 )
 
-SEEDANCE_MODELS: tuple[VideoModel, ...] = (SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL)
+SEEDANCE_MODELS: tuple[VideoModel, ...] = (SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL)
 RESOLUTIONS_FOR: dict[str, tuple[VideoResolution, ...]] = {
     SEEDANCE_FLASH_MODEL: ("480p", "720p", "1080p"),
     SEEDANCE_PRO_MODEL: ("720p", "1080p"),
+    SEEDANCE_25_FLASH_MODEL: ("480p", "720p"),
+    SEEDANCE_25_MODEL: ("480p", "720p", "1080p"),
 }
 VIDEO_RATIOS: tuple[VideoRatio, ...] = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
 MIN_DURATION, MAX_DURATION = 4, 30
 
-# Conservative USD/second estimates for ModelArk Seedance 2.6 online inference (24 fps).
+# Conservative USD/second estimates for ModelArk Seedance online inference (24 fps).
 _RATES_PER_SEC: dict[tuple[str, str], float] = {
     (SEEDANCE_FLASH_MODEL, "480p"): 0.04,
     (SEEDANCE_FLASH_MODEL, "720p"): 0.09,
     (SEEDANCE_FLASH_MODEL, "1080p"): 0.20,
     (SEEDANCE_PRO_MODEL, "720p"): 0.244,
     (SEEDANCE_PRO_MODEL, "1080p"): 0.602,
+    (SEEDANCE_25_FLASH_MODEL, "480p"): 0.068,
+    (SEEDANCE_25_FLASH_MODEL, "720p"): 0.152,
+    (SEEDANCE_25_MODEL, "480p"): 0.103,
+    (SEEDANCE_25_MODEL, "720p"): 0.231,
+    (SEEDANCE_25_MODEL, "1080p"): 0.569,
 }
 
 POLL_INTERVAL = 2.0
@@ -57,6 +66,8 @@ def model_name(model: str) -> str:
     return {
         SEEDANCE_FLASH_MODEL: "Seedance 2.6 Flash",
         SEEDANCE_PRO_MODEL: "Seedance 2.6",
+        SEEDANCE_25_FLASH_MODEL: "Seedance 2.5 Flash",
+        SEEDANCE_25_MODEL: "Seedance 2.5",
     }.get(model, model)
 
 
@@ -69,7 +80,7 @@ def price(model: str, resolution: str, duration: int) -> float | None:
 
 def validate_params(model: str, resolution: str, ratio: str, duration: int) -> None:
     if model not in SEEDANCE_MODELS:
-        raise HTTPException(422, "Choose Seedance 2.6 Flash or Seedance 2.6.")
+        raise HTTPException(422, "Choose a supported Seedance 2.6 or 2.5 model.")
     allowed = RESOLUTIONS_FOR[model]
     if resolution not in allowed:
         raise HTTPException(422, f"{model_name(model)} supports {', '.join(allowed)}.")

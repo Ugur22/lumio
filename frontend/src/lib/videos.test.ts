@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyText, splitReply } from "./illustrations";
-import { SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, videoAspectOf, videoModelName, videoPrice } from "./videos";
+import { SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, videoAspectOf, videoModelName, videoPrice } from "./videos";
 
 describe("video helpers", () => {
   it("calculates prices matching backend rates", () => {
@@ -10,11 +10,16 @@ describe("video helpers", () => {
     expect(videoPrice(SEEDANCE_PRO_MODEL, "720p", 5)).toBe(1.22);
     expect(videoPrice(SEEDANCE_PRO_MODEL, "1080p", 5)).toBe(3.01);
     expect(videoPrice(SEEDANCE_PRO_MODEL, "480p", 5)).toBeNull();
+    expect(videoPrice(SEEDANCE_25_MODEL, "720p", 5)).toBe(1.155);
+    expect(videoPrice(SEEDANCE_25_FLASH_MODEL, "720p", 5)).toBe(0.76);
+    expect(videoPrice(SEEDANCE_25_FLASH_MODEL, "1080p", 5)).toBeNull();
   });
 
   it("formats model names and aspect ratios", () => {
     expect(videoModelName(SEEDANCE_FLASH_MODEL)).toBe("Seedance 2.6 Flash");
     expect(videoModelName(SEEDANCE_PRO_MODEL)).toBe("Seedance 2.6");
+    expect(videoModelName(SEEDANCE_25_FLASH_MODEL)).toBe("Seedance 2.5 Flash");
+    expect(videoModelName(SEEDANCE_25_MODEL)).toBe("Seedance 2.5");
     expect(videoAspectOf("16:9")).toBe("16 / 9");
     expect(videoAspectOf("9:16")).toBe("9 / 16");
     expect(videoAspectOf("bad")).toBe("16 / 9");

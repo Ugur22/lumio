@@ -67,9 +67,9 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div role="group" aria-label="Video model" className="space-y-1">
+        <div role="group" aria-label="Video model" className="space-y-1 sm:col-span-2">
           <p className="text-[13px] font-medium">Model</p>
-          <div className="inline-flex rounded-lg border border-border bg-bg p-0.5">
+          <div className="inline-flex flex-wrap rounded-lg border border-border bg-bg p-0.5">
             {VIDEO_MODELS.map((m) => (
               <button
                 key={m.value}

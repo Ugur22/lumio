@@ -2,15 +2,21 @@ import type { NewProfileBody, Profile, VideoModel, VideoRatio, VideoResolution }
 
 export const SEEDANCE_FLASH_MODEL: VideoModel = "dreamina-seedance-2-6-flash-261215";
 export const SEEDANCE_PRO_MODEL: VideoModel = "dreamina-seedance-2-6-261215";
+export const SEEDANCE_25_FLASH_MODEL: VideoModel = "dreamina-seedance-2-5-flash-261115";
+export const SEEDANCE_25_MODEL: VideoModel = "dreamina-seedance-2-5-260628";
 
 export const VIDEO_MODELS: { value: VideoModel; label: string; shortLabel: string; note: string }[] = [
   { value: SEEDANCE_FLASH_MODEL, label: "Seedance 2.6 Flash", shortLabel: "2.6 Flash", note: "Faster & lower cost (480p–1080p)" },
   { value: SEEDANCE_PRO_MODEL, label: "Seedance 2.6", shortLabel: "2.6 Pro", note: "Highest quality (720p–1080p)" },
+  { value: SEEDANCE_25_FLASH_MODEL, label: "Seedance 2.5 Flash", shortLabel: "2.5 Flash", note: "Fast 2.5 tier (480p–720p)" },
+  { value: SEEDANCE_25_MODEL, label: "Seedance 2.5", shortLabel: "2.5", note: "Previous flagship (480p–1080p)" },
 ];
 
 export const RESOLUTIONS_FOR: Record<VideoModel, VideoResolution[]> = {
   [SEEDANCE_FLASH_MODEL]: ["480p", "720p", "1080p"],
   [SEEDANCE_PRO_MODEL]: ["720p", "1080p"],
+  [SEEDANCE_25_FLASH_MODEL]: ["480p", "720p"],
+  [SEEDANCE_25_MODEL]: ["480p", "720p", "1080p"],
 };
 
 export const VIDEO_RATIOS: { value: VideoRatio; label: string }[] = [
@@ -33,6 +39,11 @@ const RATES_PER_SEC: Record<string, number> = {
   [`${SEEDANCE_FLASH_MODEL}:1080p`]: 0.2,
   [`${SEEDANCE_PRO_MODEL}:720p`]: 0.244,
   [`${SEEDANCE_PRO_MODEL}:1080p`]: 0.602,
+  [`${SEEDANCE_25_FLASH_MODEL}:480p`]: 0.068,
+  [`${SEEDANCE_25_FLASH_MODEL}:720p`]: 0.152,
+  [`${SEEDANCE_25_MODEL}:480p`]: 0.103,
+  [`${SEEDANCE_25_MODEL}:720p`]: 0.231,
+  [`${SEEDANCE_25_MODEL}:1080p`]: 0.569,
 };
 
 export function videoPrice(model: VideoModel, resolution: VideoResolution, duration: number): number | null {
@@ -44,6 +55,8 @@ export function videoPrice(model: VideoModel, resolution: VideoResolution, durat
 export function videoModelName(model: string | null | undefined): string {
   if (model === SEEDANCE_FLASH_MODEL) return "Seedance 2.6 Flash";
   if (model === SEEDANCE_PRO_MODEL) return "Seedance 2.6";
+  if (model === SEEDANCE_25_FLASH_MODEL) return "Seedance 2.5 Flash";
+  if (model === SEEDANCE_25_MODEL) return "Seedance 2.5";
   return model ?? "Seedance 2.6";
 }
 

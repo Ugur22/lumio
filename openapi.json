@@ -99,7 +99,9 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628"
                 ],
                 "type": "string"
               },
@@ -942,7 +944,9 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628"
                 ],
                 "type": "string"
               },
@@ -2058,7 +2062,9 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628"
                 ],
                 "type": "string"
               },
@@ -2406,7 +2412,9 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628"
                 ],
                 "type": "string"
               },
@@ -2632,7 +2640,9 @@
             "default": "dreamina-seedance-2-6-flash-261215",
             "enum": [
               "dreamina-seedance-2-6-flash-261215",
-              "dreamina-seedance-2-6-261215"
+              "dreamina-seedance-2-6-261215",
+              "dreamina-seedance-2-5-flash-261115",
+              "dreamina-seedance-2-5-260628"
             ],
             "title": "Model",
             "type": "string"
