@@ -121,7 +121,7 @@ function CancelRunningButton({ chatId }: { chatId: string }) {
   const cancel = useMutation({
     mutationFn: () => api.cancelReply(chatId),
     onSuccess: () => {
-      useStream.getState().clear();
+      useStream.getState().drop(chatId);
       void qc.invalidateQueries({ queryKey: chatKey(chatId) });
     },
   });

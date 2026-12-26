@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { useNotifications } from "../store/notifications";
 import { useProposals } from "../store/proposals";
-import { useStream } from "../store/stream";
+import { isActiveStream, useStream } from "../store/stream";
 import type { AcceptVideoBody, Chat } from "../types";
 import { chatKey, visualsKey } from "./useChats";
 
@@ -14,14 +15,16 @@ export const animateKey = (chatId: string, imageId: string) => `${chatId}:anim:$
 export function useVideoActions(chatId: string) {
   const qc = useQueryClient();
   const working = useProposals((s) => Boolean(s.busy[chatId]));
-  const replying = useStream((s) => s.pending?.chatId === chatId && s.pending.status !== "error");
+  const replying = useStream((s) => isActiveStream(s.streams[chatId]));
 
   async function run(kind: "generating" | "skipping" | "writing", key: string, call: () => Promise<Chat>) {
     if (useProposals.getState().busy[chatId]) return;
     useProposals.setState((s) => ({ busy: { ...s.busy, [chatId]: true }, working: { ...s.working, [key]: kind }, errors: without(s.errors, key) }));
     try {
-      qc.setQueryData(chatKey(chatId), await call());
+      const updated = await call();
+      qc.setQueryData(chatKey(chatId), updated);
       useProposals.setState((s) => ({ edits: without(s.edits, key) }));
+      if (kind === "generating") useNotifications.getState().notifyReady(updated.id, updated.title, "Video ready");
     } catch (err) {
       useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));
       await qc.invalidateQueries({ queryKey: chatKey(chatId) });

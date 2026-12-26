@@ -10,6 +10,7 @@ import { VisualsPanel } from "./components/VisualsPanel";
 import { ProviderSwitcher } from "./components/ProviderSwitcher";
 import { FlashNotice } from "./components/FlashNotice";
 import { ProvidersDialog } from "./components/ProvidersDialog";
+import { ReadyToast } from "./components/ReadyToast";
 import { Sidebar } from "./components/Sidebar";
 import { StoryDialog, type StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
@@ -24,11 +25,14 @@ import { useTrial } from "./hooks/useTrial";
 import { useTheme } from "./hooks/useTheme";
 import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
+import { APP_NAME } from "./lib/brand";
 import type { Attachment } from "./lib/images";
 import { effectiveProfile } from "./lib/providers";
 import { isVideoEnabled } from "./lib/videos";
+import { pinChatToBottom } from "./lib/scrollMemory";
 import { isManaged, sendBlocked } from "./lib/trial";
-import { useStream } from "./store/stream";
+import { readyLabelFor, useNotifications } from "./store/notifications";
+import { isActiveStream, useStream } from "./store/stream";
 import type { ChatModelBody, ChatSummary } from "./types";
 
 export function App() {
@@ -38,6 +42,13 @@ export function App() {
 
   // The app opens on a blank chat; an older chat only opens when picked from the drawer.
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [draftKey, setDraftKey] = useState("draft:0");
+  const draftSeq = useRef(0);
+  const currentIdRef = useRef<string | null>(null);
+  currentIdRef.current = currentId;
+  const draftKeyRef = useRef(draftKey);
+  draftKeyRef.current = draftKey;
+  const streamKey = currentId ?? draftKey;
   const chat = useChat(currentId);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,7 +63,8 @@ export function App() {
   // A blank chat's model pick; not persisted, it only lives until the chat exists.
   const [pendingModel, setPendingModel] = useState<ChatModelBody | null>(null);
 
-  const pendingHere = useStream((s) => s.pending?.chatId === currentId);
+  const pendingHere = useStream((s) => Boolean(s.streams[streamKey]?.pending));
+  const sending = useStream((s) => isActiveStream(s.streams[streamKey]));
   // One Composer instance serves both layouts, so a draft survives the move to the bottom.
   const blank = !pendingHere && (currentId === null || (chat.isSuccess && chat.data.messages.length === 0));
 
@@ -93,13 +105,24 @@ export function App() {
   }, [fading]);
 
   useVisualViewport();
+  const unreadCount = useNotifications((s) => Object.keys(s.unread).length);
+  useEffect(() => useNotifications.getState().setActiveChat(currentId), [currentId]);
+  useEffect(() => {
+    if (list.isSuccess) useNotifications.getState().pruneUnread(list.data.map((c) => c.id));
+  }, [list.isSuccess, list.data]);
+  useEffect(() => {
+    document.title = unreadCount > 0 ? `(${unreadCount}) ${APP_NAME}` : APP_NAME;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [unreadCount]);
 
   const create = useCreateChat();
   const rename = useRenameChat();
   const remove = useDeleteChat();
   // No provider and no trial: the onboarding shows, and nothing can be sent until one exists.
   const locked = useEmptyKind() !== null;
-  const { send, stop, isPending: sending } = useStreamingSend({
+  const { send, stop } = useStreamingSend({
     blocked: locked,
     // Used up: the way forward is a provider of their own. Full for today needs nothing but the message.
     onTrialRefused: (failure) => failure.kind === "ended" && setSettingsOpen(true),
@@ -118,9 +141,13 @@ export function App() {
   const setChatModel = useSetChatModel();
 
   const select = (id: string | null) => {
-    useStream.getState().clearFailures();
-    useStream.getState().clearReasoning();
-    if (id !== currentId) setPendingModel(null);
+    const store = useStream.getState();
+    if (id !== currentId) {
+      store.clearSettled(streamKey);
+      setPendingModel(null);
+    }
+    if (currentId === null && !isActiveStream(store.streams[draftKey])) store.drop(draftKey);
+    if (id === null) setDraftKey(`draft:${++draftSeq.current}`);
     setCurrentId(id);
     setMenuOpen(false);
     if (id === null) composer.current?.focus();
@@ -129,8 +156,9 @@ export function App() {
   function onSend(content: string, attachments: Attachment[], web: boolean, illustrate: boolean, video = false) {
     // Starters and code actions send without passing the composer's own check.
     if (sendBlocked(trial, activeProfile)) return setSettingsOpen(true);
-    if (locked) return;
+    if (locked || sending) return;
     const chatId = currentId;
+    const draft = draftKey;
     const model = chatId === null ? (pendingModel ?? undefined) : undefined;
     send(
       chatId,
@@ -139,14 +167,28 @@ export function App() {
       web,
       illustrate,
       (saved) => {
-        // Only jump to the new chat if the user is still on the blank one.
-        setCurrentId((cur) => (chatId === null && cur === null ? saved.id : cur));
-        // Not if a newer pick was made while this send was in flight.
+        if (chatId === null && currentIdRef.current === null && draftKeyRef.current === draft) setCurrentId(saved.id);
         if (chatId === null) setPendingModel((cur) => (cur === model ? null : cur));
+        useNotifications.getState().notifyReady(saved.id, saved.title, readyLabelFor(saved));
       },
       model,
       activeProfile?.image_confirm,
       video,
+      {
+        draftKey: draft,
+        onCreated: (created) => {
+          if (currentIdRef.current === null && draftKeyRef.current === draft) setCurrentId(created.id);
+          setPendingModel((cur) => (cur === model ? null : cur));
+        },
+        onDropped: (droppedId) => {
+          if (currentIdRef.current === droppedId) {
+            setCurrentId(null);
+            setDraftKey(draft);
+          } else {
+            useStream.getState().drop(draft);
+          }
+        },
+      },
     );
   }
 
@@ -173,7 +215,14 @@ export function App() {
 
   function confirmDelete(c: ChatSummary) {
     setDeleting(null);
-    remove.mutate(c.id, { onSuccess: () => c.id === currentId && select(null) });
+    stop(c.id);
+    useNotifications.getState().clearChat(c.id);
+    remove.mutate(c.id, {
+      onSuccess: () => {
+        useStream.getState().drop(c.id);
+        if (c.id === currentId) select(null);
+      },
+    });
   }
 
   const title = currentId
@@ -276,11 +325,14 @@ export function App() {
         <header className="relative z-[5] flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 px-5 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] backdrop-blur max-[720px]:order-first max-[720px]:grid max-[720px]:grid-cols-[44px_1fr_44px] max-[720px]:gap-y-0 max-[720px]:border-b-0 max-[720px]:bg-bg max-[720px]:px-2.5 max-[720px]:pb-2 max-[720px]:pt-[calc(0.375rem+env(safe-area-inset-top,0px))] max-[720px]:backdrop-blur-none">
           <PressButton
             type="button"
-            aria-label="Open chats"
+            aria-label={unreadCount > 0 ? `Open chats (${unreadCount} unread)` : "Open chats"}
             onClick={() => setMenuOpen(true)}
-            className="flex items-center justify-center rounded-xl p-2 text-muted hover:bg-bubble focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[720px]:col-start-1 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text min-[721px]:hidden"
+            className="relative flex items-center justify-center rounded-xl p-2 text-muted hover:bg-bubble focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[720px]:col-start-1 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text min-[721px]:hidden"
           >
             <MenuIcon />
+            {unreadCount > 0 && (
+              <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-accent ring-2 ring-surface" />
+            )}
           </PressButton>
           <h1 title={title} className="min-w-0 flex-1 truncate font-display text-lg font-semibold max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:text-center max-[720px]:text-base">{title}</h1>
           {showHint && (!currentId || (visuals.data && !visuals.data.style.trim())) && (
@@ -309,6 +361,12 @@ export function App() {
           </div>
         </header>
         <FlashNotice onAddProvider={() => setSettingsOpen(true)} />
+        <ReadyToast
+          onOpen={(id) => {
+            pinChatToBottom(id);
+            select(id);
+          }}
+        />
         {loadError && (
           <div role="alert" className="px-5 py-2 text-warn-bar">
             Failed: {loadError.message}
@@ -318,6 +376,7 @@ export function App() {
           <MessageList
             messages={currentId ? (chat.data?.messages ?? []) : []}
             chatId={currentId}
+            streamKey={streamKey}
             onManage={() => setSettingsOpen(true)}
           />
         </CodeActionsContext.Provider>
@@ -353,7 +412,7 @@ export function App() {
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
             providerName={activeProfile?.name ?? null}
-            onStop={stop}
+            onStop={() => stop(streamKey)}
             onSend={onSend}
           />
         </animated.div>

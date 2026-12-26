@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { withSize } from "../lib/illustrations";
+import { useNotifications } from "../store/notifications";
 import { sceneKey, useProposals } from "../store/proposals";
-import { useStream } from "../store/stream";
+import { isActiveStream, useStream } from "../store/stream";
 import type { BrainstormAnswerBody, Chat, ProposedImage } from "../types";
 import { chatKey, visualsKey } from "./useChats";
 
@@ -12,7 +13,7 @@ const without = <T,>(record: Record<string, T>, key: string): Record<string, T> 
 export function useProposalActions(chatId: string) {
   const qc = useQueryClient();
   const working = useProposals((s) => Boolean(s.busy[chatId]));
-  const replying = useStream((s) => s.pending?.chatId === chatId && s.pending.status !== "error");
+  const replying = useStream((s) => isActiveStream(s.streams[chatId]));
 
   async function run(kind: "generating" | "skipping" | "writing", steps: { key: string; call: () => Promise<Chat>; settled?: () => void }[]) {
     if (useProposals.getState().busy[chatId]) return;
@@ -21,8 +22,10 @@ export function useProposalActions(chatId: string) {
       useProposals.setState((s) => ({ working: { ...s.working, [key]: kind }, errors: without(s.errors, key) }));
       let failed = false;
       try {
-        qc.setQueryData(chatKey(chatId), await call());
+        const updated = await call();
+        qc.setQueryData(chatKey(chatId), updated);
         useProposals.setState((s) => ({ edits: without(s.edits, key), sizes: without(s.sizes, key) }));
+        if (kind === "generating") useNotifications.getState().notifyReady(updated.id, updated.title, "Image ready");
       } catch (err) {
         failed = true;
         useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));

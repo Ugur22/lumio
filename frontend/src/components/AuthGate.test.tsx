@@ -32,7 +32,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
-  useStream.getState().clear();
+  useStream.getState().clearAll();
 });
 
 describe("AuthGate", () => {
@@ -175,7 +175,7 @@ describe("session loss and sign-out", () => {
     expect(signal?.aborted).toBe(false);
     act(() => useSession.getState().expire());
     expect(signal?.aborted).toBe(true);
-    await waitFor(() => expect(useStream.getState().pending).toBeNull());
+    await waitFor(() => expect(useStream.getState().streams).toEqual({}));
   });
 
   it("does not drop to login on a wrong login or a 400 from the password change", async () => {
@@ -203,7 +203,7 @@ describe("session loss and sign-out", () => {
     client.setQueryData(["profiles"], { profiles: [] });
     localStorage.setItem(`${USER_STORAGE_PREFIX}draft`, "private words");
     localStorage.setItem("theme", "dark");
-    useStream.getState().start("c1", "half-typed reply", []);
+    useStream.getState().start("c1", "c1", "half-typed reply", []);
     renderWithClient(
       <AuthGate>
         <Probe />
@@ -214,7 +214,7 @@ describe("session loss and sign-out", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: /sign out/i }));
     expect(await screen.findByRole("tab", { name: "Sign in" })).toBeTruthy();
     await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(0));
-    expect(useStream.getState().pending).toBeNull();
+    expect(useStream.getState().streams).toEqual({});
     expect(localStorage.getItem(`${USER_STORAGE_PREFIX}draft`)).toBeNull();
     expect(localStorage.getItem("theme")).toBe("dark");
     expect(screen.queryByText("alice")).toBeNull();

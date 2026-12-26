@@ -4,6 +4,9 @@ import { useDrawerSwipe } from "../hooks/useDrawerSwipe";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { Theme } from "../hooks/useTheme";
+import { useNotifications } from "../store/notifications";
+import { useProposals } from "../store/proposals";
+import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
 import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
@@ -218,6 +221,10 @@ function SheetAction({ danger, onClick, children }: { danger?: boolean; onClick:
 const iconBtn = `rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-bubble ${focusRing}`;
 
 function ChatRow({ chat, active, onOpen, onRename, onDelete, touch, onMore }: RowProps) {
+  const streaming = useStream((s) => isActiveStream(s.streams[chat.id]));
+  const proposing = useProposals((s) => Boolean(s.busy[chat.id]));
+  const ready = useNotifications((s) => Boolean(s.unread[chat.id]));
+  const busy = streaming || proposing;
   return (
     <div
       className={`group relative mx-1 my-0.5 flex h-9 items-center gap-0.5 rounded-lg pl-1.5 max-[720px]:my-0 max-[720px]:h-11 max-[720px]:rounded-xl max-[720px]:pl-2 pr-1.5 transition-colors ${
@@ -225,16 +232,30 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete, touch, onMore }: Ro
       }`}
     >
       <span aria-hidden="true" className={`h-5 w-[3px] flex-none rounded-full ${active ? "bg-accent" : "bg-transparent"}`} />
-      <ChatIcon size={16} className={`mx-1.5 flex-none ${active ? "text-accent" : "text-muted"}`} />
+      <ChatIcon size={16} className={`mx-1.5 flex-none ${active || ready ? "text-accent" : "text-muted"}`} />
       <Button variant="bare"
         type="button"
         onClick={() => onOpen(chat.id)}
         title={chat.title}
         aria-current={active ? "page" : undefined}
-        className={`flex-1 truncate rounded text-left ${active ? "font-medium" : ""} ${focusRing}`}
+        aria-busy={busy || undefined}
+        className={`flex-1 truncate rounded text-left ${ready && !active ? "font-semibold text-text" : active ? "font-medium" : ""} ${focusRing}`}
       >
         {chat.title}
       </Button>
+      {busy ? (
+        <span
+          aria-label="Generating"
+          title="Generating…"
+          className="mr-1.5 size-3 flex-none rounded-full border-2 border-accent/30 border-t-accent animate-spin motion-reduce:animate-none"
+        />
+      ) : ready ? (
+        <span
+          aria-label="Unread"
+          title="Ready — not opened yet"
+          className="unread-dot mr-1.5 size-2 flex-none rounded-full bg-accent"
+        />
+      ) : null}
       {touch ? (
         <PressButton
           type="button"

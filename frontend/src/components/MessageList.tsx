@@ -1,9 +1,10 @@
 import { animated, useSpring, useTrail } from "@react-spring/web";
-import { useEffect, useRef, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type Ref } from "react";
 import { match } from "ts-pattern";
 import { imageUrl, videoUrl } from "../api";
+import { scrollMemory } from "../lib/scrollMemory";
 import { thoughtOf } from "../lib/thinking";
-import { useStream } from "../store/stream";
+import { streamKeyFor, useStream } from "../store/stream";
 import type { IllustrationFailure, Message, SourceRef } from "../types";
 import { BookIcon, GlobeIcon, ImageIcon, LumioMark, PencilIcon } from "./icons";
 import { Button, PressButton } from "./ui";
@@ -13,6 +14,7 @@ import { Turn, type Reply } from "./Turn";
 interface Props {
   messages: Message[];
   chatId: string | null;
+  streamKey?: string;
   // Opens the Providers dialog from the first-run onboarding.
   onManage: () => void;
 }
@@ -25,33 +27,57 @@ const SUGGESTIONS = [
   { title: "Explain simply", text: "Explain a hard idea to me as if I'm new to it, with one concrete example.", send: false },
 ];
 
-export function MessageList({ messages, chatId, onManage }: Props) {
+export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
   const ref = useRef<HTMLElement>(null);
-  const stored = useStream((s) => s.pending);
-  const liveSources = useStream((s) => s.sources);
-  const liveNotes = useStream((s) => s.notes);
-  const liveQuery = useStream((s) => s.query);
-  const failures = useStream((s) => s.failures);
-  const failuresChatId = useStream((s) => s.failuresChatId);
-  const reasoning = useStream((s) => s.reasoning);
-  const reasoningChatId = useStream((s) => s.reasoningChatId);
-  const startedAt = useStream((s) => s.startedAt);
-  const textAt = useStream((s) => s.textAt);
-  // A reply still streaming for another chat must not show up here.
-  const pending = stored && stored.chatId === chatId ? stored : null;
+  const key = streamKey ?? streamKeyFor(chatId);
+  const entry = useStream((s) => s.streams[key]);
+  const pending = entry?.pending ?? null;
+  const liveSources = entry?.sources ?? [];
+  const liveNotes = entry?.notes ?? [];
+  const liveQuery = entry?.query ?? null;
+  const failures = entry?.failures ?? [];
+  const reasoning = entry?.reasoning ?? "";
+  const startedAt = entry?.startedAt ?? null;
+  const textAt = entry?.textAt ?? null;
 
   // Follow the stream only while the reader is at the bottom; scrolling up lets go.
   const stick = useRef(true);
+  const restoredFor = useRef<string | null>(null);
   const streaming = pending?.status === "streaming";
+  const turnCount = Math.ceil(messages.length / 2) + (pending ? 1 : 0);
+
+  // Restore saved reading position on chat switch (or jump straight to the bottom if none / previously at bottom).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (restoredFor.current === key) return;
+    if (turnCount === 0) {
+      restoredFor.current = null;
+      stick.current = true;
+      return;
+    }
+    const saved = scrollMemory.get(key);
+    if (!saved || saved.atBottom) {
+      stick.current = true;
+      el.scrollTop = el.scrollHeight;
+    } else {
+      stick.current = false;
+      el.scrollTop = Math.min(saved.top, el.scrollHeight);
+    }
+    restoredFor.current = key;
+  }, [key, turnCount]);
 
   // Not cancelled when a new token arrives: that would turn the once-per-frame throttle into a debounce and
   // the list would only follow the reply when tokens pause.
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useEffect(() => {
-    if (pending && pending.status !== "streaming") stick.current = true;
+    if (pending?.status === "thinking") {
+      stick.current = true;
+      scrollMemory.delete(key);
+    }
     const el = ref.current;
-    if (!el || !stick.current) return;
+    if (!el || !stick.current || restoredFor.current !== key) return;
     if (!streaming) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       return;
@@ -61,7 +87,7 @@ export function MessageList({ messages, chatId, onManage }: Props) {
       frame.current = 0;
       if (stick.current) el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
     });
-  }, [messages, pending, streaming]);
+  }, [key, messages, pending, streaming]);
 
   // The thinking block grows as reasoning streams in, and images load late, so the list's height changes without
   // `messages` or `pending` changing. Watching the content keeps the reader at the bottom through all of it.
@@ -114,15 +140,15 @@ export function MessageList({ messages, chatId, onManage }: Props) {
       sources: liveSources,
       notes: liveNotes,
       query: liveQuery,
-      failures: pending.chatId === failuresChatId ? failures : [],
+      failures,
     });
-  } else if (chatId && failuresChatId === chatId) {
+  } else if (chatId && failures.length > 0) {
     // The turn just sent is now saved; the notes stay on its reply until the next send or chat switch.
     const last = turns[turns.length - 1];
     if (last && last.reply.kind === "text") last.failures = failures.filter((f) => !f.id);
   }
   // The reasoning of the turn just sent stays folded on its reply until the next send or chat switch; it was never saved.
-  if (!pending && chatId && reasoningChatId === chatId) {
+  if (!pending && chatId && reasoning) {
     const last = turns[turns.length - 1];
     if (last && last.reply.kind === "text") last.reply = { ...last.reply, thought: thoughtOf(reasoning, startedAt, textAt) };
   }
@@ -133,8 +159,11 @@ export function MessageList({ messages, chatId, onManage }: Props) {
       data-image-bounds
       aria-live={streaming ? "off" : "polite"}
       onScroll={(e) => {
+        if (restoredFor.current !== key || turnCount === 0) return;
         const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        stick.current = atBottom;
+        scrollMemory.set(key, { top: el.scrollTop, atBottom });
       }}
       // Blank chat: the heading hugs the composer below instead of floating at the top.
       className={`relative flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 max-[720px]:px-4 [overflow-wrap:anywhere] ${turns.length === 0 ? "flex flex-col justify-end max-[720px]:justify-center" : ""}`}
