@@ -62,7 +62,8 @@ def test_current_turn_upload_passed_directly_to_seedream_in_direct_mode(api, sce
     user_img = messages[-2]["images"][0]
     gen_img = messages[-1]["images"][0]
 
-    assert "#1 (latest): a photo uploaded by the user" in vision_agent.seen[0][0]["content"]
+    assert "Pictures in this chat:" not in vision_agent.seen[0][0]["content"]
+    assert "#1 (latest): a photo uploaded by the user" in vision_agent.seen[0][-1]["content"][0]["text"]
     assert gen_img["edit_of"] == user_img["id"]
     assert IMAGE_REQUESTS[-1]["image"] == UPLOADED_DATA_URL
     assert IMAGE_REQUESTS[-1]["prompt"] == "turn this into watercolor"
@@ -82,7 +83,8 @@ def test_current_turn_upload_works_with_seedream_proposal_card_and_later_turns(a
 
     # Next turn still sees the uploaded photo as #1 and generated edit as #2.
     follow = vision_agent("[[image: edit #1: pencil sketch of the original photo]]", illustrate=True)
-    assert "#1: a photo uploaded by the user" in vision_agent.seen[-1][0]["content"]
+    assert "Pictures in this chat:" not in vision_agent.seen[-1][0]["content"]
+    assert "#1: a photo uploaded by the user" in vision_agent.seen[-1][-1]["content"]
     assert follow[-1]["images"][0]["edit_of"] == user_img["id"]
     assert IMAGE_REQUESTS[-1]["image"] == UPLOADED_DATA_URL
     assert GEN_SOURCE != UPLOADED_DATA_URL
@@ -93,7 +95,8 @@ def test_uploaded_photo_can_be_animated_via_directive_and_propose_endpoint(api, 
     user_img = messages[-2]["images"][0]
     vid = messages[-1]["videos"][0]
 
-    assert "#1 (latest): a photo uploaded by the user" in vision_agent.seen[0][0]["content"]
+    assert "Pictures in this chat:" not in vision_agent.seen[0][0]["content"]
+    assert "#1 (latest): a photo uploaded by the user" in vision_agent.seen[0][-1]["content"][0]["text"]
     assert vid["source_image"] == user_img["id"]
     req = vision_agent.ark.created[-1]
     assert req["ratio"] == "adaptive"

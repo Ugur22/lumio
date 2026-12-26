@@ -172,7 +172,8 @@ def test_chat_directive_can_animate_numbered_picture(api, linked_chat):
 
     client.chat.completions.create = fake_create
     msg = last(post(api, chat_id, content="Animate that picture", video=True, confirm_images=True))
-    assert "#1 (latest): A lantern on a dock" in seen[0][0]["content"]
+    assert "Pictures in this chat:" not in seen[0][0]["content"]
+    assert "#1 (latest): A lantern on a dock" in seen[0][-1]["content"]
     [offer] = msg["proposed_videos"]
     assert offer["source_image"] == ref.id and "gentle breeze sways the lantern" in offer["prompt"]
 

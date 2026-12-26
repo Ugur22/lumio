@@ -336,11 +336,13 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
                 query = web.rewrite_query(client, profile.model, story.recent_for(chat), body.content)
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
             brainstorms = bool(worker and worker.start_brainstorm)
+            listed = story.picture_list(chat, upload_refs) if (edits or want_video) else ""
             history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits, brainstorms))
-            message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
+            user_text = story.with_pictures(web.with_context(body.content, sources, notes), listed)
+            message = story.content_for(user_text, uploaded, profile.vision)
             history.append({"role": "user", "content": message})
             system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms, pending=upload_refs)
-            system = video_chat.with_video_system(system, chat, want_video, pictures_listed=bool(edits and all_pictures), pending=upload_refs)
+            system = video_chat.with_video_system(system, chat, want_video, pending=upload_refs)
             messages = [{"role": "system", "content": system}, *history]
             if profile.model in RECENT_ONLY_MODELS:
                 messages = [messages[0], *messages[1:][-RECENT_ONLY_COUNT:]]
