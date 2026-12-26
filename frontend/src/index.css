@@ -82,6 +82,18 @@ button,
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
+@keyframes unread-arrive {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 @keyframes caret-blink {
   50% {
     opacity: 0;
@@ -126,6 +138,9 @@ button,
       /* The gap is longer than the path, so no round cap shows before the pencil starts. */
       stroke-dasharray: 1 2;
       animation: scene-line 1.8s cubic-bezier(0.6, 0, 0.3, 1) both;
+    }
+    .unread-dot {
+      animation: unread-arrive 0.9s ease-out 1;
     }
     .scene-wash {
       animation: scene-wash 1.8s ease-out both;

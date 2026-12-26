@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Turn } from "../components/Turn";
 import type { TrialFailure } from "../lib/trial";
-import { useStream } from "../store/stream";
+import { DRAFT_KEY, useStream } from "../store/stream";
 import { json, mockFetch } from "../test/helpers";
 import { useStreamingSend } from "./useStreamingSend";
 import { trialKey } from "./useTrial";
@@ -14,7 +14,7 @@ import { trialKey } from "./useTrial";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  useStream.getState().clear();
+  useStream.getState().clearAll();
 });
 
 function setup(onTrialRefused?: (failure: TrialFailure) => void, blocked = false) {
@@ -22,11 +22,12 @@ function setup(onTrialRefused?: (failure: TrialFailure) => void, blocked = false
   client.setQueryData(trialKey, { enrolled: true, limit: 5, used: 2, remaining: 3, ended: false });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const hook = renderHook(() => useStreamingSend({ onTrialRefused, blocked }), { wrapper });
-  const send = () => act(() => hook.result.current.send("c1", "hello", [], false, false, () => undefined));
-  return { client, send };
+  const send = (chatId = "c1") => act(() => hook.result.current.send(chatId, "hello", [], false, false, () => undefined));
+  return { client, hook, send };
 }
 
-const pending = () => useStream.getState().pending;
+const pending = (key = "c1") => useStream.getState().streams[key]?.pending ?? null;
+const entry = (key = "c1") => useStream.getState().streams[key];
 const stale = (client: QueryClient) => client.getQueryState(trialKey)?.isInvalidated;
 
 describe("useStreamingSend and the free trial", () => {
@@ -95,8 +96,8 @@ describe("useStreamingSend reasoning and smoothing", () => {
     const { send } = setup();
     send();
     await waitFor(() => expect(pending()).toBeNull());
-    expect(useStream.getState()).toMatchObject({ reasoning: "The user wants a scene.", reasoningChatId: "c1" });
-    expect(useStream.getState().textAt).not.toBeNull();
+    expect(entry("c1")).toMatchObject({ reasoning: "The user wants a scene." });
+    expect(entry("c1")?.textAt).not.toBeNull();
   });
 
   it("starts the next send without the previous reasoning", async () => {
@@ -105,10 +106,10 @@ describe("useStreamingSend reasoning and smoothing", () => {
     const { send } = setup();
     send();
     await waitFor(() => expect(pending()).toBeNull());
-    expect(useStream.getState().reasoning).toBe("old thoughts");
+    expect(entry("c1")?.reasoning).toBe("old thoughts");
     mockFetch(() => json({ detail: "nope" }, 500));
     send();
-    expect(useStream.getState().reasoning).toBe("");
+    expect(entry("c1")?.reasoning).toBe("");
   });
 
   it("shows the whole buffered reply when done arrives, without waiting for the beat", async () => {
@@ -119,7 +120,7 @@ describe("useStreamingSend reasoning and smoothing", () => {
     const { send } = setup();
     send();
     await waitFor(() => expect(pending()).toBeNull());
-    expect(setReply).toHaveBeenLastCalledWith(reply);
+    expect(setReply).toHaveBeenLastCalledWith("c1", reply);
     setReply.mockRestore();
   });
 
@@ -148,10 +149,11 @@ describe("useStreamingSend reasoning and smoothing", () => {
     stream.enqueue(enc.encode(sse("delta", { text: "Half a " }) + sse("delta", { text: "sentence" })));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 10));
-    act(() => hook.result.current.stop());
-    expect(setReply).toHaveBeenLastCalledWith("Half a sentence");
+    act(() => hook.result.current.stop("c1"));
+    expect(setReply).toHaveBeenLastCalledWith("c1", "Half a sentence");
     setReply.mockRestore();
   });
+
   it("shows a neutral notice, not a failure, when the user stops before any text", async () => {
     const calls: string[] = [];
     mockFetch((url, init) => {
@@ -173,9 +175,9 @@ describe("useStreamingSend reasoning and smoothing", () => {
     const hook = renderHook(() => useStreamingSend(), { wrapper });
     act(() => hook.result.current.send(null, "hello", [], false, false, () => undefined));
     await waitFor(() => expect(calls).toContain("POST /api/chats/cnew/messages"));
-    act(() => hook.result.current.stop());
-    await waitFor(() => expect(useStream.getState().pending?.status).toBe("error"));
-    expect(useStream.getState().pending).toMatchObject({ notice: true, error: expect.stringMatching(/^Stopped/) });
+    act(() => hook.result.current.stop("cnew"));
+    await waitFor(() => expect(pending(DRAFT_KEY)?.status).toBe("error"));
+    expect(pending(DRAFT_KEY)).toMatchObject({ notice: true, error: expect.stringMatching(/^Stopped/) });
     expect(calls.indexOf("POST /api/chats/cnew/messages/cancel")).toBeGreaterThan(-1);
     expect(calls.indexOf("POST /api/chats/cnew/messages/cancel")).toBeLessThan(calls.indexOf("DELETE /api/chats/cnew"));
   });
@@ -199,6 +201,51 @@ describe("useStreamingSend reasoning and smoothing", () => {
     await userEvent.click(screen.getByRole("button", { name: "Stop running reply" }));
     await waitFor(() => expect(pending()).toBeNull());
     expect(fetcher).toHaveBeenCalledWith("/api/chats/c1/messages/cancel", expect.objectContaining({ method: "POST" }));
+  });
+});
+
+describe("useStreamingSend concurrent chats", () => {
+  it("streams two chats simultaneously and lets Stop cancel only one", async () => {
+    const streams: Record<string, ReadableStreamDefaultController<Uint8Array>> = {};
+    const enc = new TextEncoder();
+    mockFetch((url, init) => {
+      const m = /\/api\/chats\/(c\d+)\/messages$/.exec(String(url));
+      if (String(url).endsWith("/cancel")) return new Response(null, { status: 204 });
+      if (m) {
+        const id = m[1]!;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              streams[id] = c;
+              init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      return json({ id: "c1", messages: [], title: "t" });
+    });
+
+    const saved = vi.fn();
+    const { hook } = setup();
+    act(() => {
+      hook.result.current.send("c1", "first", [], false, false, saved);
+      hook.result.current.send("c2", "second", [], false, false, saved);
+    });
+    await waitFor(() => expect(streams.c1 && streams.c2).toBeTruthy());
+
+    // Stopping c1 leaves c2 running and able to finish cleanly.
+    act(() => hook.result.current.stop("c1"));
+    await waitFor(() => expect(pending("c1")?.status).toBe("error"));
+    expect(pending("c2")?.status).toBe("thinking");
+
+    const done2 = { id: "c2", messages: [{ role: "user", content: "second", sources: [], images: [] }, { role: "assistant", content: "Done 2", images: [] }], title: "second", usage: null, context: {} };
+    streams.c2!.enqueue(enc.encode(sse("delta", { text: "Done 2" }) + sse("done", done2)));
+    streams.c2!.close();
+
+    await waitFor(() => expect(pending("c2")).toBeNull());
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveBeenCalledWith(expect.objectContaining({ id: "c2" }));
   });
 });
 

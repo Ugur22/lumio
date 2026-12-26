@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ApiError } from "../api";
 import { createSmoother } from "../lib/smoother";
-import { useStream } from "../store/stream";
+import { DRAFT_KEY, useStream } from "../store/stream";
 import type { Attachment } from "../lib/images";
 import { trialFailure, type TrialFailure } from "../lib/trial";
 import type { Chat, ChatModelBody } from "../types";
@@ -14,130 +14,179 @@ interface Options {
   blocked?: boolean;
 }
 
+export interface SendExtras {
+  draftKey?: string;
+  onCreated?: (chat: Chat) => void;
+  onDropped?: (chatId: string) => void;
+}
+
+interface ActiveRun {
+  key: string;
+  controller: AbortController;
+  smoother: ReturnType<typeof createSmoother>;
+  streamed: string;
+  reasoned: string;
+  frame: number;
+}
+
 export function useStreamingSend({ onTrialRefused, blocked = false }: Options = {}) {
   const refusing = useRef(blocked);
   refusing.current = blocked;
   const refused = useRef(onTrialRefused);
   refused.current = onTrialRefused;
-  const { mutate, isPending } = useSendMessage();
-  const abort = useRef<AbortController | null>(null);
-  const streamed = useRef("");
-  const reasoned = useRef("");
-  const frame = useRef(0);
-
-  // Text is released on a fixed beat instead of as it arrives; each release is one store update, so markdown
-  // is parsed at most once per beat.
-  const [smoother] = useState(() =>
-    createSmoother((chunk) => {
-      streamed.current += chunk;
-      useStream.getState().setReply(streamed.current);
-    }),
-  );
-
-  // Reasoning is not smoothed, but it can arrive faster than frames, so it is applied once per frame.
-  const flushReasoning = useCallback(() => {
-    cancelAnimationFrame(frame.current);
-    frame.current = 0;
-    if (!reasoned.current) return;
-    const text = reasoned.current;
-    reasoned.current = "";
-    useStream.getState().addReasoning(text);
-  }, []);
-
-  const onReasoning = useCallback(
-    (text: string) => {
-      reasoned.current += text;
-      if (!frame.current) frame.current = requestAnimationFrame(flushReasoning);
-    },
-    [flushReasoning],
-  );
-
-  // Whatever is still buffered goes out at once, so what is shown matches what the server saves.
-  const endStream = useCallback(() => {
-    smoother.flush();
-    flushReasoning();
-    abort.current = null;
-  }, [smoother, flushReasoning]);
-
-  const onDelta = useCallback((text: string) => smoother.push(text), [smoother]);
+  const sendMessage = useSendMessage();
+  const runs = useRef(new Map<string, ActiveRun>());
 
   const send = useCallback(
-    (chatId: string | null, content: string, attachments: Attachment[], web: boolean, illustrate: boolean, onSaved: (chat: Chat) => void, model?: ChatModelBody, confirm = false, video = false) => {
+    (
+      chatId: string | null,
+      content: string,
+      attachments: Attachment[],
+      web: boolean,
+      illustrate: boolean,
+      onSaved: (chat: Chat) => void,
+      model?: ChatModelBody,
+      confirm = false,
+      video = false,
+      extras?: SendExtras,
+    ) => {
       // Not a failure: the composer and tiles are already locked, so this only catches paths that slip past them.
       if (refusing.current) return;
+      const initialKey = chatId ?? extras?.draftKey ?? DRAFT_KEY;
+      if (runs.current.has(initialKey)) return;
+
       const controller = new AbortController();
-      abort.current = controller;
-      streamed.current = "";
-      reasoned.current = "";
-      smoother.cancel();
+      // Text is released on a fixed beat instead of as it arrives; each release is one store update, so markdown
+      // is parsed at most once per beat.
+      const run: ActiveRun = {
+        key: initialKey,
+        controller,
+        smoother: createSmoother((chunk) => {
+          run.streamed += chunk;
+          useStream.getState().setReply(run.key, run.streamed);
+        }),
+        streamed: "",
+        reasoned: "",
+        frame: 0,
+      };
+      runs.current.set(initialKey, run);
+
+      // Reasoning is not smoothed, but it can arrive faster than frames, so it is applied once per frame.
+      const flushReasoning = () => {
+        cancelAnimationFrame(run.frame);
+        run.frame = 0;
+        if (!run.reasoned) return;
+        const text = run.reasoned;
+        run.reasoned = "";
+        useStream.getState().addReasoning(run.key, text);
+      };
+
+      const onReasoning = (text: string) => {
+        run.reasoned += text;
+        if (!run.frame) run.frame = requestAnimationFrame(flushReasoning);
+      };
+
+      // Whatever is still buffered goes out at once, so what is shown matches what the server saves.
+      const endStream = () => {
+        run.smoother.flush();
+        flushReasoning();
+        if (runs.current.get(run.key) === run) runs.current.delete(run.key);
+      };
+
       useStream.getState().start(
+        initialKey,
         chatId,
         content,
         attachments.map((a) => a.preview),
         illustrate,
         confirm,
       );
-      mutate(
-        {
-          chatId,
-          content,
-          images: attachments.map((a) => a.upload),
-          web,
-          illustrate,
-          video,
-          model,
-          signal: controller.signal,
-          onDelta,
-          onReasoning,
-          onSources: useStream.getState().setSources,
-          onIllustrationFailed: useStream.getState().addFailure,
+
+      void sendMessage({
+        chatId,
+        content,
+        images: attachments.map((a) => a.upload),
+        web,
+        illustrate,
+        video,
+        model,
+        signal: controller.signal,
+        onCreated: (created) => {
+          if (runs.current.get(run.key) === run) {
+            runs.current.delete(run.key);
+            runs.current.set(created.id, run);
+          }
+          const prevKey = run.key;
+          run.key = created.id;
+          useStream.getState().bind(prevKey, created.id, created.id);
+          extras?.onCreated?.(created);
         },
-        {
-          onSuccess: (saved) => {
-            endStream();
-            useStream.getState().settleFailures(saved.id);
-            useStream.getState().settleReasoning(saved.id);
-            useStream.getState().clear();
-            onSaved(saved);
-          },
-          onError: (err) => {
-            endStream();
-            // Stopping before any text arrives surfaces as an abort error; that is the user's choice, not a failure.
-            if (controller.signal.aborted) {
-              useStream.getState().fail("Stopped. Nothing was generated.", true);
-              return;
-            }
-            const trial = trialFailure(err);
-            if (trial) {
-              useStream.getState().fail(trial.message, true);
-              refused.current?.(trial);
-              return;
-            }
-            const busy = err instanceof ApiError && err.status === 409 && /already being generated/i.test(err.message);
-            useStream.getState().fail(err.message, false, busy);
-          },
+        onDropped: (droppedId) => {
+          if (runs.current.get(run.key) === run) {
+            runs.current.delete(run.key);
+            runs.current.set(initialKey, run);
+          }
+          run.key = initialKey;
+          useStream.getState().bind(droppedId, initialKey, null);
+          extras?.onDropped?.(droppedId);
+        },
+        onDelta: (text) => run.smoother.push(text),
+        onReasoning,
+        onSources: (sources, notes, query) => useStream.getState().setSources(run.key, sources, notes, query),
+        onIllustrationFailed: (failure) => useStream.getState().addFailure(run.key, failure),
+      }).then(
+        (saved) => {
+          endStream();
+          if (run.key !== saved.id) {
+            useStream.getState().bind(run.key, saved.id, saved.id);
+            run.key = saved.id;
+          }
+          useStream.getState().clear(run.key);
+          onSaved(saved);
+        },
+        (err: Error) => {
+          endStream();
+          // Stopping before any text arrives surfaces as an abort error; that is the user's choice, not a failure.
+          if (controller.signal.aborted) {
+            useStream.getState().fail(run.key, "Stopped. Nothing was generated.", true);
+            return;
+          }
+          const trial = trialFailure(err);
+          if (trial) {
+            useStream.getState().fail(run.key, trial.message, true);
+            refused.current?.(trial);
+            return;
+          }
+          const busy = err instanceof ApiError && err.status === 409 && /already being generated/i.test(err.message);
+          useStream.getState().fail(run.key, err.message, false, busy);
         },
       );
     },
-    [mutate, onDelta, onReasoning, endStream, smoother],
+    [sendMessage],
   );
 
   // Stop flushes buffered text and aborts the stream; useSendMessage awaits /messages/cancel before cleanup.
-  const stop = useCallback(() => {
-    smoother.flush();
-    abort.current?.abort();
-  }, [smoother]);
+  const stop = useCallback((key?: string) => {
+    const targets = key !== undefined ? [runs.current.get(key)].filter((r): r is ActiveRun => Boolean(r)) : Array.from(runs.current.values());
+    for (const run of targets) {
+      run.smoother.flush();
+      run.controller.abort();
+    }
+  }, []);
 
-  // Leaving the app (sign-out, a lost session) ends a stream in flight instead of letting it write into a store
+  // Leaving the app (sign-out, a lost session) ends streams in flight instead of letting them write into a store
   // that now belongs to the next screen.
   useEffect(
     () => () => {
-      abort.current?.abort();
-      smoother.cancel();
-      cancelAnimationFrame(frame.current);
+      for (const run of runs.current.values()) {
+        run.controller.abort();
+        run.smoother.cancel();
+        cancelAnimationFrame(run.frame);
+      }
+      runs.current.clear();
     },
-    [smoother],
+    [],
   );
 
-  return { send, stop, isPending };
+  return { send, stop };
 }

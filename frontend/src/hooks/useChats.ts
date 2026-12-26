@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { profilesKey } from "./useProfiles";
@@ -92,6 +93,8 @@ interface SendVars {
   video?: boolean;
   model?: ChatModelBody;
   signal: AbortSignal;
+  onCreated?: (chat: Chat) => void;
+  onDropped?: (chatId: string) => void;
   onDelta: (text: string) => void;
   onReasoning: (text: string) => void;
   onSources: (sources: SourceRef[], notes: string[], query: string | null) => void;
@@ -109,29 +112,68 @@ async function savedAfterStop(id: string, knownCount: number): Promise<Chat> {
 }
 
 // The chat file is created lazily so "New chat" never leaves empty files behind.
+// Returns a plain async sender instead of useMutation so concurrent chats never share a single mutation slot.
 export function useSendMessage() {
   const qc = useQueryClient();
-  return useMutation<SentChat, Error, SendVars>({
-    mutationFn: async ({ chatId, content, images, web, illustrate, video = false, model, signal, onDelta, onReasoning, onSources, onIllustrationFailed }) => {
-      const id = chatId ?? (await api.createChat()).id;
-      if (signal.aborted) {
-        if (chatId === null) await api.deleteChat(id).catch(() => undefined);
-        throw new DOMException("aborted", "AbortError");
-      }
-      // Chats are created before the first message, so the pick is stored with its own call.
-      if (chatId === null && model) {
-        try {
-          await api.setChatModel(id, model);
-        } catch (err) {
-          await api.deleteChat(id).catch(() => undefined);
-          throw err;
+  return useCallback(
+    async ({
+      chatId,
+      content,
+      images,
+      web,
+      illustrate,
+      video = false,
+      model,
+      signal,
+      onCreated,
+      onDropped,
+      onDelta,
+      onReasoning,
+      onSources,
+      onIllustrationFailed,
+    }: SendVars): Promise<SentChat> => {
+      const finish = (sent: SentChat): SentChat => {
+        const { context, trial, ...chat } = sent;
+        // A reply the trial paid for moves the count; the last one also ends the trial, which changes what Providers allows.
+        if (trial) {
+          void qc.invalidateQueries({ queryKey: trialKey });
+          if (trial.remaining <= 0) void qc.invalidateQueries({ queryKey: profilesKey });
         }
+        qc.setQueryData(chatKey(chat.id), chat);
+        void qc.invalidateQueries({ queryKey: visualsKey(chat.id) });
+        if (context) qc.setQueryData(contextKey(chat.id), context);
+        else void qc.invalidateQueries({ queryKey: contextKey(chat.id) });
+        void qc.invalidateQueries({ queryKey: chatsKey });
+        return sent;
+      };
+
+      let created: Chat | null = null;
+      if (chatId === null) {
+        created = await api.createChat();
+        if (signal.aborted) {
+          await api.deleteChat(created.id).catch(() => undefined);
+          throw new DOMException("aborted", "AbortError");
+        }
+        // Chats are created before the first message, so the pick is stored with its own call.
+        if (model) {
+          try {
+            created = await api.setChatModel(created.id, model);
+          } catch (err) {
+            await api.deleteChat(created.id).catch(() => undefined);
+            throw err;
+          }
+        }
+        qc.setQueryData(chatKey(created.id), created);
+        void qc.invalidateQueries({ queryKey: chatsKey });
+        onCreated?.(created);
       }
+
+      const id = chatId ?? created!.id;
       await whenIdle(id, signal);
       const knownCount = chatId === null ? 0 : (qc.getQueryData<Chat>(chatKey(id))?.messages.length ?? 0);
       let received = false;
       try {
-        return await api.sendMessage(id, content, {
+        const sent = await api.sendMessage(id, content, {
           images,
           web,
           illustrate,
@@ -145,37 +187,29 @@ export function useSendMessage() {
             onDelta(text);
           },
         });
+        return finish(sent);
       } catch (err) {
         if (signal.aborted) {
           // Cancel on the server before polling for a partial save or deleting a brand-new chat.
           await api.cancelReply(id).catch(() => undefined);
           // Stopped before any text arrived: nothing was saved, same as a failure.
-          if (received) return await savedAfterStop(id, knownCount);
+          if (received) return finish(await savedAfterStop(id, knownCount));
         }
         // Drop the chat we just created so a failed first send leaves no empty file.
-        if (chatId === null) await api.deleteChat(id).catch(() => undefined);
+        if (created) {
+          await api.deleteChat(id).catch(() => undefined);
+          qc.removeQueries({ queryKey: chatKey(id) });
+          onDropped?.(id);
+        }
+        // A 402 means the count we show is behind the server's.
+        if (trialFailure(err)?.kind === "ended") {
+          void qc.invalidateQueries({ queryKey: trialKey });
+          void qc.invalidateQueries({ queryKey: profilesKey });
+        }
+        void qc.invalidateQueries({ queryKey: chatsKey });
         throw err;
       }
     },
-    onSuccess: ({ context, trial, ...chat }) => {
-      // A reply the trial paid for moves the count; the last one also ends the trial, which changes what Providers allows.
-      if (trial) {
-        void qc.invalidateQueries({ queryKey: trialKey });
-        if (trial.remaining <= 0) void qc.invalidateQueries({ queryKey: profilesKey });
-      }
-      qc.setQueryData(chatKey(chat.id), chat);
-      void qc.invalidateQueries({ queryKey: visualsKey(chat.id) });
-      if (context) qc.setQueryData(contextKey(chat.id), context);
-      else void qc.invalidateQueries({ queryKey: contextKey(chat.id) });
-      return qc.invalidateQueries({ queryKey: chatsKey });
-    },
-    onError: (err) => {
-      // A 402 means the count we show is behind the server's.
-      if (trialFailure(err)?.kind === "ended") {
-        void qc.invalidateQueries({ queryKey: trialKey });
-        void qc.invalidateQueries({ queryKey: profilesKey });
-      }
-      return qc.invalidateQueries({ queryKey: chatsKey });
-    },
-  });
+    [qc],
+  );
 }

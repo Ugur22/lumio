@@ -43,7 +43,7 @@ VIDEO_NOTE = (
     "4,000 characters, always closed with ]]."
 )
 ANIMATE_NOTE = (
-    "To animate an existing picture from the list below, write [[video: animate #N: <motion, camera movement, and sound>]] "
+    "To animate an existing picture from the <pictures_in_chat> list, write [[video: animate #N: <motion, camera movement, and sound>]] "
     "instead, with N from the list."
 )
 NO_VIDEO_NOTE = (
@@ -174,15 +174,11 @@ def with_video_system(
     chat: Chat,
     want_video: bool,
     *,
-    pictures_listed: bool = False,
     pending: list[ImageRef] | tuple[ImageRef, ...] = (),
 ) -> str:
-    listed = story.picture_list(chat, pending) if want_video else ""
-    note = system_note(chat, want_video, bool(listed))
-    if not note:
-        return system
-    extra = f"{note}\n\nPictures in this chat:\n{listed}" if listed and not pictures_listed else note
-    return f"{system}\n\n{extra}"
+    has_pictures = bool(story.pictures(chat, pending)) if want_video else False
+    note = system_note(chat, want_video, has_pictures)
+    return f"{system}\n\n{note}" if note else system
 
 
 class VideoDirectiveFilter:
