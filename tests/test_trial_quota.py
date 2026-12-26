@@ -38,6 +38,7 @@ def test_the_trial_profile_is_listed_as_managed_and_keyless(idp):
         "managed": True, "key_store": p["key_store"],
         "image_only": False, "image_on_request": False, "image_key_profile": "", "image_provider": "profile", "profile_image_model": None, "modelark_configured": False,
         "image_budget": 0, "image_confirm": True, "scene_writer": "", "scene_writer_model": "", "image_moderation": "low", "image_size": "1024x1024", "image_warning": None,
+        "video_only": False, "video_provider": "none", "video_model": None, "video_resolution": "720p", "video_ratio": "16:9", "video_duration": 5, "video_audio": True, "video_key_profile": "",
     }  # fmt: skip
     assert TRIAL_KEY not in res.text and not (TRIAL_KEY[-4:] in res.text)
 

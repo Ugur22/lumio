@@ -11,7 +11,7 @@ from openai import OpenAI, OpenAIError
 
 import profile_store
 import secret_store
-from app import auth, illustration, providers, runtime
+from app import auth, illustration, providers, runtime, video
 from app.logs import log
 from models import (
     LOCAL_HOSTS,
@@ -54,10 +54,18 @@ def view(profile: Profile, user: UserView, mine: list[Profile]) -> ProfileView:
     if providers.is_trial(profile):
         return ProfileView(**profile.model_dump(), configured=True, last4=None, source="server", managed=True, key_store=secret_store.store_kind())
     key, source = profile_store.resolve_key(runtime.settings, user, profile)
+    if profile.video_only:
+        vkey = video.video_key(profile, user, mine)
+        configured = vkey is not None
+        shared = bool(profile.video_key_profile)
+        last4 = None if shared else (key[-4:] if key and len(key) >= 12 else None)
+        return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=None if shared else source,
+                           key_store=secret_store.store_kind(), modelark_configured=configured)
     configured = key is not None or not profile.needs_key
     last4 = key[-4:] if key and len(key) >= 12 else None
+    has_ark = bool(key if profile.image_only else illustration.modelark_key(profile, user, mine) or (profile.video_provider == "modelark" and video.video_key(profile, user, mine)))
     return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind(),
-                       modelark_configured=bool(key if profile.image_only else illustration.modelark_key(profile, user, mine)))
+                       modelark_configured=has_ark)
 
 
 def listing(user: UserView, store=None) -> ProfileList:
@@ -94,6 +102,24 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
     ark_key = body.modelark_key.get_secret_value().strip() if has_key(body.modelark_key) else None
     if any(len(value) > 512 for value in (key, ark_key) if value):
         raise HTTPException(422, "Enter a valid API key")
+    if profile.video_only:
+        video.pin_video_only(profile)
+        key, ark_key = key or ark_key, None
+        if key:
+            profile.video_key_profile = ""
+        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration)
+        vkey = key or video.video_key(profile, user, store.profiles)
+        if not vkey:
+            raise HTTPException(422, "Enter your ModelArk API key.")
+        warning = video.verify_modelark_key(vkey, profile.video_model)
+        if profile.video_key_profile:
+            secret_store.delete_key(profile_store.profile_account(user, profile.id))
+        store_key(profile_store.profile_account(user, profile.id), key)
+        profile_store.save_store(runtime.settings, user, store)
+        result = listing(user, store)
+        if warning:
+            providers.find_profile(result, profile.id).image_warning = warning
+        return result
     new_image_key, where = ark_key, " under Illustrations"
     if profile.image_only:
         illustration.pin_image_only(profile)
@@ -111,11 +137,12 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
         if not image_key:
             raise HTTPException(422, f"Enter your ModelArk API key{where}.")
     else:
-        if ark_key:
+        if ark_key and profile.video_provider != "modelark":
             raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
         if providers.is_venice(profile) and profile.image_size not in illustration.VENICE_SIZES:
             raise HTTPException(422, "Venice supports sizes up to 1792×1024 (16:9).")
         profile.profile_image_model = None
+        profile.image_key_profile = ""
     warning = None
     if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
         if not direct:
@@ -126,6 +153,22 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
             log.warning("Image model list unavailable for profile %s", profile.id)
         elif profile.image_model not in models:
             raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model not found in this provider’s image catalog."}])
+    if profile.video_provider == "modelark":
+        if profile.video_model not in video.SEEDANCE_MODELS:
+            profile.video_model = video.SEEDANCE_FLASH_MODEL
+        if profile.video_resolution not in video.RESOLUTIONS_FOR[profile.video_model]:
+            profile.video_resolution = "720p"
+        if ark_key:
+            profile.video_key_profile = ""
+        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration)
+        vkey = ark_key or video.video_key(profile, user, store.profiles)
+        if not vkey:
+            raise HTTPException(422, "Enter your ModelArk API key under Videos.")
+        vwarning = video.verify_modelark_key(vkey, profile.video_model)
+        if vwarning:
+            warning = f"{warning} {vwarning}" if warning else vwarning
+    else:
+        profile.video_key_profile = ""
     store_key(profile_store.profile_account(user, profile.id), key)
     if ark_key:
         store_key(profile_store.modelark_account(user, profile.id), ark_key)
@@ -185,6 +228,8 @@ def delete_profile(profile_id: ProfileId, user: CurrentUser):
     for other in store.profiles:
         if other.image_key_profile == profile_id:
             other.image_key_profile = ""
+        if other.video_key_profile == profile_id:
+            other.video_key_profile = ""
     if store.active == profile_id:
         store.active = store.profiles[0].id if store.profiles else None
     secret_store.delete_key(profile_store.profile_account(user, profile_id))
@@ -247,9 +292,9 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
         profile = providers.find_profile(profile_store.load_store(runtime.settings, user), body.profile_id)
         if runtime.settings.deployed and not has_key(body.key):
             refuse_key_redirect(profile, base_url)
-        base_url = profile.base_url if profile.image_only else base_url or profile.base_url
+        base_url = profile.base_url if (profile.image_only or profile.video_only) else base_url or profile.base_url
         needs_key = profile.needs_key
-        key = key or profile_store.resolve_key(runtime.settings, user, profile)[0]
+        key = key or (video.video_key(profile, user) if profile.video_only else profile_store.resolve_key(runtime.settings, user, profile)[0])
     if not base_url:
         raise HTTPException(422, "Enter a base URL")
     if key is None and needs_key:

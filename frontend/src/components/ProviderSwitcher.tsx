@@ -22,6 +22,7 @@ interface Props {
 }
 
 const IMAGE_ONLY = "Each message becomes a picture. Switch to another provider to chat.";
+const VIDEO_ONLY = "Each message becomes a video. Switch to another provider to chat.";
 
 export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManage }: Props) {
   const { data } = useProfiles();
@@ -73,7 +74,7 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
     onPickWithWindows: pick,
     onManage,
   };
-  const chipModel = active.image_only ? "Images only" : modelProps.current;
+  const chipModel = active.image_only ? "Images only" : active.video_only ? "Videos only" : modelProps.current;
   const providerSelect = (
     <Select
       variant="compact"
@@ -115,6 +116,8 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
               <p className="text-[13px]">The free trial uses {active.model}. You can pick a model once you add your own provider.</p>
             ) : active.image_only ? (
               <p className="text-[13px]">{IMAGE_ONLY}</p>
+            ) : active.video_only ? (
+              <p className="text-[13px]">{VIDEO_ONLY}</p>
             ) : (
               <InlineModelPicker
                 {...modelProps}
@@ -151,6 +154,10 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
         </span>
       ) : active.image_only ? (
         <span className="truncate" title={IMAGE_ONLY}>
+          {chipModel}
+        </span>
+      ) : active.video_only ? (
+        <span className="truncate" title={VIDEO_ONLY}>
           {chipModel}
         </span>
       ) : (

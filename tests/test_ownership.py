@@ -73,7 +73,7 @@ def call(client, method, template, body, chat_id, image_id="f" * 32):
 
 def test_every_chat_route_is_covered():
     actual = {
-        (method.upper(), path.replace("{chat_id}", "{c}").replace("{image_id}", "{i}"))
+        (method.upper(), path.replace("{chat_id}", "{c}").replace("{image_id}", "{i}").replace("{video_id}", "{i}"))
         for path, ops in server.app.openapi()["paths"].items()
         if "{chat_id}" in path
         for method in ops

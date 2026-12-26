@@ -1,5 +1,5 @@
 import { Tip, toolBase, toolOff, toolOn } from "./ComposerParts";
-import { GlobeIcon, PaperclipIcon, BrushIcon } from "./icons";
+import { GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
 import { PressButton } from "./ui";
 
 interface Props {
@@ -8,13 +8,16 @@ interface Props {
   illustrate: boolean;
   onIllustrate: () => void;
   canIllustrate: boolean;
+  video?: boolean;
+  onVideo?: () => void;
+  canVideo?: boolean;
   vision: boolean;
   unsupported: string;
   locked: boolean;
   onAttach: () => void;
 }
 
-export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, vision, unsupported, locked, onAttach }: Props) {
+export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, video = false, onVideo, canVideo = false, vision, unsupported, locked, onAttach }: Props) {
   return (
     <>
       <div className="group/tip flex-none">
@@ -58,6 +61,29 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
             {illustrate
               ? "Replies can include pictures. It stays on for every chat in this browser until you click to turn it off."
               : "Lets the model add pictures to its replies, and stays on until you turn it off. Each picture is a separate image request to your provider."}
+          </Tip>
+        </div>
+      )}
+      {canVideo && onVideo && (
+        <div className="group/tip flex-none">
+          <PressButton
+            type="button"
+            aria-pressed={video}
+            disabled={locked}
+            aria-label="Create videos from replies"
+            aria-describedby="video-tip"
+            onClick={onVideo}
+            hover={1.04}
+            press={0.94}
+            className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${video ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
+          >
+            <VideoIcon />
+            {video && <span className="text-[13px] font-medium">Video on</span>}
+          </PressButton>
+          <Tip id="video-tip" title={video ? "Videos are on" : "Create videos from replies"}>
+            {video
+              ? "When you ask for a video, the chat model writes the prompt and drops a confirmation card for Seedance."
+              : "Lets the chat model write video prompts for Seedance 2.6 when you ask for a video, showing a confirmation card first."}
           </Tip>
         </div>
       )}

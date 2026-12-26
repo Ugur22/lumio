@@ -78,8 +78,9 @@ def is_trial(profile: Profile) -> bool:
 
 
 def require_chat_model(profile: Profile, purpose: str) -> None:
-    if profile.image_only:
-        raise HTTPException(409, f"{profile.name} only makes pictures. Switch this chat to a chat provider to {purpose}.")
+    if profile.image_only or profile.video_only:
+        kind = "pictures" if profile.image_only else "videos"
+        raise HTTPException(409, f"{profile.name} only makes {kind}. Switch this chat to a chat provider to {purpose}.")
 
 
 def active_profile(user: UserView) -> Profile:

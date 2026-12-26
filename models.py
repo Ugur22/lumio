@@ -7,21 +7,14 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, field_validator, model_validator
 
 from api_model import ApiModel as ApiModel
-from models_accounts import ExchangeBody as ExchangeBody
-from models_accounts import InviteCheck as InviteCheck
-from models_accounts import InviteCheckBody as InviteCheckBody
-from models_accounts import InviteCreate as InviteCreate
-from models_accounts import InviteCreated as InviteCreated
-from models_accounts import InviteItem as InviteItem
-from models_accounts import LOCAL_USER as LOCAL_USER
-from models_accounts import LoginBody as LoginBody
-from models_accounts import Password as Password
-from models_accounts import PasswordChange as PasswordChange
-from models_accounts import RegisterBody as RegisterBody
-from models_accounts import TokenLogin as TokenLogin
-from models_accounts import TrialStatus as TrialStatus
-from models_accounts import UserView as UserView
-from models_accounts import Username as Username
+from models_accounts import (  # noqa: F401
+    LOCAL_USER, ExchangeBody, InviteCheck, InviteCheckBody, InviteCreate, InviteCreated,
+    InviteItem, LoginBody, Password, PasswordChange, RegisterBody, TokenLogin, TrialStatus, UserView, Username,
+)
+from models_videos import (  # noqa: F401
+    SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, AcceptVideo, FailedVideo, ProposedVideo,
+    RedoVideoRequest, VideoMediaType, VideoModel, VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
+)
 from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS
 from models_visuals import AcceptImage as AcceptImage
 from models_visuals import Appearance as Appearance
@@ -122,6 +115,9 @@ class Message(ApiModel):
     images: list[ImageRef] = []
     failed_images: list[FailedImage] = []
     proposed_images: list[ProposedImage] = []
+    videos: list[VideoRef] = []
+    failed_videos: list[FailedVideo] = []
+    proposed_videos: list[ProposedVideo] = []
     system_note: str | None = None
     brainstorm: Brainstorm | None = None
     # Web pages the reply was based on; kept on the user message so later turns can reuse them.
@@ -204,7 +200,7 @@ def blank_to_none(v):
     return None if isinstance(v, str) and not v.strip() else v.strip() if isinstance(v, str) else v
 
 
-class Profile(IllustrationSettings):
+class Profile(IllustrationSettings, VideoSettings):
     id: str
     name: str = Field(min_length=1, max_length=60)
     base_url: str
@@ -218,6 +214,7 @@ class Profile(IllustrationSettings):
     # Model for POST /images/generations; None means the provider can't illustrate replies.
     image_model: str | None = Field(default=None, max_length=120)
     image_only: bool = False
+    video_only: bool = False
 
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
@@ -257,7 +254,7 @@ class ProfileList(ApiModel):
     profiles: list[ProfileView]
 
 
-class NewProfile(IllustrationSettings):
+class NewProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
     name: str = Field(min_length=1, max_length=60)
     base_url: str
@@ -267,13 +264,14 @@ class NewProfile(IllustrationSettings):
     context_window: int | None = Field(default=None, ge=1000)
     image_model: str | None = Field(default=None, max_length=120)
     image_only: bool = False
+    video_only: bool = False
     key: SecretStr | None = None
 
     _url = field_validator("base_url")(lambda cls, v: clean_base_url(v))
     _blank_image_model = field_validator("image_model", mode="before")(lambda cls, v: blank_to_none(v))
 
 
-class EditProfile(IllustrationSettings):
+class EditProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
@@ -323,6 +321,7 @@ class NewMessage(ApiModel):
     images: list[ImageData] = Field(default=[], max_length=MAX_IMAGES)
     web: bool = False
     illustrate: bool = False
+    video: bool = False
     confirm_images: bool = False
     brainstorm: bool = False
 

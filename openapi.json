@@ -68,6 +68,112 @@
         "title": "AcceptImage",
         "type": "object"
       },
+      "AcceptVideo": {
+        "properties": {
+          "audio": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 4.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dreamina-seedance-2-6-flash-261215",
+                  "dreamina-seedance-2-6-261215"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "1:1",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "enum": [
+                  "480p",
+                  "720p",
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "AcceptVideo",
+        "type": "object"
+      },
       "BehaviorUpdate": {
         "properties": {
           "frequency_penalty": {
@@ -813,6 +919,71 @@
             "title": "Scene Writer Model",
             "type": "string"
           },
+          "video_audio": {
+            "default": true,
+            "title": "Video Audio",
+            "type": "boolean"
+          },
+          "video_duration": {
+            "default": 5,
+            "maximum": 30.0,
+            "minimum": 4.0,
+            "title": "Video Duration",
+            "type": "integer"
+          },
+          "video_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Video Key Profile",
+            "type": "string"
+          },
+          "video_model": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dreamina-seedance-2-6-flash-261215",
+                  "dreamina-seedance-2-6-261215"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Model"
+          },
+          "video_provider": {
+            "default": "none",
+            "enum": [
+              "none",
+              "modelark"
+            ],
+            "title": "Video Provider",
+            "type": "string"
+          },
+          "video_ratio": {
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "title": "Video Ratio",
+            "type": "string"
+          },
+          "video_resolution": {
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Video Resolution",
+            "type": "string"
+          },
           "vision": {
             "anyOf": [
               {
@@ -936,6 +1107,46 @@
           "credits_refunded"
         ],
         "title": "FailedImage",
+        "type": "object"
+      },
+      "FailedVideo": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "profile_id",
+          "prompt",
+          "status",
+          "detail"
+        ],
+        "title": "FailedVideo",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1398,6 +1609,14 @@
             "title": "Failed Images",
             "type": "array"
           },
+          "failed_videos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FailedVideo"
+            },
+            "title": "Failed Videos",
+            "type": "array"
+          },
           "images": {
             "default": [],
             "items": {
@@ -1412,6 +1631,14 @@
               "$ref": "#/components/schemas/ProposedImage"
             },
             "title": "Proposed Images",
+            "type": "array"
+          },
+          "proposed_videos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProposedVideo"
+            },
+            "title": "Proposed Videos",
             "type": "array"
           },
           "query": {
@@ -1451,6 +1678,14 @@
               }
             ],
             "title": "System Note"
+          },
+          "videos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VideoRef"
+            },
+            "title": "Videos",
+            "type": "array"
           }
         },
         "required": [
@@ -1460,6 +1695,9 @@
           "images",
           "failed_images",
           "proposed_images",
+          "videos",
+          "failed_videos",
+          "proposed_videos",
           "system_note",
           "brainstorm",
           "sources",
@@ -1611,6 +1849,11 @@
             "maxItems": 4,
             "title": "Images",
             "type": "array"
+          },
+          "video": {
+            "default": false,
+            "title": "Video",
+            "type": "boolean"
           },
           "web": {
             "default": false,
@@ -1790,6 +2033,76 @@
             "default": "",
             "maxLength": 120,
             "title": "Scene Writer Model",
+            "type": "string"
+          },
+          "video_audio": {
+            "default": true,
+            "title": "Video Audio",
+            "type": "boolean"
+          },
+          "video_duration": {
+            "default": 5,
+            "maximum": 30.0,
+            "minimum": 4.0,
+            "title": "Video Duration",
+            "type": "integer"
+          },
+          "video_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Video Key Profile",
+            "type": "string"
+          },
+          "video_model": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dreamina-seedance-2-6-flash-261215",
+                  "dreamina-seedance-2-6-261215"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Model"
+          },
+          "video_only": {
+            "default": false,
+            "title": "Video Only",
+            "type": "boolean"
+          },
+          "video_provider": {
+            "default": "none",
+            "enum": [
+              "none",
+              "modelark"
+            ],
+            "title": "Video Provider",
+            "type": "string"
+          },
+          "video_ratio": {
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "title": "Video Ratio",
+            "type": "string"
+          },
+          "video_resolution": {
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Video Resolution",
             "type": "string"
           },
           "vision": {
@@ -2070,6 +2383,76 @@
             ],
             "title": "Source"
           },
+          "video_audio": {
+            "default": true,
+            "title": "Video Audio",
+            "type": "boolean"
+          },
+          "video_duration": {
+            "default": 5,
+            "maximum": 30.0,
+            "minimum": 4.0,
+            "title": "Video Duration",
+            "type": "integer"
+          },
+          "video_key_profile": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Video Key Profile",
+            "type": "string"
+          },
+          "video_model": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dreamina-seedance-2-6-flash-261215",
+                  "dreamina-seedance-2-6-261215"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Model"
+          },
+          "video_only": {
+            "default": false,
+            "title": "Video Only",
+            "type": "boolean"
+          },
+          "video_provider": {
+            "default": "none",
+            "enum": [
+              "none",
+              "modelark"
+            ],
+            "title": "Video Provider",
+            "type": "string"
+          },
+          "video_ratio": {
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "title": "Video Ratio",
+            "type": "string"
+          },
+          "video_resolution": {
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Video Resolution",
+            "type": "string"
+          },
           "vision": {
             "default": false,
             "title": "Vision",
@@ -2077,6 +2460,13 @@
           }
         },
         "required": [
+          "video_provider",
+          "video_model",
+          "video_resolution",
+          "video_ratio",
+          "video_duration",
+          "video_audio",
+          "video_key_profile",
           "image_provider",
           "profile_image_model",
           "image_size",
@@ -2096,6 +2486,7 @@
           "context_window",
           "image_model",
           "image_only",
+          "video_only",
           "modelark_configured",
           "image_warning",
           "configured",
@@ -2211,6 +2602,159 @@
           "sizes"
         ],
         "title": "ProposedImage",
+        "type": "object"
+      },
+      "ProposedVideo": {
+        "description": "A video prompt waiting for the user to confirm parameters and estimated price before calling ModelArk.",
+        "properties": {
+          "audio": {
+            "default": true,
+            "title": "Audio",
+            "type": "boolean"
+          },
+          "duration": {
+            "default": 5,
+            "maximum": 30.0,
+            "minimum": 4.0,
+            "title": "Duration",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_chars": {
+            "default": 5000,
+            "title": "Max Chars",
+            "type": "integer"
+          },
+          "model": {
+            "default": "dreamina-seedance-2-6-flash-261215",
+            "enum": [
+              "dreamina-seedance-2-6-flash-261215",
+              "dreamina-seedance-2-6-261215"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "ratio": {
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "title": "Ratio",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "source_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Image"
+          }
+        },
+        "required": [
+          "id",
+          "profile_id",
+          "prompt",
+          "model",
+          "resolution",
+          "ratio",
+          "duration",
+          "audio",
+          "price",
+          "source_image",
+          "note",
+          "max_chars"
+        ],
+        "title": "ProposedVideo",
+        "type": "object"
+      },
+      "RedoVideoRequest": {
+        "properties": {
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "source_image": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Image"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "title": "RedoVideoRequest",
         "type": "object"
       },
       "RegisterBody": {
@@ -2530,6 +3074,119 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoRef": {
+        "description": "A stored video. The MP4 bytes live in `images_dir/<chat_id>/<id>.mp4`, so chat rows stay small.",
+        "properties": {
+          "audio": {
+            "default": true,
+            "title": "Audio",
+            "type": "boolean"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "const": "video/mp4",
+            "default": "video/mp4",
+            "title": "Media Type",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "source_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Image"
+          }
+        },
+        "required": [
+          "id",
+          "media_type",
+          "prompt",
+          "model",
+          "resolution",
+          "ratio",
+          "duration",
+          "audio",
+          "source_image",
+          "created"
+        ],
+        "title": "VideoRef",
         "type": "object"
       },
       "VisualBrief": {
@@ -4115,6 +4772,216 @@
           }
         },
         "summary": "Update Summary"
+      }
+    },
+    "/api/chats/{chat_id}/videos/propose": {
+      "post": {
+        "description": "Adds a priced video proposal to an assistant reply: redo with prompt, 'Video this scene', or 'Animate' an image.",
+        "operationId": "propose_video_api_chats__chat_id__videos_propose_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedoVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Video"
+      }
+    },
+    "/api/chats/{chat_id}/videos/{video_id}": {
+      "get": {
+        "operationId": "get_video_api_chats__chat_id__videos__video_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Video Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Video"
+      }
+    },
+    "/api/chats/{chat_id}/videos/{video_id}/generate": {
+      "post": {
+        "description": "Generates a proposed video at the accepted price and parameters. Leaves the card in place on failure.",
+        "operationId": "generate_video_api_chats__chat_id__videos__video_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Video Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptVideo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Video"
+      }
+    },
+    "/api/chats/{chat_id}/videos/{video_id}/proposal": {
+      "delete": {
+        "operationId": "skip_video_api_chats__chat_id__videos__video_id__proposal_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Video Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skip Video"
       }
     },
     "/api/chats/{chat_id}/visuals": {

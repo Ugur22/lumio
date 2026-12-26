@@ -5,7 +5,7 @@ import time
 import uuid
 from pathlib import Path
 
-from models import IMAGE_EXTENSIONS, ImageData, ImageRef, Settings
+from models import IMAGE_EXTENSIONS, ImageData, ImageRef, Settings, VideoRef
 
 log = logging.getLogger("dolphinllm")
 
@@ -18,6 +18,28 @@ def chat_dir(settings: Settings, chat_id: str) -> Path:
 
 def image_path(settings: Settings, chat_id: str, ref: ImageRef) -> Path:
     return chat_dir(settings, chat_id) / f"{ref.id}.{IMAGE_EXTENSIONS[ref.media_type]}"
+
+
+def video_path(settings: Settings, chat_id: str, ref: VideoRef) -> Path:
+    return chat_dir(settings, chat_id) / f"{ref.id}.mp4"
+
+
+def save_video(settings: Settings, chat_id: str, raw: bytes) -> VideoRef:
+    ref = VideoRef(id=uuid.uuid4().hex, media_type="video/mp4")
+    path = video_path(settings, chat_id, ref)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw)
+    return ref
+
+
+def delete_videos(settings: Settings, chat_id: str, refs: list[VideoRef]) -> None:
+    """Removes video files saved for a reply that never reached the chat."""
+    for ref in refs:
+        video_path(settings, chat_id, ref).unlink(missing_ok=True)
+    try:
+        chat_dir(settings, chat_id).rmdir()  # only succeeds when empty
+    except OSError:
+        pass
 
 
 def save_images(settings: Settings, chat_id: str, images: list[ImageData]) -> list[ImageRef]:

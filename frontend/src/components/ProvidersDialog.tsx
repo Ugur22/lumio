@@ -4,6 +4,7 @@ import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { useTrial } from "../hooks/useTrial";
 import { formatTokens } from "../lib/context";
 import { hostOf, keyLabel, profileLabel } from "../lib/providers";
+import { videoModelName } from "../lib/videos";
 import { bannerText, trialActive, trialBanner, TRIAL_LOCKED } from "../lib/trial";
 import type { Profile } from "../types";
 import { PlusIcon } from "./icons";
@@ -92,6 +93,8 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
                   </>
                 ) : p.image_only ? (
                   `Images only · ${keyLabel(p)}`
+                ) : p.video_only ? (
+                  `Videos only · ${p.video_key_profile ? "Shared ModelArk key" : keyLabel(p)}`
                 ) : (
                   <>
                     {hostOf(p.base_url)} · {p.model} · {keyLabel(p)}
@@ -104,6 +107,12 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
                   {p.image_provider === "modelark" && <span>ModelArk · Seedream 5.5</span>}
                   <span>{p.image_size}</span>
                   {p.image_provider !== "modelark" && p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
+                </div>
+              )}
+              {(p.video_only || p.video_provider === "modelark") && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span>ModelArk · {videoModelName(p.video_model)}</span>
+                  <span>{p.video_resolution} · {p.video_ratio} · {p.video_duration}s</span>
                 </div>
               )}
               {p.image_warning && <p role="alert" className="mt-1 text-xs text-warn-bar">{p.image_warning}</p>}

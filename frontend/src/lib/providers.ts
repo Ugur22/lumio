@@ -1,4 +1,5 @@
 import type { KeyStore, NewProfileBody, Profile, ProfileList } from "../types";
+import { SEEDANCE_FLASH_MODEL } from "./videos";
 
 export interface Preset {
   id: string;
@@ -11,6 +12,7 @@ export interface Preset {
   // Default image-generation model, if the provider has one.
   imageModel?: string;
   imageOnly?: boolean;
+  videoOnly?: boolean;
   name?: string;
   // Only used to suggest a preset when a key is pasted; the user always confirms.
   keyPrefixes: string[];
@@ -28,6 +30,7 @@ export const PRESETS: Preset[] = [
   { id: "together", label: "Together", baseUrl: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", needsKey: true, vision: false, keyPrefixes: [] },
   { id: "anthropic", label: "Anthropic (OpenAI-compatible)", baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5", needsKey: true, vision: true, keyPrefixes: ["sk-ant-"] },
   { id: "seedream", label: "Seedream 5.5 (images only)", name: "Seedream 5.5", baseUrl: "https://ark.ap-southeast.bytepluses.com/api/v3", model: MODELARK_MODEL, needsKey: true, vision: false, imageOnly: true, keyPrefixes: [] },
+  { id: "seedance", label: "Seedance 2.6 (videos only)", name: "Seedance 2.6", baseUrl: "https://ark.ap-southeast.bytepluses.com/api/v3", model: SEEDANCE_FLASH_MODEL, needsKey: true, vision: false, videoOnly: true, keyPrefixes: [] },
   { id: "dolphin", label: "Dolphin", baseUrl: "https://api.dolphinllm.com/v1", model: "uncensored", needsKey: true, vision: false, keyPrefixes: [] },
   { id: "abliteration", label: "Abliteration", baseUrl: "https://api.abliteration.ai/v1", model: "abliterated-model-large-flash-v2", needsKey: true, vision: true, keyPrefixes: ["ak_"] },
   { id: "ollama", label: "Ollama (local)", baseUrl: "http://localhost:11434/v1", model: "llama3.2", needsKey: false, vision: false, keyPrefixes: [] },

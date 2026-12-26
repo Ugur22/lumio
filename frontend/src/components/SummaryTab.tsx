@@ -19,7 +19,7 @@ export function SummaryTab({ chat, draft, onChange }: { chat: Chat; draft: Summa
   const summarize = useSummarize(chat.id);
   const save = useSaveSummary(chat.id);
   const summarizer = effectiveProfile(useProfiles().data, chat.profile_id).profile;
-  const canGenerate = !summarizer?.managed && !summarizer?.image_only;
+  const canGenerate = !summarizer?.managed && !summarizer?.image_only && !summarizer?.video_only;
   const [error, setError] = useState<string | null>(null);
   const busy = summarize.isPending || save.isPending;
   const edited = !draft.proposed && draft.text !== chat.summary;
@@ -73,7 +73,7 @@ export function SummaryTab({ chat, draft, onChange }: { chat: Chat; draft: Summa
         </p>
       </TextAreaField>
       {error && <p role="alert" className="text-warn-bar">{error}</p>}
-      {!canGenerate && <p className="text-[12px] text-muted">{summarizer?.image_only ? `${summarizer.name} only makes pictures, so it can't write a summary.` : "Generating a summary is not part of the free trial."} You can still write one yourself.</p>}
+      {!canGenerate && <p className="text-[12px] text-muted">{summarizer?.image_only ? `${summarizer.name} only makes pictures, so it can't write a summary.` : summarizer?.video_only ? `${summarizer.name} only makes videos, so it can't write a summary.` : "Generating a summary is not part of the free trial."} You can still write one yourself.</p>}
       <div className="flex flex-wrap items-center gap-2">
         {canGenerate && (
           <PressButton

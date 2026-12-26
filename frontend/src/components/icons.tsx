@@ -7,6 +7,7 @@ import {
   ChevronUp,
   CircleAlert,
   Copy,
+  Film,
   Globe,
   Image as ImageGlyph,
   Info,
@@ -63,6 +64,7 @@ export const ChevronDownIcon = lucide(ChevronDown);
 export const SendIcon = lucide(ArrowUp);
 export const GlobeIcon = lucide(Globe);
 export const ImageIcon = lucide(ImageGlyph);
+export const VideoIcon = lucide(Film);
 export const PaperclipIcon = lucide(Paperclip);
 export const BrushIcon = lucide(Brush);
 export const WrenchIcon = lucide(Wrench);

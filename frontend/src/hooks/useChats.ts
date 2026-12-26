@@ -89,6 +89,7 @@ interface SendVars {
   images: ImageUpload[];
   web: boolean;
   illustrate: boolean;
+  video?: boolean;
   model?: ChatModelBody;
   signal: AbortSignal;
   onDelta: (text: string) => void;
@@ -111,7 +112,7 @@ async function savedAfterStop(id: string, knownCount: number): Promise<Chat> {
 export function useSendMessage() {
   const qc = useQueryClient();
   return useMutation<SentChat, Error, SendVars>({
-    mutationFn: async ({ chatId, content, images, web, illustrate, model, signal, onDelta, onReasoning, onSources, onIllustrationFailed }) => {
+    mutationFn: async ({ chatId, content, images, web, illustrate, video = false, model, signal, onDelta, onReasoning, onSources, onIllustrationFailed }) => {
       const id = chatId ?? (await api.createChat()).id;
       if (signal.aborted) {
         if (chatId === null) await api.deleteChat(id).catch(() => undefined);
@@ -134,6 +135,7 @@ export function useSendMessage() {
           images,
           web,
           illustrate,
+          video,
           signal,
           onSources,
           onReasoning,

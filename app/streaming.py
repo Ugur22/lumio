@@ -10,13 +10,13 @@ from openai import OpenAIError
 
 import images
 import storage
-from app import providers, runtime
+from app import providers, runtime, video_chat
 from app.brainstorm import idea_of
 from app.directives import DirectiveFilter
 from app.illustration import Illustrator
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy, unclosed_reason
-from models import Brainstorm, Chat, FailedImage, ImageData, ImageRef, Message, ProposedImage, Source, Usage
+from models import Brainstorm, Chat, FailedImage, FailedVideo, ImageData, ImageRef, Message, ProposedImage, ProposedVideo, Source, Usage, VideoRef
 
 EMPTY_REPLY = "The model returned no answer. Try again or rephrase."
 MAX_ILLUSTRATIONS = 3
@@ -50,6 +50,9 @@ def append_turn(
     system_note: str | None = None,
     proposed_images: list[ProposedImage] = (),
     brainstorm: Brainstorm | None = None,
+    reply_videos: list[VideoRef] = (),
+    failed_videos: list[FailedVideo] = (),
+    proposed_videos: list[ProposedVideo] = (),
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -63,7 +66,8 @@ def append_turn(
             [
                 Message(role="user", content=content, sources=sources, images=refs, query=query),
                 Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images),
-                        proposed_images=list(proposed_images), system_note=system_note, brainstorm=brainstorm),
+                        proposed_images=list(proposed_images), videos=list(reply_videos), failed_videos=list(failed_videos),
+                        proposed_videos=list(proposed_videos), system_note=system_note, brainstorm=brainstorm),
             ],
             title=make_title(content),
             usage=usage,
@@ -71,6 +75,7 @@ def append_turn(
         )
     except BaseException:
         images.delete_images(runtime.settings, chat.id, [*refs, *reply_images])
+        images.delete_videos(runtime.settings, chat.id, list(reply_videos))
         raise
 
 
@@ -109,6 +114,7 @@ async def stream_reply(
     query: str | None = None,
     window: int | None = None,
     illustrate: Illustrator | None = None,
+    video_worker: video_chat.ChatVideoWorker | None = None,
     *,
     lease: storage.Lease,
     rev: int | None = None,
@@ -132,6 +138,7 @@ async def stream_reply(
     scanned = 0
     brainstorming = False
     hidden = DirectiveFilter()  # used only when illustrate is off
+    hidden_video = video_chat.VideoDirectiveFilter()  # used only when video is off
     fetch: asyncio.Future | None = None
 
     def dropped(prompt: str, why: str) -> None:
@@ -246,9 +253,14 @@ async def stream_reply(
                 if illustrate:
                     start_images()
                 shown = text if illustrate else hidden.feed(text)
+                if not video_worker and shown:
+                    shown = hidden_video.feed(shown)
                 if shown:
                     yield sse("delta", {"text": shown})
-        if tail := hidden.finish():
+        tail = hidden.finish()
+        if not video_worker:
+            tail = hidden_video.feed(tail) + hidden_video.finish()
+        if tail:
             yield sse("delta", {"text": tail})
         raw = "".join(parts)
         if not raw.strip():
@@ -295,6 +307,13 @@ async def stream_reply(
             if reply != raw:
                 # The user chose no pictures, so this is for the log only, not a frame per directive.
                 log.warning("Removed picture directives from a reply in chat %s: illustrations were off for this message", chat.id)
+        reply_videos: list[VideoRef] = []
+        video_failures: list[FailedVideo] = []
+        video_proposals: list[ProposedVideo] = []
+        if video_worker:
+            reply, reply_videos, video_proposals, video_failures = await run_in_threadpool(video_worker.resolve_reply, reply)
+        else:
+            reply = video_chat.strip_video_directives(reply)
         for frame in flush():
             yield frame
         finished = True  # whatever happens next, the partial-save fallback below must not run twice
@@ -302,10 +321,12 @@ async def stream_reply(
         def save_and_release() -> Chat:
             # Released only once the commit is visible, so the next send never builds its history from a chat missing this turn.
             try:
-                note = illustrate.usage.note(illustrate.profile.image_budget) if illustrate else None
-                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm)
-                if note:
-                    illustrate.usage.notified = illustrate.profile.image_budget
+                usage_owner = illustrate or video_worker
+                note = usage_owner.usage.note(usage_owner.profile.image_budget) if usage_owner else None
+                saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm,
+                                    reply_videos, video_failures, video_proposals)
+                if note and usage_owner:
+                    usage_owner.usage.notified = usage_owner.profile.image_budget
                 return saved
             finally:
                 lease.release()
@@ -337,6 +358,8 @@ async def stream_reply(
                 fetch.cancel()
             if illustrate:
                 illustrate.cancelled.set()
+            if video_worker:
+                video_worker.cancelled.set()
             for task in tasks:
                 task.cancel()
             stream.close()
@@ -349,7 +372,8 @@ async def stream_reply(
                     if "[[image:" in "".join(parts):
                         log.warning("Illustrations dropped from a stopped reply in chat %s", chat.id)
                     try:
-                        saved = append_turn(chat, lease, content, strip_directives("".join(parts)), sources, uploads, query, usage, rev=rev)
+                        partial_text = video_chat.strip_video_directives(strip_directives("".join(parts)))
+                        saved = append_turn(chat, lease, content, partial_text, sources, uploads, query, usage, rev=rev)
                         last = done_frame(saved)
                     except (storage.ChatNotFound, storage.LeaseLost) as e:
                         last = save_failure(e)  # deleted or taken over meanwhile: the partial reply goes with it
@@ -368,6 +392,8 @@ async def stream_reply(
             # Once the save thread runs, append_turn removes the files itself if it fails.
             if not saving and not committed:
                 images.delete_images(runtime.settings, chat.id, stored)
+                if video_worker and video_worker.stored:
+                    images.delete_videos(runtime.settings, chat.id, video_worker.stored)
             if not saving:
                 lease.release()
 

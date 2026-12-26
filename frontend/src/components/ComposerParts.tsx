@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Attachment } from "../lib/images";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon } from "./icons";
+import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
 import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
@@ -113,13 +113,16 @@ interface SheetProps {
   web: boolean;
   illustrate: boolean;
   canIllustrate: boolean;
+  video?: boolean;
+  canVideo?: boolean;
   // Closes the sheet and opens the picker; only called when the provider reads images.
   onAttach: () => void;
   onWeb: () => void;
   onIllustrate: () => void;
+  onVideo?: () => void;
 }
 
-export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, onAttach, onWeb, onIllustrate }: SheetProps) {
+export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, onAttach, onWeb, onIllustrate, onVideo }: SheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Add to message" eyebrow>
       <ul className="flex flex-col">
@@ -147,6 +150,15 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
             <button type="button" aria-pressed={illustrate} onClick={onIllustrate} className={`${sheetRow} group/row`}>
               <BrushIcon width={24} height={24} className="flex-none text-muted" />
               <SheetText title="Illustrate the reply" hint="Adds pictures until you turn it off." />
+              <span aria-hidden="true" className={sw} />
+            </button>
+          </li>
+        )}
+        {canVideo && onVideo && (
+          <li>
+            <button type="button" aria-pressed={video} onClick={onVideo} className={`${sheetRow} group/row`}>
+              <VideoIcon width={24} height={24} className="flex-none text-muted" />
+              <SheetText title="Create videos" hint="Writes Seedance prompts when you ask for a video." />
               <span aria-hidden="true" className={sw} />
             </button>
           </li>
