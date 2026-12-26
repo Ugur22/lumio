@@ -337,7 +337,9 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
             brainstorms = bool(worker and worker.start_brainstorm)
             listed = story.picture_list(chat, upload_refs) if (edits or want_video) else ""
-            history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits, brainstorms))
+            history = providers.drop_blank_replies(
+                story.history_for(chat, profile.vision, illustrate, edits, brainstorms, image_budget=max(story.MAX_REQUEST_IMAGES - len(uploaded), 0))
+            )
             user_text = story.with_pictures(web.with_context(body.content, sources, notes), listed)
             message = story.content_for(user_text, uploaded, profile.vision)
             history.append({"role": "user", "content": message})

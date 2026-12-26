@@ -122,8 +122,11 @@ _TAG = re.compile(r"<(?=\s*/?\s*(?:story_bible|lore|story_so_far|web_source|web_
 
 # Older turns keep their pages in the prompt until this many characters are used, newest first.
 HISTORY_WEB_CHARS = 24_000
+# Vision providers cap total images per request (some at 12); older uploads degrade to a placeholder, newest first.
+MAX_REQUEST_IMAGES = 12
 
 IMAGE_GONE = "[image no longer available]"
+IMAGE_OMITTED = "[earlier image omitted]"
 IMAGE_UNSUPPORTED = "[image omitted: this provider cannot read images]"
 _parts = TypeAdapter(list[ContentPart])
 
@@ -131,8 +134,8 @@ _parts = TypeAdapter(list[ContentPart])
 def content_for(text: str, urls: list[str | None], vision: bool) -> str | list[dict]:
     """Plain text, or an OpenAI content-parts array when the turn has readable images.
 
-    A None url is an image pruned from disk; a non-vision profile never receives image parts,
-    so chats started on a vision model stay usable after switching away from it.
+    A None url is an image pruned from disk, IMAGE_OMITTED is an older image past the per-request cap, and a non-vision
+    profile never receives image parts, so chats started on a vision model stay usable after switching away from it.
     """
     if not urls:
         return text
@@ -140,7 +143,12 @@ def content_for(text: str, urls: list[str | None], vision: bool) -> str | list[d
         return "\n\n".join(filter(None, [text, *[IMAGE_UNSUPPORTED] * len(urls)]))
     parts: list[TextPart | ImagePart] = [TextPart(text=text)] if text else []
     for url in urls:
-        parts.append(TextPart(text=IMAGE_GONE) if url is None else ImagePart(image_url=ImageUrl(url=url)))
+        if url is None:
+            parts.append(TextPart(text=IMAGE_GONE))
+        elif url == IMAGE_OMITTED:
+            parts.append(TextPart(text=IMAGE_OMITTED))
+        else:
+            parts.append(ImagePart(image_url=ImageUrl(url=url)))
     return [p.model_dump() for p in _parts.validate_python(parts)]
 
 
@@ -251,8 +259,17 @@ def system_for(
     return "\n\n".join(filter(None, parts.values()))
 
 
-def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits: bool = False, brainstorm: bool = False) -> list[dict]:
+def history_for(
+    chat: Chat,
+    vision: bool = False,
+    illustrate: bool = True,
+    edits: bool = False,
+    brainstorm: bool = False,
+    *,
+    image_budget: int | None = None,
+) -> list[dict]:
     budget = HISTORY_WEB_CHARS
+    remaining_images = MAX_REQUEST_IMAGES if image_budget is None else max(image_budget, 0)
     numbers = {ref.id: n for n, ref in enumerate(pictures(chat), 1)} if edits else {}
     history = []
     # Messages the summary stands in for stay stored but are not sent.
@@ -284,7 +301,19 @@ def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits
             if cost <= budget:
                 budget -= cost
                 content = web.with_context(content, m.sources)
-        urls = [images.data_url(runtime.settings, chat.id, ref) if vision else None for ref in m.images]
+        if not vision:
+            urls: list[str | None] = [None] * len(m.images)
+        else:
+            urls_rev: list[str | None] = []
+            for ref in reversed(m.images):
+                if remaining_images <= 0:
+                    urls_rev.append(IMAGE_OMITTED)
+                    continue
+                url = images.data_url(runtime.settings, chat.id, ref)
+                if url is not None:
+                    remaining_images -= 1
+                urls_rev.append(url)
+            urls = urls_rev[::-1]
         history.append({"role": m.role, "content": content_for(content, urls, vision)})
     return history[::-1]
 
