@@ -14,6 +14,7 @@ export type VideoRef = Schema<"VideoRef">;
 export type FailedVideo = Schema<"FailedVideo">;
 export type ProposedVideo = Schema<"ProposedVideo">;
 export type AcceptVideoBody = Schema<"AcceptVideo">;
+export type VideoProvider = Schema<"ProfileView">["video_provider"];
 export type VideoModel = ProposedVideo["model"];
 export type VideoResolution = ProposedVideo["resolution"];
 export type VideoRatio = ProposedVideo["ratio"];

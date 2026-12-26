@@ -26,14 +26,16 @@ def _find_proposal(chat: Chat, video_id: str) -> tuple[int, ProposedVideo]:
     return match
 
 
-def _video_profile(chat: Chat, user: UserView) -> tuple[Profile, str]:
+def _video_profile(chat: Chat, user: UserView) -> tuple[Profile, str, str]:
     profile = providers.profile_for(chat, user)
     if not video.enabled(profile) or providers.is_trial(profile):
-        raise HTTPException(409, f"{profile.name} does not generate videos. Enable ModelArk Videos or choose a Seedance provider in Providers.")
+        raise HTTPException(409, f"{profile.name} does not generate videos. Enable video generation or choose a video provider in Providers.")
+    vp = video.video_provider(profile)
     key = video.video_key(profile, user)
     if not key:
-        raise HTTPException(409, "Add your ModelArk API key in Providers.")
-    return profile, key
+        raise HTTPException(409, f"Add your {video.provider_name(vp)} API key in Providers.")
+    base_url = video.video_base_url(profile, user)
+    return profile, key, base_url
 
 
 @router.post("/api/chats/{chat_id}/videos/{video_id}/generate")
@@ -42,13 +44,14 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
     with chat_edit(chat_id, user) as lease:
         chat = load_chat(chat_id, user)
         seq, offer = _find_proposal(chat, video_id)
-        profile, key = _video_profile(chat, user)
+        profile, key, base_url = _video_profile(chat, user)
+        vp = video.video_provider(profile)
         model = body.model or offer.model
         resolution = body.resolution or offer.resolution
         ratio = body.ratio or offer.ratio
         duration = body.duration if body.duration is not None else offer.duration
         audio = body.audio if body.audio is not None else offer.audio
-        video.validate_params(model, resolution, ratio, duration)
+        video.validate_params(model, resolution, ratio, duration, provider=vp)
         expected = video.price(model, resolution, duration)
         if body.price != expected:
             updated = offer.model_copy(
@@ -68,7 +71,10 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
             raise HTTPException(409, illustration.BUDGET_REACHED)
         try:
             try:
-                raw = video.generate_video(key, model, prompt, resolution, ratio, duration, audio, source_image_url=source_url)
+                raw = video.generate_video(
+                    key, model, prompt, resolution, ratio, duration, audio,
+                    source_image_url=source_url, provider=vp, base_url=base_url,
+                )
             except video.VideoError as err:
                 status = err.status if err.status in (401, 402, 403, 504) else 502
                 raise HTTPException(status, f"Video generation failed{f' ({err.status})' if err.status else ''}: {err.detail}")
@@ -125,7 +131,7 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
         chat = load_chat(chat_id, user)
         if body.seq >= len(chat.messages) or chat.messages[body.seq].role != "assistant":
             raise HTTPException(404, "This reply is no longer in the chat. Reload it.")
-        profile, _ = _video_profile(chat, user)
+        profile, _, _ = _video_profile(chat, user)
         illustration.session(chat_id, session).require_room(profile.image_budget)
         source_ref = None
         if body.source_image:
@@ -136,7 +142,7 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
         if not prompt:
             if profile.video_only:
                 raise HTTPException(422, "Describe the video first.")
-            source_prompt = (source_ref.prompt or "") if source_ref else None
+            source_prompt = (source_ref.prompt or "the uploaded photo") if source_ref else None
             prompt = _write_video_description(profile, user, scene.scene_text(chat, body.seq), source_prompt=source_prompt) or ""
             if not prompt:
                 prompt = (f"Subtle cinematic motion bringing this scene to life: {source_prompt}" if source_prompt else scene.own_words(chat, body.seq))

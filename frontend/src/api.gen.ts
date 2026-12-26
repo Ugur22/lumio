@@ -793,7 +793,7 @@ export interface components {
             /** Duration */
             duration?: number | null;
             /** Model */
-            model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
+            model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628" | "happywan" | "happywan-prime" | "wan3.0-video" | "wan3.0-video-prime") | null;
             /** Price */
             price: number | null;
             /** Prompt */
@@ -1020,6 +1020,8 @@ export interface components {
         };
         /** EditProfile */
         EditProfile: {
+            /** Alibaba Key */
+            alibaba_key?: string | null;
             /** Base Url */
             base_url?: string | null;
             /** Context Window */
@@ -1100,13 +1102,13 @@ export interface components {
              */
             video_key_profile?: string;
             /** Video Model */
-            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628" | "happywan" | "happywan-prime" | "wan3.0-video" | "wan3.0-video-prime") | null;
             /**
              * Video Provider
              * @default none
              * @enum {string}
              */
-            video_provider?: "none" | "modelark";
+            video_provider?: "none" | "modelark" | "alibaba";
             /**
              * Video Ratio
              * @default 16:9
@@ -1119,6 +1121,11 @@ export interface components {
              * @enum {string}
              */
             video_resolution?: "480p" | "720p" | "1080p";
+            /**
+             * Video Workspace
+             * @default
+             */
+            video_workspace?: string;
             /** Vision */
             vision?: boolean | null;
         };
@@ -1468,6 +1475,8 @@ export interface components {
         };
         /** NewProfile */
         NewProfile: {
+            /** Alibaba Key */
+            alibaba_key?: string | null;
             /** Base Url */
             base_url: string;
             /** Context Window */
@@ -1558,7 +1567,7 @@ export interface components {
              */
             video_key_profile?: string;
             /** Video Model */
-            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628" | "happywan" | "happywan-prime" | "wan3.0-video" | "wan3.0-video-prime") | null;
             /**
              * Video Only
              * @default false
@@ -1569,7 +1578,7 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            video_provider?: "none" | "modelark";
+            video_provider?: "none" | "modelark" | "alibaba";
             /**
              * Video Ratio
              * @default 16:9
@@ -1582,6 +1591,11 @@ export interface components {
              * @enum {string}
              */
             video_resolution?: "480p" | "720p" | "1080p";
+            /**
+             * Video Workspace
+             * @default
+             */
+            video_workspace?: string;
             /**
              * Vision
              * @default false
@@ -1610,6 +1624,11 @@ export interface components {
         };
         /** ProfileView */
         ProfileView: {
+            /**
+             * Alibaba Configured
+             * @default false
+             */
+            alibaba_configured: boolean;
             /** Base Url */
             base_url: string;
             /** Configured */
@@ -1722,7 +1741,7 @@ export interface components {
              */
             video_key_profile: string;
             /** Video Model */
-            video_model: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628") | null;
+            video_model: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628" | "happywan" | "happywan-prime" | "wan3.0-video" | "wan3.0-video-prime") | null;
             /**
              * Video Only
              * @default false
@@ -1733,7 +1752,7 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            video_provider: "none" | "modelark";
+            video_provider: "none" | "modelark" | "alibaba";
             /**
              * Video Ratio
              * @default 16:9
@@ -1746,6 +1765,11 @@ export interface components {
              * @enum {string}
              */
             video_resolution: "480p" | "720p" | "1080p";
+            /**
+             * Video Workspace
+             * @default
+             */
+            video_workspace: string;
             /**
              * Vision
              * @default false
@@ -1826,7 +1850,7 @@ export interface components {
              * @default dreamina-seedance-2-6-flash-261215
              * @enum {string}
              */
-            model: "dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628";
+            model: "dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215" | "dreamina-seedance-2-5-flash-261115" | "dreamina-seedance-2-5-260628" | "happywan" | "happywan-prime" | "wan3.0-video" | "wan3.0-video-prime";
             /** Note */
             note: string | null;
             /** Price */

@@ -7,12 +7,16 @@ from api_model import ApiModel
 from models_visuals import MAX_PICTURE_CHARS
 
 VideoMediaType = Literal["video/mp4"]
-VideoProvider = Literal["none", "modelark"]
+VideoProvider = Literal["none", "modelark", "alibaba"]
 VideoModel = Literal[
     "dreamina-seedance-2-6-flash-261215",
     "dreamina-seedance-2-6-261215",
     "dreamina-seedance-2-5-flash-261115",
     "dreamina-seedance-2-5-260628",
+    "happywan",
+    "happywan-prime",
+    "wan3.0-video",
+    "wan3.0-video-prime",
 ]
 VideoResolution = Literal["480p", "720p", "1080p"]
 VideoRatio = Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
@@ -21,6 +25,10 @@ SEEDANCE_FLASH_MODEL: VideoModel = "dreamina-seedance-2-6-flash-261215"
 SEEDANCE_PRO_MODEL: VideoModel = "dreamina-seedance-2-6-261215"
 SEEDANCE_25_FLASH_MODEL: VideoModel = "dreamina-seedance-2-5-flash-261115"
 SEEDANCE_25_MODEL: VideoModel = "dreamina-seedance-2-5-260628"
+HAPPYWAN_MODEL: VideoModel = "happywan"
+HAPPYWAN_PRIME_MODEL: VideoModel = "happywan-prime"
+WAN3_MODEL: VideoModel = "wan3.0-video"
+WAN3_PRIME_MODEL: VideoModel = "wan3.0-video-prime"
 
 
 class VideoRef(ApiModel):
@@ -55,7 +63,7 @@ class ProposedVideo(ApiModel):
     model: VideoModel = SEEDANCE_FLASH_MODEL
     resolution: VideoResolution = "720p"
     ratio: VideoRatio = "16:9"
-    duration: int = Field(default=5, ge=4, le=30)
+    duration: int = Field(default=5, ge=2, le=45)
     audio: bool = True
     price: float | None = None
     source_image: str | None = None
@@ -69,7 +77,7 @@ class AcceptVideo(ApiModel):
     model: VideoModel | None = None
     resolution: VideoResolution | None = None
     ratio: VideoRatio | None = None
-    duration: int | None = Field(default=None, ge=4, le=30)
+    duration: int | None = Field(default=None, ge=2, le=45)
     audio: bool | None = None
 
 
@@ -84,6 +92,7 @@ class VideoSettings(ApiModel):
     video_model: VideoModel | None = None
     video_resolution: VideoResolution = "720p"
     video_ratio: VideoRatio = "16:9"
-    video_duration: int = Field(default=5, ge=4, le=30)
+    video_duration: int = Field(default=5, ge=2, le=45)
     video_audio: bool = True
     video_key_profile: str = Field(default="", max_length=32)
+    video_workspace: str = Field(default="", max_length=120)

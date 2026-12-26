@@ -1,4 +1,4 @@
-"""Streaming SSE reply for video-only ModelArk Seedance profiles."""
+"""Streaming SSE reply for video-only profiles."""
 
 import asyncio
 import sqlite3
@@ -36,6 +36,7 @@ async def stream_reply(
     lease: storage.Lease,
     rev: int | None = None,
     report: streaming.StopReport | None = None,
+    base_url: str | None = None,
 ) -> AsyncIterator[str]:
     cancelled = threading.Event()
     finished = False
@@ -59,6 +60,7 @@ async def stream_reply(
             try:
                 raw = await run_in_threadpool(
                     video.generate_video, key, offer.model, prompt, offer.resolution, offer.ratio, offer.duration, offer.audio, cancelled,
+                    provider=video.video_provider(profile), base_url=base_url,
                 )
             except video.VideoError as err:
                 log.warning("Video generation failed (%s: %s) for prompt %r", err.status, err.detail, prompt[:200])

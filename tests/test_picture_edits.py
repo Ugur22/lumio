@@ -129,7 +129,7 @@ def test_a_picture_made_separately_keeps_its_number_but_not_its_description():
     chat = Chat(id="c", messages=[
         Message(role="user", content="q", images=[ref(9)]),
         Message(role="assistant", content="a", images=[ref(1, prompt="private words", scene=True), ref(2, prompt="a boat")])])
-    assert story.picture_list(chat) == "#1: a picture the user made separately\n#2 (latest): a boat"
+    assert story.picture_list(chat) == "#1: a photo uploaded by the user\n#2: a picture the user made separately\n#3 (latest): a boat"
 
 
 def test_a_redo_keeps_its_description_and_becomes_the_latest(api, scene, agent):

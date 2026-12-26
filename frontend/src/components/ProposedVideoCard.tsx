@@ -4,12 +4,14 @@ import { useVideoActions } from "../hooks/useVideoActions";
 import { priceLabel } from "../lib/illustrations";
 import {
   RESOLUTIONS_FOR,
-  VIDEO_DURATIONS,
-  VIDEO_MODELS,
   VIDEO_RATIOS,
+  durationBoundsFor,
   videoAspectOf,
+  videoDurationsFor,
   videoModelName,
+  videoModelsFor,
   videoPrice,
+  videoProviderOf,
 } from "../lib/videos";
 import { useProposals } from "../store/proposals";
 import type { ProposedVideo, VideoModel, VideoRatio, VideoResolution } from "../types";
@@ -30,13 +32,18 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   const [duration, setDuration] = useState<number>(offer.duration);
   const [audio, setAudio] = useState<boolean>(offer.audio);
 
+  const provider = videoProviderOf(offer.model);
+  const models = videoModelsFor(provider);
   const resolutions = RESOLUTIONS_FOR[model];
   const effectiveResolution: VideoResolution = resolutions.includes(resolution) ? resolution : "720p";
+  const durations = videoDurationsFor(model, duration);
   const estPrice = videoPrice(model, effectiveResolution, duration);
 
   function selectModel(next: VideoModel) {
     setModel(next);
     if (!RESOLUTIONS_FOR[next].includes(resolution)) setResolution("720p");
+    const { min, max } = durationBoundsFor(next);
+    if (duration < min || duration > max) setDuration(Math.min(max, Math.max(min, duration)));
   }
 
   if (working === "generating") {
@@ -70,7 +77,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
         <div role="group" aria-label="Video model" className="space-y-1 sm:col-span-2">
           <p className="text-[13px] font-medium">Model</p>
           <div className="inline-flex flex-wrap rounded-lg border border-border bg-bg p-0.5">
-            {VIDEO_MODELS.map((m) => (
+            {models.map((m) => (
               <button
                 key={m.value}
                 type="button"
@@ -118,7 +125,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
         <div role="group" aria-label="Duration" className="space-y-1">
           <p className="text-[13px] font-medium">Duration</p>
           <div className="inline-flex rounded-lg border border-border bg-bg p-0.5">
-            {VIDEO_DURATIONS.map((sec) => (
+            {durations.map((sec) => (
               <button
                 key={sec}
                 type="button"

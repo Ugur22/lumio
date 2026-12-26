@@ -12,8 +12,9 @@ from models_accounts import (  # noqa: F401
     InviteItem, LoginBody, Password, PasswordChange, RegisterBody, TokenLogin, TrialStatus, UserView, Username,
 )
 from models_videos import (  # noqa: F401
-    SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, AcceptVideo, FailedVideo, ProposedVideo,
-    RedoVideoRequest, VideoMediaType, VideoModel, VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
+    HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL,
+    WAN3_MODEL, WAN3_PRIME_MODEL, AcceptVideo, FailedVideo, ProposedVideo, RedoVideoRequest, VideoMediaType, VideoModel,
+    VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
 )
 from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS
 from models_visuals import AcceptImage as AcceptImage
@@ -238,6 +239,7 @@ class ProfileStore(ApiModel):
 
 class ProfileView(Profile):
     modelark_configured: bool = False
+    alibaba_configured: bool = False
     image_warning: str | None = None
     configured: bool
     last4: str | None = None
@@ -256,6 +258,7 @@ class ProfileList(ApiModel):
 
 class NewProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
+    alibaba_key: SecretStr | None = None
     name: str = Field(min_length=1, max_length=60)
     base_url: str
     model: str = Field(min_length=1, max_length=120)
@@ -273,6 +276,7 @@ class NewProfile(IllustrationSettings, VideoSettings):
 
 class EditProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
+    alibaba_key: SecretStr | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=120)

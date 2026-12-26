@@ -3,6 +3,7 @@ import { useProfiles } from "../hooks/useProfiles";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { animateKey, useVideoActions, videoSceneKey } from "../hooks/useVideoActions";
 import { effectiveProfile } from "../lib/providers";
+import { isVideoEnabled } from "../lib/videos";
 import { sceneKey, useProposals } from "../store/proposals";
 import { ImageIcon, VideoIcon } from "./icons";
 import { Button } from "./ui";
@@ -14,7 +15,7 @@ function useImageProfile(chatId: string) {
 
 function useVideoProfile(chatId: string) {
   const { profile } = effectiveProfile(useProfiles().data, useChat(chatId).data?.profile_id);
-  return profile && !profile.managed && (profile.video_only || profile.video_provider === "modelark") ? profile : undefined;
+  return profile && !profile.managed && isVideoEnabled(profile) ? profile : undefined;
 }
 
 export function PictureScene({ chatId, seq }: { chatId: string; seq: number }) {
@@ -65,7 +66,7 @@ export function VideoScene({ chatId, seq }: { chatId: string; seq: number }) {
         className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted"
         disabled={busy && !working}
         loading={Boolean(working)}
-        title="Writes a Seedance video description and shows the price first"
+        title="Writes a video description and shows the price first"
         onClick={() => void propose(seq)}
       >
         {!working && <VideoIcon width={16} height={16} aria-hidden="true" />}

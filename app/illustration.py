@@ -103,7 +103,7 @@ def pin_image_only(profile: Profile) -> None:
     profile.image_provider, profile.image_model = "modelark", MODELARK_MODEL
     profile.needs_key, profile.vision, profile.context_window = True, False, None
     profile.image_key_profile = ""
-    profile.video_only, profile.video_provider, profile.video_model, profile.video_key_profile = False, "none", None, ""
+    profile.video_only, profile.video_provider, profile.video_model, profile.video_key_profile, profile.video_workspace = False, "none", None, "", ""
 
 
 class DirectReply:
@@ -277,6 +277,7 @@ class Illustrator:
     offered: itertools.count = field(default_factory=itertools.count)
     chat_id: str = ""
     pictures: list[ImageRef] = field(default_factory=list)
+    pending_sources: dict[str, str] = field(default_factory=dict)
     start_brainstorm: Callable[[str, str | None], Brainstorm] | None = None
 
     @classmethod
@@ -329,8 +330,10 @@ class Illustrator:
         prompt = directive[:limit] if suggested or edit_of else compose_prompt(directive, self.brief, limit)
         source = None
         if edit_of:
-            ref = runtime.db.find_image(self.chat_id, edit_of, owner=self.owner)
-            source = images.data_url(runtime.settings, self.chat_id, ref) if ref else None
+            source = self.pending_sources.get(edit_of)
+            if source is None:
+                ref = runtime.db.find_image(self.chat_id, edit_of, owner=self.owner)
+                source = images.data_url(runtime.settings, self.chat_id, ref) if ref else None
             if source is None:
                 return self.missing(directive, "The picture to change is no longer stored. Ask for a new one instead.")
         cost = price(self.profile, self.key, bool(edit_of))

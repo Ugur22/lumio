@@ -140,6 +140,26 @@ it("shows image preview and animation heading on ProposedVideoCard when source_i
   expect(img.getAttribute("src")).toBe(`/api/chats/c/images/${imgId}`);
 });
 
+it("offers Animate directly on user-uploaded photos in a completed turn", async () => {
+  const user = userEvent.setup();
+  const upId = "d".repeat(32);
+  const fetch = mockFetch((url) => {
+    if (url.startsWith("/api/profiles")) return json({ active: "abl", profiles: [abliterationWithVideo] });
+    if (url === "/api/chats/c") return json({ id: "c", profile_id: "abl", messages: [] });
+    if (url === "/api/chats/c/videos/propose") return json({ id: "c", profile_id: "abl", messages: [] });
+    return json({ style: "", cast: {}, images_generated: 0, estimated_spend: 0 });
+  });
+  renderWithClient(
+    <Turn
+      question="animate this"
+      images={[`/api/chats/c/images/${upId}`]}
+      reply={{ kind: "text", content: "Looks great.", chatId: "c", seq: 1 }}
+    />,
+  );
+  await user.click(await screen.findByRole("button", { name: "Animate" }));
+  await waitFor(() => expect(bodyOf(fetch, "/api/chats/c/videos/propose")).toEqual({ seq: 1, source_image: upId }));
+});
+
 it("keeps a chat profile's saved chat API key badge visible when borrowing a Seedance video key", async () => {
   const user = userEvent.setup();
   const borrowing: Profile = { ...ownProfile, id: "c1", name: "Abliteration", video_provider: "modelark", video_model: SEEDANCE_FLASH_MODEL, video_key_profile: "v", modelark_configured: true };

@@ -26,6 +26,7 @@ import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
 import type { Attachment } from "./lib/images";
 import { effectiveProfile } from "./lib/providers";
+import { isVideoEnabled } from "./lib/videos";
 import { isManaged, sendBlocked } from "./lib/trial";
 import { useStream } from "./store/stream";
 import type { ChatModelBody, ChatSummary } from "./types";
@@ -343,7 +344,7 @@ export function App() {
             vision={activeProfile?.vision ?? false}
             canIllustrate={Boolean(activeProfile?.image_model)}
             illustrationToggle={illustrationToggle}
-            canVideo={Boolean(!managed && !mediaOnly && activeProfile?.video_provider === "modelark")}
+            canVideo={Boolean(!managed && !mediaOnly && isVideoEnabled(activeProfile))}
             videoToggle={videoToggle}
             managed={managed}
             imageOnly={imageOnly}
