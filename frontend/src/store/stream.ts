@@ -8,7 +8,7 @@ export type Pending = { text: string; chatId: string | null; images: string[]; i
   | { status: "thinking" }
   | { status: "streaming"; reply: string }
   // `notice` marks a message that is guidance rather than a fault (the free trial), so it is not worded "Failed".
-  | { status: "error"; error: string; notice?: boolean }
+  | { status: "error"; error: string; notice?: boolean; busy?: boolean }
 );
 
 interface StreamState {
@@ -38,7 +38,7 @@ interface StreamState {
   start: (chatId: string | null, text: string, images?: string[], illustrate?: boolean, confirm?: boolean) => void;
   setReply: (reply: string) => void;
   setSources: (sources: SourceRef[], notes: string[], query?: string | null) => void;
-  fail: (error: string, notice?: boolean) => void;
+  fail: (error: string, notice?: boolean, busy?: boolean) => void;
   clear: () => void;
 }
 
@@ -88,10 +88,10 @@ export const useStream = create<StreamState>((set, get) => ({
         ? { pending: { ...s.pending, status: "streaming", reply }, textAt: s.textAt ?? (reply ? Date.now() : null) }
         : s,
     ),
-  fail: (error, notice = false) =>
+  fail: (error, notice = false, busy = false) =>
     set((s) =>
       s.pending
-        ? { pending: { text: s.pending.text, chatId: s.pending.chatId, images: s.pending.images, illustrate: s.pending.illustrate, status: "error", error, ...(notice && { notice }) } }
+        ? { pending: { text: s.pending.text, chatId: s.pending.chatId, images: s.pending.images, illustrate: s.pending.illustrate, status: "error", error, ...(notice && { notice }), ...(busy && { busy }) } }
         : s,
     ),
   clear: () => {

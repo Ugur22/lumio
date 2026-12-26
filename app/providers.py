@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import web
 from fastapi import HTTPException
-from openai import APIStatusError, DefaultHttpxClient, OpenAI, OpenAIError
+from openai import APIStatusError, DefaultHttpxClient, OpenAI, OpenAIError, Timeout
 from pydantic import ValidationError
 
 import e2e
@@ -220,6 +220,10 @@ def get_client(profile: Profile, user: UserView) -> OpenAI:
     return client_for(profile.base_url, key)
 
 
+# Bounds how long a stalled provider can hold a chat lease (the SDK default is 10 minutes).
+PROVIDER_TIMEOUT = Timeout(90.0, connect=15.0)
+
+
 def client_for(base_url: str, key: str) -> OpenAI:
     # On every call, not only when a client is built: a name can start resolving to an internal address later (DNS rebinding).
     ensure_public_url(base_url)
@@ -230,7 +234,8 @@ def client_for(base_url: str, key: str) -> OpenAI:
         if client is None:
             if len(_clients) >= 3:
                 _clients.clear()
-            client = _clients[cache_key] = OpenAI(base_url=base_url, api_key=key, **client_options())
+            options = {"timeout": PROVIDER_TIMEOUT, "max_retries": 0, **client_options()}
+            client = _clients[cache_key] = OpenAI(base_url=base_url, api_key=key, **options)
         return client
 
 

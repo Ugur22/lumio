@@ -7,6 +7,7 @@ Jobs live in this process only: a restart drops them.
 
 import asyncio
 import json
+import threading
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -94,11 +95,18 @@ class Job:
         """Stops the reply the way a Stop always has: the generator saves the text so far. No-op once it has ended."""
         if self.task is None or self.task.done():
             return
-        if self._started:
+        loop = self.task.get_loop()
+        try:
+            on_loop = asyncio.get_running_loop() is loop
+        except RuntimeError:
+            on_loop = False
+        if not on_loop:
+            loop.call_soon_threadsafe(self.cancel)
+        elif self._started:
             self.task.cancel()
         else:
             # A task cancelled before its first step never enters the generator, which would leave the lease held.
-            asyncio.get_running_loop().call_soon(self.task.cancel)
+            loop.call_soon(self.task.cancel)
 
     async def follow(self, after: int = -1) -> AsyncIterator[str]:
         """The frames with an id above `after`, then new ones as they arrive, until the job ends."""
@@ -113,6 +121,41 @@ class Job:
 
 
 _jobs: dict[str, Job] = {}  # by chat id: the lease allows one running job per chat
+_preparing: dict[str, tuple[str, threading.Event]] = {}  # chats in prepare_reply before a Job exists
+_preparing_lock = threading.Lock()
+
+
+def mark_preparing(chat_id: str, owner: str) -> threading.Event:
+    """Marks a chat as preparing a reply so cancel_reply can stop it even before jobs.start() runs."""
+    event = threading.Event()
+    with _preparing_lock:
+        _preparing[chat_id] = (owner, event)
+    return event
+
+
+def clear_preparing(chat_id: str, event: threading.Event) -> None:
+    with _preparing_lock:
+        entry = _preparing.get(chat_id)
+        if entry and entry[1] is event:
+            del _preparing[chat_id]
+
+
+def cancel_preparing(chat_id: str, owner: str) -> bool:
+    with _preparing_lock:
+        entry = _preparing.get(chat_id)
+        if entry and entry[0] == owner:
+            entry[1].set()
+            return True
+    return False
+
+
+def _take_preparing(chat_id: str, owner: str) -> threading.Event | None:
+    with _preparing_lock:
+        entry = _preparing.get(chat_id)
+        if entry and entry[0] == owner:
+            del _preparing[chat_id]
+            return entry[1]
+    return None
 
 
 def _purge() -> None:
@@ -123,9 +166,23 @@ def _purge() -> None:
 def start(chat_id: str, owner: str, source: AsyncIterator[str], report: StopReport | None = None) -> Job:
     """Runs `source` (the frames of one reply) as a job. Must be called inside the event loop."""
     _purge()
+    cancelled = _take_preparing(chat_id, owner)
     job = Job(chat_id, owner, report)
     job.task = asyncio.get_running_loop().create_task(job._run(source))
     _jobs[chat_id] = job  # the registry also keeps the task alive; the loop only holds weak references
+    if cancelled is not None and cancelled.is_set():
+        job.cancel()
+    return job
+
+
+def stopped(chat_id: str, owner: str) -> Job:
+    """A finished job for a reply cancelled before it ever started streaming."""
+    _purge()
+    job = Job(chat_id, owner)
+    job.emit(sse("error", {"detail": "The reply was stopped before anything was written."}))
+    job.finished_at = time.monotonic()
+    if not ((current := _jobs.get(chat_id)) and current.running):
+        _jobs[chat_id] = job
     return job
 
 
