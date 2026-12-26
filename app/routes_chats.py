@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import uuid
 import weakref
 from functools import partial
 from typing import Annotated
@@ -25,6 +26,7 @@ from models import (
     ChatModelUpdate,
     ChatSummary,
     ContextInfo,
+    ImageRef,
     NewMessage,
     RenameChat,
     StoryUpdate,
@@ -263,9 +265,11 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if profile.video_only and not trial:
             if body.images:
                 raise HTTPException(422, f"{profile.name} makes videos from text only.")
+            vp = video.video_provider(profile)
             key = video.video_key(profile, user)
             if not key:
-                raise HTTPException(409, "Add your ModelArk API key in Providers.")
+                raise HTTPException(409, f"Add your {video.provider_name(vp)} API key in Providers.")
+            base_url = video.video_base_url(profile, user)
             prompt = video.clean_prompt(body.content)
             usage = illustration.session(chat_id, session)
             usage.require_room(profile.image_budget)
@@ -280,6 +284,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
                 lease=lease,
                 rev=rev,
                 report=report,
+                base_url=base_url,
             )
             weakref.finalize(reply, jobs.clear_preparing, chat_id, cancelled)
             weakref.finalize(reply, lease.release)
@@ -291,10 +296,14 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             raise HTTPException(422, f"{profile.name} has no image model. Set one in Providers.")
         want_video = body.video and not trial and not profile.image_only
         if want_video and not video.enabled(profile):
-            raise HTTPException(422, f"{profile.name} has no video provider. Enable ModelArk Videos in Providers.")
+            raise HTTPException(422, f"{profile.name} has no video provider. Enable video generation in Providers.")
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
         edits = illustrate and illustration.can_edit(profile)
+        uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
+        upload_refs = [ImageRef(id=uuid.uuid4().hex, media_type=i.media_type) for i in body.images]
+        pending_sources = dict(zip((ref.id for ref in upload_refs), uploaded))
+        all_pictures = story.pictures(chat, upload_refs) if (edits or want_video) else []
         sources, notes, query = [], [], None
         worker = None
         video_worker = None
@@ -302,12 +311,14 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if illustrate:
             worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
             worker.confirm = body.confirm_images and profile.image_confirm
-            worker.pictures = story.pictures(chat) if edits else []
+            worker.pictures = all_pictures if edits else []
+            worker.pending_sources = pending_sources if edits else {}
             if body.brainstorm and not profile.image_only and not worker.usage.full(profile.image_budget):
                 worker.start_brainstorm = partial(brainstorm.start, client, profile.model, chat, body.content)
         if want_video:
             video_worker = video_chat.ChatVideoWorker.for_chat(
-                profile, user, brief, chat_id, session, confirm=body.confirm_images and profile.image_confirm, pictures=story.pictures(chat),
+                profile, user, brief, chat_id, session, confirm=body.confirm_images and profile.image_confirm,
+                pictures=all_pictures, pending_sources=pending_sources,
             )
 
         if trial:
@@ -326,11 +337,10 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             sources, notes = web.gather(body.content, body.web, tavily_key, query)
             brainstorms = bool(worker and worker.start_brainstorm)
             history = providers.drop_blank_replies(story.history_for(chat, profile.vision, illustrate, edits, brainstorms))
-            uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
             message = story.content_for(web.with_context(body.content, sources, notes), uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms)
-            system = video_chat.with_video_system(system, chat, want_video, pictures_listed=bool(edits and story.pictures(chat)))
+            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms, pending=upload_refs)
+            system = video_chat.with_video_system(system, chat, want_video, pictures_listed=bool(edits and all_pictures), pending=upload_refs)
             messages = [{"role": "system", "content": system}, *history]
             if profile.model in RECENT_ONLY_MODELS:
                 messages = [messages[0], *messages[1:][-RECENT_ONLY_COUNT:]]
@@ -374,6 +384,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         trial_call=call,
         key=key,
         report=report,
+        upload_refs=upload_refs,
     )
     # Backstop for a generator that is dropped without ever starting (its own finally never runs); release is idempotent.
     weakref.finalize(reply, jobs.clear_preparing, chat_id, cancelled)

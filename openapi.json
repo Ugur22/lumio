@@ -84,8 +84,8 @@
           "duration": {
             "anyOf": [
               {
-                "maximum": 30.0,
-                "minimum": 4.0,
+                "maximum": 45.0,
+                "minimum": 2.0,
                 "type": "integer"
               },
               {
@@ -99,7 +99,13 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628",
+                  "happywan",
+                  "happywan-prime",
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
                 ],
                 "type": "string"
               },
@@ -739,6 +745,19 @@
       },
       "EditProfile": {
         "properties": {
+          "alibaba_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alibaba Key"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -926,8 +945,8 @@
           },
           "video_duration": {
             "default": 5,
-            "maximum": 30.0,
-            "minimum": 4.0,
+            "maximum": 45.0,
+            "minimum": 2.0,
             "title": "Video Duration",
             "type": "integer"
           },
@@ -942,7 +961,13 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628",
+                  "happywan",
+                  "happywan-prime",
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
                 ],
                 "type": "string"
               },
@@ -956,7 +981,8 @@
             "default": "none",
             "enum": [
               "none",
-              "modelark"
+              "modelark",
+              "alibaba"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -982,6 +1008,12 @@
               "1080p"
             ],
             "title": "Video Resolution",
+            "type": "string"
+          },
+          "video_workspace": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Video Workspace",
             "type": "string"
           },
           "vision": {
@@ -1866,6 +1898,19 @@
       },
       "NewProfile": {
         "properties": {
+          "alibaba_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alibaba Key"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"
@@ -2042,8 +2087,8 @@
           },
           "video_duration": {
             "default": 5,
-            "maximum": 30.0,
-            "minimum": 4.0,
+            "maximum": 45.0,
+            "minimum": 2.0,
             "title": "Video Duration",
             "type": "integer"
           },
@@ -2058,7 +2103,13 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628",
+                  "happywan",
+                  "happywan-prime",
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
                 ],
                 "type": "string"
               },
@@ -2077,7 +2128,8 @@
             "default": "none",
             "enum": [
               "none",
-              "modelark"
+              "modelark",
+              "alibaba"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -2103,6 +2155,12 @@
               "1080p"
             ],
             "title": "Video Resolution",
+            "type": "string"
+          },
+          "video_workspace": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Video Workspace",
             "type": "string"
           },
           "vision": {
@@ -2175,6 +2233,11 @@
       },
       "ProfileView": {
         "properties": {
+          "alibaba_configured": {
+            "default": false,
+            "title": "Alibaba Configured",
+            "type": "boolean"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"
@@ -2390,8 +2453,8 @@
           },
           "video_duration": {
             "default": 5,
-            "maximum": 30.0,
-            "minimum": 4.0,
+            "maximum": 45.0,
+            "minimum": 2.0,
             "title": "Video Duration",
             "type": "integer"
           },
@@ -2406,7 +2469,13 @@
               {
                 "enum": [
                   "dreamina-seedance-2-6-flash-261215",
-                  "dreamina-seedance-2-6-261215"
+                  "dreamina-seedance-2-6-261215",
+                  "dreamina-seedance-2-5-flash-261115",
+                  "dreamina-seedance-2-5-260628",
+                  "happywan",
+                  "happywan-prime",
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
                 ],
                 "type": "string"
               },
@@ -2425,7 +2494,8 @@
             "default": "none",
             "enum": [
               "none",
-              "modelark"
+              "modelark",
+              "alibaba"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -2453,6 +2523,12 @@
             "title": "Video Resolution",
             "type": "string"
           },
+          "video_workspace": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Video Workspace",
+            "type": "string"
+          },
           "vision": {
             "default": false,
             "title": "Vision",
@@ -2467,6 +2543,7 @@
           "video_duration",
           "video_audio",
           "video_key_profile",
+          "video_workspace",
           "image_provider",
           "profile_image_model",
           "image_size",
@@ -2488,6 +2565,7 @@
           "image_only",
           "video_only",
           "modelark_configured",
+          "alibaba_configured",
           "image_warning",
           "configured",
           "last4",
@@ -2614,8 +2692,8 @@
           },
           "duration": {
             "default": 5,
-            "maximum": 30.0,
-            "minimum": 4.0,
+            "maximum": 45.0,
+            "minimum": 2.0,
             "title": "Duration",
             "type": "integer"
           },
@@ -2632,7 +2710,13 @@
             "default": "dreamina-seedance-2-6-flash-261215",
             "enum": [
               "dreamina-seedance-2-6-flash-261215",
-              "dreamina-seedance-2-6-261215"
+              "dreamina-seedance-2-6-261215",
+              "dreamina-seedance-2-5-flash-261115",
+              "dreamina-seedance-2-5-260628",
+              "happywan",
+              "happywan-prime",
+              "wan3.0-video",
+              "wan3.0-video-prime"
             ],
             "title": "Model",
             "type": "string"

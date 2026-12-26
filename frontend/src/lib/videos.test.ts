@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { copyText, splitReply } from "./illustrations";
-import { SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, videoAspectOf, videoModelName, videoPrice } from "./videos";
+import {
+  HAPPYWAN_MODEL,
+  HAPPYWAN_PRIME_MODEL,
+  SEEDANCE_25_FLASH_MODEL,
+  SEEDANCE_25_MODEL,
+  SEEDANCE_FLASH_MODEL,
+  SEEDANCE_PRO_MODEL,
+  WAN3_MODEL,
+  WAN3_PRIME_MODEL,
+  videoAspectOf,
+  videoModelName,
+  videoModelsFor,
+  videoPrice,
+  videoProviderOf,
+} from "./videos";
 
 describe("video helpers", () => {
   it("calculates prices matching backend rates", () => {
@@ -10,11 +24,28 @@ describe("video helpers", () => {
     expect(videoPrice(SEEDANCE_PRO_MODEL, "720p", 5)).toBe(1.22);
     expect(videoPrice(SEEDANCE_PRO_MODEL, "1080p", 5)).toBe(3.01);
     expect(videoPrice(SEEDANCE_PRO_MODEL, "480p", 5)).toBeNull();
+    expect(videoPrice(SEEDANCE_25_MODEL, "720p", 5)).toBe(1.155);
+    expect(videoPrice(SEEDANCE_25_FLASH_MODEL, "720p", 5)).toBe(0.76);
+    expect(videoPrice(SEEDANCE_25_FLASH_MODEL, "1080p", 5)).toBeNull();
+    expect(videoPrice(HAPPYWAN_MODEL, "720p", 5)).toBe(0.5);
+    expect(videoPrice(HAPPYWAN_PRIME_MODEL, "720p", 45)).toBe(6.3);
+    expect(videoPrice(WAN3_MODEL, "1080p", 10)).toBe(2);
+    expect(videoPrice(WAN3_MODEL, "720p", 45)).toBeNull();
+    expect(videoPrice(WAN3_PRIME_MODEL, "480p", 10)).toBe(0.68);
   });
 
-  it("formats model names and aspect ratios", () => {
+  it("formats model names, providers, and aspect ratios", () => {
     expect(videoModelName(SEEDANCE_FLASH_MODEL)).toBe("Seedance 2.6 Flash");
     expect(videoModelName(SEEDANCE_PRO_MODEL)).toBe("Seedance 2.6");
+    expect(videoModelName(SEEDANCE_25_FLASH_MODEL)).toBe("Seedance 2.5 Flash");
+    expect(videoModelName(SEEDANCE_25_MODEL)).toBe("Seedance 2.5");
+    expect(videoModelName(HAPPYWAN_MODEL)).toBe("HappyWan");
+    expect(videoModelName(HAPPYWAN_PRIME_MODEL)).toBe("HappyWan Prime");
+    expect(videoModelName(WAN3_MODEL)).toBe("Wan 3.0");
+    expect(videoModelName(WAN3_PRIME_MODEL)).toBe("Wan 3.0 Prime");
+    expect(videoProviderOf(HAPPYWAN_MODEL)).toBe("alibaba");
+    expect(videoProviderOf(WAN3_MODEL)).toBe("alibaba");
+    expect(videoModelsFor("alibaba").map((m) => m.value)).toEqual([HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, WAN3_MODEL, WAN3_PRIME_MODEL]);
     expect(videoAspectOf("16:9")).toBe("16 / 9");
     expect(videoAspectOf("9:16")).toBe("9 / 16");
     expect(videoAspectOf("bad")).toBe("16 / 9");

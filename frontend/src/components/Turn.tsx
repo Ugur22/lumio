@@ -14,7 +14,7 @@ import type { Brainstorm, FailedImage, FailedVideo, IllustrationFailure, Propose
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, LumioMark } from "./icons";
 import { AttachedImage } from "./AttachedImage";
 import { IllustrationNotes } from "./IllustrationNotes";
-import { PictureScene, VideoScene } from "./PictureScene";
+import { AnimatePicture, PictureScene, VideoScene } from "./PictureScene";
 import { ReplyBody } from "./ReplyBody";
 import { ThinkingStatus, ThoughtToggle } from "./ThinkingStatus";
 import { Button } from "./ui";
@@ -55,9 +55,14 @@ export function Turn({ question, images = [], reply, sources = [], notes = [], q
   // A turn that mounts while still waiting for its reply is new; history mounts with its reply.
   const [live] = useState(reply.kind === "thinking");
 
+  const attachedTarget =
+    reply.kind === "text" && !reply.streaming && reply.chatId && reply.seq !== undefined
+      ? { chatId: reply.chatId, seq: reply.seq }
+      : null;
+
   return (
     <div className="mb-8 max-[720px]:mb-5 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-8 max-[720px]:[&:not(:first-child)]:border-t-0 max-[720px]:[&:not(:first-child)]:pt-0">
-      <AttachedImages urls={images} live={live} />
+      <AttachedImages urls={images} live={live} target={attachedTarget} />
       {question && (
         <Appear
           live={live}
@@ -130,13 +135,21 @@ function CancelRunningButton({ chatId }: { chatId: string }) {
   );
 }
 
-function AttachedImages({ urls, live }: { urls: string[]; live: boolean }) {
+const STORED_IMAGE_RE = /\/images\/([0-9a-f]{32})$/;
+
+function AttachedImages({ urls, live, target }: { urls: string[]; live: boolean; target: { chatId: string; seq: number } | null }) {
   if (urls.length === 0) return null;
   return (
     <Appear live={live} className="mb-2 ml-auto flex max-w-[85%] max-[720px]:max-w-[82%] flex-wrap justify-end gap-2">
-      {urls.map((url, i) => (
-        <AttachedImage key={url} url={url} label={`Attached image ${i + 1}`} />
-      ))}
+      {urls.map((url, i) => {
+        const imageId = target ? STORED_IMAGE_RE.exec(url)?.[1] : undefined;
+        return (
+          <div key={url} className="flex flex-col items-end">
+            <AttachedImage url={url} label={`Attached image ${i + 1}`} />
+            {target && imageId && <AnimatePicture chatId={target.chatId} seq={target.seq} imageId={imageId} />}
+          </div>
+        );
+      })}
     </Appear>
   );
 }

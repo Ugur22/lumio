@@ -42,15 +42,15 @@ def delete_videos(settings: Settings, chat_id: str, refs: list[VideoRef]) -> Non
         pass
 
 
-def save_images(settings: Settings, chat_id: str, images: list[ImageData]) -> list[ImageRef]:
-    refs = []
-    for image in images:
-        ref = ImageRef(id=uuid.uuid4().hex, media_type=image.media_type)
+def save_images(settings: Settings, chat_id: str, images: list[ImageData], refs: list[ImageRef] | None = None) -> list[ImageRef]:
+    saved = []
+    for idx, image in enumerate(images):
+        ref = refs[idx] if refs is not None else ImageRef(id=uuid.uuid4().hex, media_type=image.media_type)
         path = image_path(settings, chat_id, ref)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(base64.b64decode(image.data))
-        refs.append(ref)
-    return refs
+        saved.append(ref)
+    return saved
 
 
 def data_url(settings: Settings, chat_id: str, ref: ImageRef) -> str | None:

@@ -11,7 +11,7 @@ from openai import OpenAI, OpenAIError
 
 import profile_store
 import secret_store
-from app import auth, illustration, providers, runtime, video
+from app import auth, illustration, providers, runtime, video, video_alibaba
 from app.logs import log
 from models import (
     LOCAL_HOSTS,
@@ -55,17 +55,36 @@ def view(profile: Profile, user: UserView, mine: list[Profile]) -> ProfileView:
         return ProfileView(**profile.model_dump(), configured=True, last4=None, source="server", managed=True, key_store=secret_store.store_kind())
     key, source = profile_store.resolve_key(runtime.settings, user, profile)
     if profile.video_only:
+        vp = video.video_provider(profile)
         vkey = video.video_key(profile, user, mine)
         configured = vkey is not None
         shared = bool(profile.video_key_profile)
         last4 = None if shared else (key[-4:] if key and len(key) >= 12 else None)
-        return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=None if shared else source,
-                           key_store=secret_store.store_kind(), modelark_configured=configured)
+        return ProfileView(
+            **profile.model_dump(),
+            configured=configured,
+            last4=last4,
+            source=None if shared else source,
+            key_store=secret_store.store_kind(),
+            modelark_configured=configured if vp == "modelark" else False,
+            alibaba_configured=configured if vp == "alibaba" else False,
+        )
     configured = key is not None or not profile.needs_key
     last4 = key[-4:] if key and len(key) >= 12 else None
     has_ark = bool(key if profile.image_only else illustration.modelark_key(profile, user, mine) or (profile.video_provider == "modelark" and video.video_key(profile, user, mine)))
-    return ProfileView(**profile.model_dump(), configured=configured, last4=last4, source=source, key_store=secret_store.store_kind(),
-                       modelark_configured=has_ark)
+    has_ali = bool(
+        secret_store.get_key(profile_store.alibaba_account(user, profile.id))
+        or (profile.video_provider == "alibaba" and video.video_key(profile, user, mine))
+    )
+    return ProfileView(
+        **profile.model_dump(),
+        configured=configured,
+        last4=last4,
+        source=source,
+        key_store=secret_store.store_kind(),
+        modelark_configured=has_ark,
+        alibaba_configured=has_ali,
+    )
 
 
 def listing(user: UserView, store=None) -> ProfileList:
@@ -100,18 +119,20 @@ def refuse_key_redirect(profile: Profile, base_url: str | None) -> None:
 def save_profile(user: UserView, store, profile: Profile, body: NewProfile | EditProfile) -> ProfileList:
     key = body.key.get_secret_value().strip() if has_key(body.key) else None
     ark_key = body.modelark_key.get_secret_value().strip() if has_key(body.modelark_key) else None
-    if any(len(value) > 512 for value in (key, ark_key) if value):
+    ali_key = body.alibaba_key.get_secret_value().strip() if has_key(body.alibaba_key) else None
+    if any(len(value) > 512 for value in (key, ark_key, ali_key) if value):
         raise HTTPException(422, "Enter a valid API key")
     if profile.video_only:
-        video.pin_video_only(profile)
-        key, ark_key = key or ark_key, None
+        video.pin_video_only(profile, user, store.profiles)
+        vp = video.video_provider(profile)
+        key, ark_key, ali_key = (key or (ali_key if vp == "alibaba" else ark_key)), None, None
         if key:
             profile.video_key_profile = ""
-        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration)
+        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration, provider=vp)
         vkey = key or video.video_key(profile, user, store.profiles)
         if not vkey:
-            raise HTTPException(422, "Enter your ModelArk API key.")
-        warning = video.verify_modelark_key(vkey, profile.video_model)
+            raise HTTPException(422, f"Enter your {video.provider_name(vp)} API key.")
+        warning = video.verify_modelark_key(vkey, profile.video_model) if vp == "modelark" else None
         if profile.video_key_profile:
             secret_store.delete_key(profile_store.profile_account(user, profile.id))
         store_key(profile_store.profile_account(user, profile.id), key)
@@ -123,7 +144,7 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
     new_image_key, where = ark_key, " under Illustrations"
     if profile.image_only:
         illustration.pin_image_only(profile)
-        key, ark_key = key or ark_key, None
+        key, ark_key, ali_key = key or ark_key, None, None
         new_image_key, where = key, ""
     direct = profile.image_provider == "modelark"
     if direct:
@@ -143,6 +164,8 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
             raise HTTPException(422, "Venice supports sizes up to 1792×1024 (16:9).")
         profile.profile_image_model = None
         profile.image_key_profile = ""
+    if ali_key and profile.video_provider != "alibaba":
+        raise HTTPException(422, "Select Alibaba Cloud before saving an Alibaba Cloud key.")
     warning = None
     if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
         if not direct:
@@ -153,25 +176,41 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
             log.warning("Image model list unavailable for profile %s", profile.id)
         elif profile.image_model not in models:
             raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model not found in this provider’s image catalog."}])
-    if profile.video_provider == "modelark":
-        if profile.video_model not in video.SEEDANCE_MODELS:
-            profile.video_model = video.SEEDANCE_FLASH_MODEL
+    if profile.video_provider in ("modelark", "alibaba"):
+        vp = profile.video_provider
+        valid_models = video.MODELS_FOR_PROVIDER[vp]
+        if profile.video_model not in valid_models:
+            profile.video_model = video.DEFAULT_MODEL_FOR[vp]
         if profile.video_resolution not in video.RESOLUTIONS_FOR[profile.video_model]:
             profile.video_resolution = "720p"
-        if ark_key:
+        lo, hi = video.duration_bounds(profile.video_model)
+        profile.video_duration = min(hi, max(lo, profile.video_duration))
+        vnew_key = ali_key if vp == "alibaba" else ark_key
+        if vnew_key:
             profile.video_key_profile = ""
-        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration)
-        vkey = ark_key or video.video_key(profile, user, store.profiles)
+        if vp == "alibaba":
+            if profile.video_workspace.strip():
+                profile.video_workspace = video_alibaba.normalize_workspace(profile.video_workspace)
+            elif not video._shared_source(profile, user, store.profiles):
+                raise HTTPException(422, "Enter your Alibaba Cloud Frankfurt workspace ID under Videos.")
+        else:
+            profile.video_workspace = ""
+        video.validate_params(profile.video_model, profile.video_resolution, profile.video_ratio, profile.video_duration, provider=vp)
+        vkey = vnew_key or video.video_key(profile, user, store.profiles)
         if not vkey:
-            raise HTTPException(422, "Enter your ModelArk API key under Videos.")
-        vwarning = video.verify_modelark_key(vkey, profile.video_model)
-        if vwarning:
-            warning = f"{warning} {vwarning}" if warning else vwarning
+            raise HTTPException(422, f"Enter your {video.provider_name(vp)} API key under Videos.")
+        if vp == "modelark":
+            vwarning = video.verify_modelark_key(vkey, profile.video_model)
+            if vwarning:
+                warning = f"{warning} {vwarning}" if warning else vwarning
     else:
         profile.video_key_profile = ""
+        profile.video_workspace = ""
     store_key(profile_store.profile_account(user, profile.id), key)
     if ark_key:
         store_key(profile_store.modelark_account(user, profile.id), ark_key)
+    if ali_key:
+        store_key(profile_store.alibaba_account(user, profile.id), ali_key)
     profile_store.save_store(runtime.settings, user, store)
     result = listing(user, store)
     if warning:
@@ -195,7 +234,7 @@ def create_profile(body: NewProfile, user: CurrentUser):
     while profile_id in taken:
         profile_id = new_profile_id()
     providers.ensure_public_url(body.base_url)
-    profile = Profile(id=profile_id, **body.model_dump(exclude={"key", "modelark_key"}))
+    profile = Profile(id=profile_id, **body.model_dump(exclude={"key", "modelark_key", "alibaba_key"}))
     store.profiles.append(profile)
     store.active = store.active or profile.id
     return save_profile(user, store, profile, body)
@@ -211,7 +250,7 @@ def edit_profile(profile_id: ProfileId, body: EditProfile, user: CurrentUser):
         providers.ensure_public_url(body.base_url)
     if body.image_provider == "modelark" and profile.image_provider == "profile":
         profile.profile_image_model = profile.image_model
-    for field, value in body.model_dump(exclude={"key", "modelark_key"}, exclude_none=True, exclude_unset=True).items():
+    for field, value in body.model_dump(exclude={"key", "modelark_key", "alibaba_key"}, exclude_none=True, exclude_unset=True).items():
         setattr(profile, field, value)
     if "context_window" in body.model_fields_set:  # an explicit null clears it
         profile.context_window = body.context_window
@@ -234,6 +273,7 @@ def delete_profile(profile_id: ProfileId, user: CurrentUser):
         store.active = store.profiles[0].id if store.profiles else None
     secret_store.delete_key(profile_store.profile_account(user, profile_id))
     secret_store.delete_key(profile_store.modelark_account(user, profile_id))
+    secret_store.delete_key(profile_store.alibaba_account(user, profile_id))
     if profile_id == profile_store.DEFAULT_ID and profile_store.is_local(user):
         secret_store.delete_key()
     profile_store.save_store(runtime.settings, user, store)

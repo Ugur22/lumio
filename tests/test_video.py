@@ -12,7 +12,7 @@ from test_scene import picture
 
 import images
 from app import illustration, providers, runtime, scene as scenes, video
-from models import LOCAL_USER, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL
+from models import LOCAL_USER, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL
 
 BODY = {
     "name": "Seedance 2.6",
@@ -191,6 +191,13 @@ def test_price_mismatch_and_invalid_resolution_are_refused(api, seedance, ark):
         json={"price": 0.45, "model": SEEDANCE_PRO_MODEL, "resolution": "480p", "ratio": "16:9", "duration": 5, "audio": True},
     )
     assert bad_res.status_code == 422
+    bad_25_flash = api.post(
+        f"/api/chats/{chat_id}/videos/{offer['id']}/generate",
+        json={"price": 0.76, "model": SEEDANCE_25_FLASH_MODEL, "resolution": "1080p", "ratio": "16:9", "duration": 5, "audio": True},
+    )
+    assert bad_25_flash.status_code == 422
+    assert video.price(SEEDANCE_25_MODEL, "720p", 5) == 1.155
+    assert video.price(SEEDANCE_25_FLASH_MODEL, "720p", 5) == 0.76
     wrong_price = api.post(
         f"/api/chats/{chat_id}/videos/{offer['id']}/generate",
         json={"price": 0.01, "model": SEEDANCE_FLASH_MODEL, "resolution": "720p", "ratio": "16:9", "duration": 5, "audio": True},

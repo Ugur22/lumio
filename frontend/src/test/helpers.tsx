@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
 import { MODELARK_MODEL } from "../lib/providers";
-import { SEEDANCE_FLASH_MODEL } from "../lib/videos";
+import { HAPPYWAN_MODEL, SEEDANCE_FLASH_MODEL } from "../lib/videos";
 import { useSession } from "../store/session";
 import type { Profile } from "../types";
 
@@ -72,9 +72,11 @@ export const ownProfile = {
   video_duration: 5,
   video_audio: true,
   video_key_profile: "",
+  video_workspace: "",
   image_provider: "profile",
   profile_image_model: null,
   modelark_configured: false,
+  alibaba_configured: false,
   image_size: "1024x1024",
   image_budget: 0,
   image_confirm: true,
@@ -91,6 +93,8 @@ export const seedreamProfile = { ...ownProfile, id: "s", name: "Seedream 5.5", b
   image_only: true, image_provider: "modelark", modelark_configured: true, last4: "1234" } satisfies Profile;
 export const seedanceProfile = { ...ownProfile, id: "v", name: "Seedance 2.6", base_url: "https://ark.example/v3", model: SEEDANCE_FLASH_MODEL,
   video_only: true, video_provider: "modelark", video_model: SEEDANCE_FLASH_MODEL, modelark_configured: true, last4: "5678" } satisfies Profile;
+export const happywanProfile = { ...ownProfile, id: "hw", name: "HappyWan", base_url: "https://ws-eu1.eu-central-1.maas.aliyuncs.com", model: HAPPYWAN_MODEL,
+  video_only: true, video_provider: "alibaba", video_model: HAPPYWAN_MODEL, video_workspace: "ws-eu1", alibaba_configured: true, last4: "4321" } satisfies Profile;
 
 export function bodyOf(fn: ReturnType<typeof mockFetch>, path: string): Record<string, unknown> | undefined {
   const call = fn.mock.calls.find(([url]) => String(url) === path);

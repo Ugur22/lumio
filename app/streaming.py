@@ -53,13 +53,14 @@ def append_turn(
     reply_videos: list[VideoRef] = (),
     failed_videos: list[FailedVideo] = (),
     proposed_videos: list[ProposedVideo] = (),
+    upload_refs: list[ImageRef] = (),
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
     Raises storage.ChatNotFound if it was deleted meanwhile and storage.LeaseLost if `lease` no longer owns the chat;
     either way nothing is stored and the files saved for the uploads are removed.
     """
-    refs = images.save_images(runtime.settings, chat.id, list(uploads))
+    refs = images.save_images(runtime.settings, chat.id, list(uploads), refs=list(upload_refs) or None)
     try:
         return runtime.db.append_generated(
             lease,
@@ -121,6 +122,7 @@ async def stream_reply(
     trial_call: storage.TrialCall | None = None,
     key: str | None = None,
     report: StopReport | None = None,
+    upload_refs: list[ImageRef] = (),
 ) -> AsyncIterator[str]:
     parts: list[str] = []
     received = False  # any delta, reasoning included: the provider has already spent tokens on it
@@ -324,7 +326,7 @@ async def stream_reply(
                 usage_owner = illustrate or video_worker
                 note = usage_owner.usage.note(usage_owner.profile.image_budget) if usage_owner else None
                 saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm,
-                                    reply_videos, video_failures, video_proposals)
+                                    reply_videos, video_failures, video_proposals, upload_refs=upload_refs)
                 if note and usage_owner:
                     usage_owner.usage.notified = usage_owner.profile.image_budget
                 return saved

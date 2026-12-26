@@ -1,4 +1,4 @@
-"""BytePlus ModelArk Seedance 2.6 video generation: pricing, async task polling, and SSRF-checked MP4 download."""
+"""Video generation for BytePlus ModelArk (Seedance) and Alibaba Cloud Model Studio (HappyWan / Wan 3.0)."""
 
 import threading
 import time
@@ -9,35 +9,86 @@ import httpx2
 from fastapi import HTTPException
 
 import profile_store
-from app import illustration, providers, runtime, story
+import secret_store
+from app import illustration, providers, runtime, story, video_alibaba
 from app.logs import log
 from models import (
+    HAPPYWAN_MODEL,
+    HAPPYWAN_PRIME_MODEL,
     MAX_PICTURE_CHARS,
+    SEEDANCE_25_FLASH_MODEL,
+    SEEDANCE_25_MODEL,
     SEEDANCE_FLASH_MODEL,
     SEEDANCE_PRO_MODEL,
+    WAN3_MODEL,
+    WAN3_PRIME_MODEL,
     Profile,
     ProposedVideo,
     UserView,
     VideoModel,
+    VideoProvider,
     VideoRatio,
     VideoResolution,
 )
 
-SEEDANCE_MODELS: tuple[VideoModel, ...] = (SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL)
+SEEDANCE_MODELS: tuple[VideoModel, ...] = (SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL)
+ALIBABA_MODELS: tuple[VideoModel, ...] = (HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, WAN3_MODEL, WAN3_PRIME_MODEL)
+ALL_VIDEO_MODELS: tuple[VideoModel, ...] = (*SEEDANCE_MODELS, *ALIBABA_MODELS)
+MODELS_FOR_PROVIDER: dict[str, tuple[VideoModel, ...]] = {
+    "modelark": SEEDANCE_MODELS,
+    "alibaba": ALIBABA_MODELS,
+}
+DEFAULT_MODEL_FOR: dict[str, VideoModel] = {
+    "modelark": SEEDANCE_FLASH_MODEL,
+    "alibaba": HAPPYWAN_MODEL,
+}
 RESOLUTIONS_FOR: dict[str, tuple[VideoResolution, ...]] = {
     SEEDANCE_FLASH_MODEL: ("480p", "720p", "1080p"),
     SEEDANCE_PRO_MODEL: ("720p", "1080p"),
+    SEEDANCE_25_FLASH_MODEL: ("480p", "720p"),
+    SEEDANCE_25_MODEL: ("480p", "720p", "1080p"),
+    HAPPYWAN_MODEL: ("480p", "720p", "1080p"),
+    HAPPYWAN_PRIME_MODEL: ("480p", "720p", "1080p"),
+    WAN3_MODEL: ("480p", "720p", "1080p"),
+    WAN3_PRIME_MODEL: ("480p", "720p", "1080p"),
+}
+DURATION_BOUNDS_FOR: dict[str, tuple[int, int]] = {
+    SEEDANCE_FLASH_MODEL: (4, 30),
+    SEEDANCE_PRO_MODEL: (4, 30),
+    SEEDANCE_25_FLASH_MODEL: (4, 30),
+    SEEDANCE_25_MODEL: (4, 30),
+    HAPPYWAN_MODEL: (2, 45),
+    HAPPYWAN_PRIME_MODEL: (2, 45),
+    WAN3_MODEL: (2, 30),
+    WAN3_PRIME_MODEL: (2, 30),
 }
 VIDEO_RATIOS: tuple[VideoRatio, ...] = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
 MIN_DURATION, MAX_DURATION = 4, 30
 
-# Conservative USD/second estimates for ModelArk Seedance 2.6 online inference (24 fps).
+# Conservative USD/second estimates for online video inference.
 _RATES_PER_SEC: dict[tuple[str, str], float] = {
     (SEEDANCE_FLASH_MODEL, "480p"): 0.04,
     (SEEDANCE_FLASH_MODEL, "720p"): 0.09,
     (SEEDANCE_FLASH_MODEL, "1080p"): 0.20,
     (SEEDANCE_PRO_MODEL, "720p"): 0.244,
     (SEEDANCE_PRO_MODEL, "1080p"): 0.602,
+    (SEEDANCE_25_FLASH_MODEL, "480p"): 0.068,
+    (SEEDANCE_25_FLASH_MODEL, "720p"): 0.152,
+    (SEEDANCE_25_MODEL, "480p"): 0.103,
+    (SEEDANCE_25_MODEL, "720p"): 0.231,
+    (SEEDANCE_25_MODEL, "1080p"): 0.569,
+    (HAPPYWAN_MODEL, "480p"): 0.05,
+    (HAPPYWAN_MODEL, "720p"): 0.10,
+    (HAPPYWAN_MODEL, "1080p"): 0.20,
+    (HAPPYWAN_PRIME_MODEL, "480p"): 0.07,
+    (HAPPYWAN_PRIME_MODEL, "720p"): 0.14,
+    (HAPPYWAN_PRIME_MODEL, "1080p"): 0.28,
+    (WAN3_MODEL, "480p"): 0.05,
+    (WAN3_MODEL, "720p"): 0.10,
+    (WAN3_MODEL, "1080p"): 0.20,
+    (WAN3_PRIME_MODEL, "480p"): 0.068,
+    (WAN3_PRIME_MODEL, "720p"): 0.14,
+    (WAN3_PRIME_MODEL, "1080p"): 0.28,
 }
 
 POLL_INTERVAL = 2.0
@@ -57,26 +108,55 @@ def model_name(model: str) -> str:
     return {
         SEEDANCE_FLASH_MODEL: "Seedance 2.6 Flash",
         SEEDANCE_PRO_MODEL: "Seedance 2.6",
+        SEEDANCE_25_FLASH_MODEL: "Seedance 2.5 Flash",
+        SEEDANCE_25_MODEL: "Seedance 2.5",
+        HAPPYWAN_MODEL: "HappyWan",
+        HAPPYWAN_PRIME_MODEL: "HappyWan Prime",
+        WAN3_MODEL: "Wan 3.0",
+        WAN3_PRIME_MODEL: "Wan 3.0 Prime",
     }.get(model, model)
+
+
+def provider_name(provider: VideoProvider) -> str:
+    return "Alibaba Cloud" if provider == "alibaba" else "ModelArk"
+
+
+def video_provider(profile: Profile) -> VideoProvider:
+    if profile.video_provider in ("modelark", "alibaba"):
+        return profile.video_provider
+    if profile.video_only:
+        return "alibaba" if profile.video_model in ALIBABA_MODELS or profile.video_workspace else "modelark"
+    return "none"
+
+
+def duration_bounds(model: str) -> tuple[int, int]:
+    return DURATION_BOUNDS_FOR.get(model, (MIN_DURATION, MAX_DURATION))
 
 
 def price(model: str, resolution: str, duration: int) -> float | None:
     rate = _RATES_PER_SEC.get((model, resolution))
-    if rate is None or not (MIN_DURATION <= duration <= MAX_DURATION):
+    lo, hi = duration_bounds(model)
+    if rate is None or not (lo <= duration <= hi):
         return None
     return round(rate * duration, 4)
 
 
-def validate_params(model: str, resolution: str, ratio: str, duration: int) -> None:
-    if model not in SEEDANCE_MODELS:
-        raise HTTPException(422, "Choose Seedance 2.6 Flash or Seedance 2.6.")
+def validate_params(model: str, resolution: str, ratio: str, duration: int, *, provider: VideoProvider | None = None) -> None:
+    valid_models = MODELS_FOR_PROVIDER[provider] if provider in MODELS_FOR_PROVIDER else ALL_VIDEO_MODELS
+    if model not in valid_models:
+        if provider == "alibaba":
+            raise HTTPException(422, "Choose a supported HappyWan or Wan 3.0 model.")
+        if provider == "modelark":
+            raise HTTPException(422, "Choose a supported Seedance 2.6 or 2.5 model.")
+        raise HTTPException(422, "Choose a supported video model.")
     allowed = RESOLUTIONS_FOR[model]
     if resolution not in allowed:
         raise HTTPException(422, f"{model_name(model)} supports {', '.join(allowed)}.")
     if ratio not in VIDEO_RATIOS:
         raise HTTPException(422, "Choose a supported video aspect ratio.")
-    if not (MIN_DURATION <= duration <= MAX_DURATION):
-        raise HTTPException(422, f"Video duration must be between {MIN_DURATION} and {MAX_DURATION} seconds.")
+    lo, hi = duration_bounds(model)
+    if not (lo <= duration <= hi):
+        raise HTTPException(422, f"{model_name(model)} duration must be between {lo} and {hi} seconds.")
 
 
 def clean_prompt(content: str) -> str:
@@ -89,17 +169,53 @@ def clean_prompt(content: str) -> str:
 
 
 def enabled(profile: Profile) -> bool:
-    return profile.video_only or profile.video_provider == "modelark"
+    return video_provider(profile) in ("modelark", "alibaba")
 
 
-def pin_video_only(profile: Profile) -> None:
-    model: VideoModel = profile.video_model if profile.video_model in SEEDANCE_MODELS else SEEDANCE_FLASH_MODEL
-    profile.base_url = illustration.MODELARK_URL
-    profile.video_provider = "modelark"
+def _shared_source(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> Profile | None:
+    if not profile.video_key_profile:
+        return None
+    if mine is None:
+        mine = profile_store.load_store(runtime.settings, user).profiles
+    vp = video_provider(profile)
+    return next(
+        (
+            p for p in mine
+            if p.id == profile.video_key_profile
+            and (
+                (vp == "modelark" and (p.image_only or (p.video_only and video_provider(p) == "modelark" and not p.video_key_profile)))
+                or (vp == "alibaba" and p.video_only and video_provider(p) == "alibaba" and not p.video_key_profile)
+            )
+        ),
+        None,
+    )
+
+
+def pin_video_only(profile: Profile, user: UserView | None = None, mine: list[Profile] | None = None) -> None:
+    vp = video_provider(profile)
+    if vp not in ("modelark", "alibaba"):
+        vp = "modelark"
+    models = MODELS_FOR_PROVIDER[vp]
+    model: VideoModel = profile.video_model if profile.video_model in models else DEFAULT_MODEL_FOR[vp]
+    profile.video_provider = vp
     profile.video_model = model
     profile.model = model
+    if vp == "alibaba":
+        raw_ws = profile.video_workspace
+        if not raw_ws and user is not None and (shared := _shared_source(profile, user, mine)):
+            raw_ws = shared.video_workspace
+        if not raw_ws and profile.base_url:
+            raw_ws = profile.base_url
+        ws = video_alibaba.normalize_workspace(raw_ws)
+        profile.video_workspace = ws
+        profile.base_url = video_alibaba.workspace_base_url(ws)
+    else:
+        profile.video_workspace = ""
+        profile.base_url = illustration.MODELARK_URL
     if profile.video_resolution not in RESOLUTIONS_FOR[model]:
         profile.video_resolution = "720p"
+    lo, hi = duration_bounds(model)
+    profile.video_duration = min(hi, max(lo, profile.video_duration))
     profile.image_only = False
     profile.image_provider = "profile"
     profile.image_model = None
@@ -111,16 +227,24 @@ def pin_video_only(profile: Profile) -> None:
 
 def video_key(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str | None:
     if profile.video_key_profile:
-        if mine is None:
-            mine = profile_store.load_store(runtime.settings, user).profiles
-        shared = next(
-            (p for p in mine if p.id == profile.video_key_profile and (p.image_only or (p.video_only and not p.video_key_profile))),
-            None,
-        )
+        shared = _shared_source(profile, user, mine)
         return providers.profile_key(shared, user) if shared else None
     if profile.video_only:
         return providers.profile_key(profile, user)
+    if video_provider(profile) == "alibaba":
+        return secret_store.get_key(profile_store.alibaba_account(user, profile.id))
     return illustration.modelark_key(profile, user, mine)
+
+
+def video_base_url(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str:
+    if video_provider(profile) == "alibaba":
+        ws = profile.video_workspace
+        if not ws and (shared := _shared_source(profile, user, mine)):
+            ws = shared.video_workspace
+        if not ws:
+            raise HTTPException(409, "Add your Alibaba Cloud Frankfurt workspace ID in Providers.")
+        return video_alibaba.workspace_base_url(ws)
+    return illustration.MODELARK_URL
 
 
 def verify_modelark_key(key: str, model: str) -> str | None:
@@ -141,8 +265,13 @@ def verify_modelark_key(key: str, model: str) -> str | None:
 
 
 def proposal(profile: Profile, prompt: str, source_image: str | None = None, note: str | None = None) -> ProposedVideo:
-    model: VideoModel = profile.video_model if profile.video_model in SEEDANCE_MODELS else SEEDANCE_FLASH_MODEL
+    vp = video_provider(profile)
+    models = MODELS_FOR_PROVIDER.get(vp, SEEDANCE_MODELS)
+    default_model = DEFAULT_MODEL_FOR.get(vp, SEEDANCE_FLASH_MODEL)
+    model: VideoModel = profile.video_model if profile.video_model in models else default_model
     resolution: VideoResolution = profile.video_resolution if profile.video_resolution in RESOLUTIONS_FOR[model] else "720p"
+    lo, hi = duration_bounds(model)
+    duration = min(hi, max(lo, profile.video_duration))
     return ProposedVideo(
         id=uuid.uuid4().hex,
         profile_id=profile.id,
@@ -150,9 +279,9 @@ def proposal(profile: Profile, prompt: str, source_image: str | None = None, not
         model=model,
         resolution=resolution,
         ratio=profile.video_ratio,
-        duration=profile.video_duration,
+        duration=duration,
         audio=profile.video_audio,
-        price=price(model, resolution, profile.video_duration),
+        price=price(model, resolution, duration),
         source_image=source_image,
         note=note,
         max_chars=MAX_PICTURE_CHARS,
@@ -296,13 +425,25 @@ def generate_video(
     audio: bool,
     cancelled: threading.Event | None = None,
     source_image_url: str | None = None,
+    *,
+    provider: VideoProvider = "modelark",
+    base_url: str | None = None,
 ) -> bytes | None:
     try:
-        task_id = create_task(key, model, prompt, resolution, ratio, duration, audio, source_image_url=source_image_url)
-        video_url = poll_task(key, task_id, model, cancelled=cancelled)
-        if video_url is None:
-            return None
-        if cancelled and cancelled.is_set():
+        if provider == "alibaba":
+            if not base_url:
+                raise VideoError("Alibaba Cloud Frankfurt workspace ID is not configured.", status=409)
+            label = model_name(model)
+            task_id = video_alibaba.create_task(
+                base_url, key, model, label, prompt, resolution, ratio, duration, audio, VideoError, source_image_url=source_image_url,
+            )
+            video_url = video_alibaba.poll_task(
+                base_url, key, task_id, label, VideoError, cancelled=cancelled, poll_interval=POLL_INTERVAL, poll_timeout=POLL_TIMEOUT,
+            )
+        else:
+            task_id = create_task(key, model, prompt, resolution, ratio, duration, audio, source_image_url=source_image_url)
+            video_url = poll_task(key, task_id, model, cancelled=cancelled)
+        if video_url is None or (cancelled and cancelled.is_set()):
             return None
         return download_video(video_url, key=key)
     except HTTPException as e:
@@ -310,5 +451,6 @@ def generate_video(
     except VideoError:
         raise
     except (httpx2.HTTPError, ValueError, TypeError, KeyError, OSError) as e:
-        detail = providers.redact(" ".join(str(e).split()), key)[:200] or "Could not reach ModelArk."
+        fallback = "Could not reach Alibaba Cloud Model Studio." if provider == "alibaba" else "Could not reach ModelArk."
+        detail = providers.redact(" ".join(str(e).split()), key)[:200] or fallback
         raise VideoError(detail, status=502) from None

@@ -1,4 +1,4 @@
-"""Chat-driven Seedance video directives ([[video: ...]]), scene-to-video writer, and image animation."""
+"""Chat-driven video directives ([[video: ...]]), scene-to-video writer, and image animation."""
 
 import json
 import re
@@ -23,6 +23,7 @@ from models import (
     Profile,
     ProposedVideo,
     UserView,
+    VideoProvider,
     VideoRef,
     VisualBrief,
     utcnow,
@@ -49,7 +50,7 @@ NO_VIDEO_NOTE = (
     "No videos are made for this reply: do not write [[video: ...]] lines or any video marker, even though earlier turns may have had them."
 )
 
-VIDEO_WRITER_PROMPT = """You write the prompt a video model (Seedance 2.6) will generate a short clip from. It sees only your words, never the conversation.
+VIDEO_WRITER_PROMPT = """You write the prompt a video model will generate a short clip from. It sees only your words, never the conversation.
 
 Describe the single most recent moment as a short cinematic video clip. Fill every field of the JSON object:
 verdict: "ok", "minor" or "real_person", as the last rule says
@@ -67,7 +68,7 @@ Rules:
 
 Answer with the JSON object only."""
 
-ANIMATE_WRITER_PROMPT = """You write a short animation prompt for a video model (Seedance 2.6) that already receives the starting picture as its first frame.
+ANIMATE_WRITER_PROMPT = """You write a short animation prompt for a video model that already receives the starting picture as its first frame.
 
 Describe only how the picture comes to life over a few seconds: natural subject motion, subtle environmental movement, camera motion, and matching ambient sound or dialogue. Fill every field of the JSON object:
 verdict: "ok", "minor" or "real_person"
@@ -168,8 +169,15 @@ def system_note(chat: Chat, want_video: bool, pictures_listed: bool) -> str:
     return NO_VIDEO_NOTE if has_video_markers(chat) else ""
 
 
-def with_video_system(system: str, chat: Chat, want_video: bool, *, pictures_listed: bool = False) -> str:
-    listed = story.picture_list(chat) if want_video else ""
+def with_video_system(
+    system: str,
+    chat: Chat,
+    want_video: bool,
+    *,
+    pictures_listed: bool = False,
+    pending: list[ImageRef] | tuple[ImageRef, ...] = (),
+) -> str:
+    listed = story.picture_list(chat, pending) if want_video else ""
     note = system_note(chat, want_video, bool(listed))
     if not note:
         return system
@@ -209,24 +217,32 @@ class VideoDirectiveFilter:
 class ChatVideoWorker:
     profile: Profile
     key: str
+    provider: VideoProvider
+    base_url: str
     owner: str
     brief: VisualBrief
     usage: SessionUsage
     chat_id: str
     confirm: bool = True
     pictures: list[ImageRef] = field(default_factory=list)
+    pending_sources: dict[str, str] = field(default_factory=dict)
     cancelled: threading.Event = field(default_factory=threading.Event)
     stored: list[VideoRef] = field(default_factory=list)
 
     @classmethod
     def for_chat(
         cls, profile: Profile, user: UserView, brief: VisualBrief, chat_id: str, session_id: str,
-        *, confirm: bool, pictures: list[ImageRef],
+        *, confirm: bool, pictures: list[ImageRef], pending_sources: dict[str, str] | None = None,
     ) -> "ChatVideoWorker":
+        vp = video.video_provider(profile)
         key = video.video_key(profile, user)
         if not key:
-            raise HTTPException(409, "Add your ModelArk API key under Videos in Providers.")
-        return cls(profile, key, user.id, brief, illustration.session(chat_id, session_id), chat_id, confirm=confirm, pictures=pictures)
+            raise HTTPException(409, f"Add your {video.provider_name(vp)} API key under Videos in Providers.")
+        base_url = video.video_base_url(profile, user)
+        return cls(
+            profile, key, vp, base_url, user.id, brief, illustration.session(chat_id, session_id), chat_id,
+            confirm=confirm, pictures=pictures, pending_sources=dict(pending_sources or {}),
+        )
 
     def _parse_animate(self, directive: str) -> tuple[str, str | None]:
         match = _ANIMATE.fullmatch(directive)
@@ -275,8 +291,10 @@ class ChatVideoWorker:
                 continue
             source_url = None
             if source_image:
-                ref = runtime.db.find_image(self.chat_id, source_image, owner=self.owner)
-                source_url = images.data_url(runtime.settings, self.chat_id, ref) if ref else None
+                source_url = self.pending_sources.get(source_image)
+                if source_url is None:
+                    ref = runtime.db.find_image(self.chat_id, source_image, owner=self.owner)
+                    source_url = images.data_url(runtime.settings, self.chat_id, ref) if ref else None
                 if source_url is None:
                     fail = FailedVideo(id=uuid.uuid4().hex, profile_id=self.profile.id, prompt=prompt, status=410,
                                        detail="The picture to animate is no longer stored.")
@@ -289,7 +307,7 @@ class ChatVideoWorker:
             try:
                 raw_bytes = video.generate_video(
                     self.key, offer.model, composed, offer.resolution, offer.ratio, offer.duration, offer.audio,
-                    cancelled=self.cancelled, source_image_url=source_url,
+                    cancelled=self.cancelled, source_image_url=source_url, provider=self.provider, base_url=self.base_url,
                 )
             except video.VideoError as err:
                 fail = FailedVideo(id=uuid.uuid4().hex, profile_id=self.profile.id, prompt=composed, status=err.status, detail=err.detail)

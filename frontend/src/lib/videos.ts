@@ -1,16 +1,44 @@
-import type { NewProfileBody, Profile, VideoModel, VideoRatio, VideoResolution } from "../types";
+import type { NewProfileBody, Profile, VideoModel, VideoProvider, VideoRatio, VideoResolution } from "../types";
 
 export const SEEDANCE_FLASH_MODEL: VideoModel = "dreamina-seedance-2-6-flash-261215";
 export const SEEDANCE_PRO_MODEL: VideoModel = "dreamina-seedance-2-6-261215";
+export const SEEDANCE_25_FLASH_MODEL: VideoModel = "dreamina-seedance-2-5-flash-261115";
+export const SEEDANCE_25_MODEL: VideoModel = "dreamina-seedance-2-5-260628";
+export const HAPPYWAN_MODEL: VideoModel = "happywan";
+export const HAPPYWAN_PRIME_MODEL: VideoModel = "happywan-prime";
+export const WAN3_MODEL: VideoModel = "wan3.0-video";
+export const WAN3_PRIME_MODEL: VideoModel = "wan3.0-video-prime";
 
-export const VIDEO_MODELS: { value: VideoModel; label: string; shortLabel: string; note: string }[] = [
-  { value: SEEDANCE_FLASH_MODEL, label: "Seedance 2.6 Flash", shortLabel: "2.6 Flash", note: "Faster & lower cost (480p–1080p)" },
-  { value: SEEDANCE_PRO_MODEL, label: "Seedance 2.6", shortLabel: "2.6 Pro", note: "Highest quality (720p–1080p)" },
+export interface VideoModelInfo {
+  value: VideoModel;
+  provider: Exclude<VideoProvider, "none">;
+  label: string;
+  shortLabel: string;
+  note: string;
+  minDuration: number;
+  maxDuration: number;
+}
+
+export const VIDEO_MODELS: VideoModelInfo[] = [
+  { value: SEEDANCE_FLASH_MODEL, provider: "modelark", label: "Seedance 2.6 Flash", shortLabel: "2.6 Flash", note: "Faster & lower cost (480p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_PRO_MODEL, provider: "modelark", label: "Seedance 2.6", shortLabel: "2.6 Pro", note: "Highest quality (720p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_25_FLASH_MODEL, provider: "modelark", label: "Seedance 2.5 Flash", shortLabel: "2.5 Flash", note: "Fast 2.5 tier (480p–720p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_25_MODEL, provider: "modelark", label: "Seedance 2.5", shortLabel: "2.5", note: "Previous flagship (480p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: HAPPYWAN_MODEL, provider: "alibaba", label: "HappyWan", shortLabel: "HappyWan", note: "Multi-shot stories up to 45s (480p–1080p)", minDuration: 2, maxDuration: 45 },
+  { value: HAPPYWAN_PRIME_MODEL, provider: "alibaba", label: "HappyWan Prime", shortLabel: "HappyWan Prime", note: "Accelerated HappyWan up to 45s (480p–1080p)", minDuration: 2, maxDuration: 45 },
+  { value: WAN3_MODEL, provider: "alibaba", label: "Wan 3.0", shortLabel: "Wan 3.0", note: "All-in-one video model up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
+  { value: WAN3_PRIME_MODEL, provider: "alibaba", label: "Wan 3.0 Prime", shortLabel: "Wan 3.0 Prime", note: "Accelerated Wan 3.0 up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
 ];
 
 export const RESOLUTIONS_FOR: Record<VideoModel, VideoResolution[]> = {
   [SEEDANCE_FLASH_MODEL]: ["480p", "720p", "1080p"],
   [SEEDANCE_PRO_MODEL]: ["720p", "1080p"],
+  [SEEDANCE_25_FLASH_MODEL]: ["480p", "720p"],
+  [SEEDANCE_25_MODEL]: ["480p", "720p", "1080p"],
+  [HAPPYWAN_MODEL]: ["480p", "720p", "1080p"],
+  [HAPPYWAN_PRIME_MODEL]: ["480p", "720p", "1080p"],
+  [WAN3_MODEL]: ["480p", "720p", "1080p"],
+  [WAN3_PRIME_MODEL]: ["480p", "720p", "1080p"],
 };
 
 export const VIDEO_RATIOS: { value: VideoRatio; label: string }[] = [
@@ -33,18 +61,74 @@ const RATES_PER_SEC: Record<string, number> = {
   [`${SEEDANCE_FLASH_MODEL}:1080p`]: 0.2,
   [`${SEEDANCE_PRO_MODEL}:720p`]: 0.244,
   [`${SEEDANCE_PRO_MODEL}:1080p`]: 0.602,
+  [`${SEEDANCE_25_FLASH_MODEL}:480p`]: 0.068,
+  [`${SEEDANCE_25_FLASH_MODEL}:720p`]: 0.152,
+  [`${SEEDANCE_25_MODEL}:480p`]: 0.103,
+  [`${SEEDANCE_25_MODEL}:720p`]: 0.231,
+  [`${SEEDANCE_25_MODEL}:1080p`]: 0.569,
+  [`${HAPPYWAN_MODEL}:480p`]: 0.05,
+  [`${HAPPYWAN_MODEL}:720p`]: 0.1,
+  [`${HAPPYWAN_MODEL}:1080p`]: 0.2,
+  [`${HAPPYWAN_PRIME_MODEL}:480p`]: 0.07,
+  [`${HAPPYWAN_PRIME_MODEL}:720p`]: 0.14,
+  [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.28,
+  [`${WAN3_MODEL}:480p`]: 0.05,
+  [`${WAN3_MODEL}:720p`]: 0.1,
+  [`${WAN3_MODEL}:1080p`]: 0.2,
+  [`${WAN3_PRIME_MODEL}:480p`]: 0.068,
+  [`${WAN3_PRIME_MODEL}:720p`]: 0.14,
+  [`${WAN3_PRIME_MODEL}:1080p`]: 0.28,
 };
+
+export function videoProviderOf(model: string | null | undefined): Exclude<VideoProvider, "none"> {
+  return VIDEO_MODELS.find((m) => m.value === model)?.provider ?? "modelark";
+}
+
+export function videoModelsFor(provider: Exclude<VideoProvider, "none">): VideoModelInfo[] {
+  return VIDEO_MODELS.filter((m) => m.provider === provider);
+}
+
+export function defaultVideoModel(provider: VideoProvider): VideoModel {
+  return provider === "alibaba" ? HAPPYWAN_MODEL : SEEDANCE_FLASH_MODEL;
+}
+
+export function durationBoundsFor(model: VideoModel): { min: number; max: number } {
+  const info = VIDEO_MODELS.find((m) => m.value === model);
+  return info ? { min: info.minDuration, max: info.maxDuration } : { min: MIN_VIDEO_DURATION, max: MAX_VIDEO_DURATION };
+}
+
+export function videoDurationsFor(model: VideoModel, current?: number): number[] {
+  const base = durationBoundsFor(model).max >= 45 ? [5, 10, 15, 30] : [5, 10, 15];
+  if (current !== undefined && !base.includes(current)) {
+    return [...base, current].sort((a, b) => a - b);
+  }
+  return base;
+}
+
+export function isVideoEnabled(profile: Pick<Profile, "video_only" | "video_provider"> | null | undefined): boolean {
+  return Boolean(profile && (profile.video_only || profile.video_provider === "modelark" || profile.video_provider === "alibaba"));
+}
+
+export function effectiveVideoProvider(profile: Pick<Profile, "video_only" | "video_provider" | "video_model"> | null | undefined): VideoProvider {
+  if (!profile) return "none";
+  if (profile.video_provider === "modelark" || profile.video_provider === "alibaba") return profile.video_provider;
+  if (profile.video_only) return videoProviderOf(profile.video_model);
+  return "none";
+}
+
+export function videoProviderLabel(provider: VideoProvider): string {
+  return provider === "alibaba" ? "Alibaba (Frankfurt)" : "ModelArk";
+}
 
 export function videoPrice(model: VideoModel, resolution: VideoResolution, duration: number): number | null {
   const rate = RATES_PER_SEC[`${model}:${resolution}`];
-  if (rate === undefined || duration < MIN_VIDEO_DURATION || duration > MAX_VIDEO_DURATION) return null;
+  const { min, max } = durationBoundsFor(model);
+  if (rate === undefined || duration < min || duration > max) return null;
   return Math.round(rate * duration * 10000) / 10000;
 }
 
 export function videoModelName(model: string | null | undefined): string {
-  if (model === SEEDANCE_FLASH_MODEL) return "Seedance 2.6 Flash";
-  if (model === SEEDANCE_PRO_MODEL) return "Seedance 2.6";
-  return model ?? "Seedance 2.6";
+  return VIDEO_MODELS.find((m) => m.value === model)?.label ?? model ?? "Seedance 2.6";
 }
 
 export function videoAspectOf(ratio: string | null | undefined): string {
@@ -52,10 +136,14 @@ export function videoAspectOf(ratio: string | null | undefined): string {
   return match && Number(match[1]) && Number(match[2]) ? `${match[1]} / ${match[2]}` : "16 / 9";
 }
 
-export function videoForm(profile: Profile | null) {
+export function videoForm(profile: Profile | null, presetProvider?: Exclude<VideoProvider, "none">) {
+  const provider: VideoProvider = profile ? effectiveVideoProvider(profile) : (presetProvider ?? "none");
+  const fallback = defaultVideoModel(provider);
+  const valid = provider === "none" ? VIDEO_MODELS : videoModelsFor(provider);
+  const model: VideoModel = profile?.video_model && valid.some((m) => m.value === profile.video_model) ? profile.video_model : fallback;
   return {
-    enabled: Boolean(profile?.video_only || profile?.video_provider === "modelark"),
-    model: (profile?.video_model ?? SEEDANCE_FLASH_MODEL) as VideoModel,
+    provider,
+    model,
     resolution: (profile?.video_resolution ?? "720p") as VideoResolution,
     ratio: (profile?.video_ratio ?? "16:9") as VideoRatio,
     duration: String(profile?.video_duration ?? 5),
@@ -63,54 +151,70 @@ export function videoForm(profile: Profile | null) {
     budget: String(profile?.image_budget ?? 0),
     confirm: profile?.image_confirm ?? true,
     keyFrom: profile?.video_key_profile ?? "",
+    workspace: profile?.video_workspace ?? "",
     arkKey: "",
+    alibabaKey: "",
   };
 }
 
 export type VideoForm = ReturnType<typeof videoForm>;
 
+function clampDuration(model: VideoModel, raw: string): number {
+  const { min, max } = durationBoundsFor(model);
+  return Math.min(max, Math.max(min, Math.round(Number(raw) || 5)));
+}
+
 export function videoBody(form: VideoForm) {
-  const duration = Math.min(MAX_VIDEO_DURATION, Math.max(MIN_VIDEO_DURATION, Math.round(Number(form.duration) || 5)));
-  const resolution = RESOLUTIONS_FOR[form.model].includes(form.resolution) ? form.resolution : "720p";
+  const provider: Exclude<VideoProvider, "none"> = form.provider === "alibaba" ? "alibaba" : "modelark";
+  const model = videoProviderOf(form.model) === provider ? form.model : defaultVideoModel(provider);
+  const duration = clampDuration(model, form.duration);
+  const resolution = RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : "720p";
   return {
-    video_provider: "modelark" as const,
-    video_model: form.model,
+    video_provider: provider,
+    video_model: model,
     video_resolution: resolution,
     video_ratio: form.ratio,
     video_duration: duration,
     video_audio: form.audio,
     video_key_profile: form.keyFrom,
+    video_workspace: provider === "alibaba" ? form.workspace.trim() : "",
     image_budget: Number(form.budget) || 0,
     image_confirm: form.confirm,
   } satisfies Partial<NewProfileBody>;
 }
 
 export function chatVideoBody(form: VideoForm, reuseIllustrateArk: boolean) {
-  if (!form.enabled) {
-    return { video_provider: "none" as const, video_key_profile: "" } satisfies Partial<NewProfileBody>;
+  if (form.provider === "none") {
+    return { video_provider: "none" as const, video_key_profile: "", video_workspace: "" } satisfies Partial<NewProfileBody>;
   }
-  const duration = Math.min(MAX_VIDEO_DURATION, Math.max(MIN_VIDEO_DURATION, Math.round(Number(form.duration) || 5)));
-  const resolution = RESOLUTIONS_FOR[form.model].includes(form.resolution) ? form.resolution : "720p";
-  const keyFrom = reuseIllustrateArk ? "" : form.keyFrom;
+  const provider = form.provider;
+  const model = videoProviderOf(form.model) === provider ? form.model : defaultVideoModel(provider);
+  const duration = clampDuration(model, form.duration);
+  const resolution = RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : "720p";
+  const keyFrom = provider === "modelark" && reuseIllustrateArk ? "" : form.keyFrom;
   return {
-    video_provider: "modelark" as const,
-    video_model: form.model,
+    video_provider: provider,
+    video_model: model,
     video_resolution: resolution,
     video_ratio: form.ratio,
     video_duration: duration,
     video_audio: form.audio,
     video_key_profile: keyFrom,
-    ...(!reuseIllustrateArk && !keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    video_workspace: provider === "alibaba" ? form.workspace.trim() : "",
+    ...(provider === "modelark" && !reuseIllustrateArk && !keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    ...(provider === "alibaba" && !keyFrom && form.alibabaKey.trim() && { alibaba_key: form.alibabaKey.trim() }),
   } satisfies Partial<NewProfileBody>;
 }
 
 export function videoChanged(form: VideoForm, profile: Profile): boolean {
-  const wasEnabled = Boolean(profile.video_only || profile.video_provider === "modelark");
-  if (form.enabled !== wasEnabled) return true;
-  if (!form.enabled) return false;
+  const prevProvider = effectiveVideoProvider(profile);
+  if (form.provider !== prevProvider) return true;
+  if (form.provider === "none") return false;
   return (
     form.arkKey.trim() !== "" ||
-    form.model !== (profile.video_model ?? SEEDANCE_FLASH_MODEL) ||
+    form.alibabaKey.trim() !== "" ||
+    form.workspace.trim() !== (profile.video_workspace ?? "") ||
+    form.model !== (profile.video_model ?? defaultVideoModel(form.provider)) ||
     form.resolution !== profile.video_resolution ||
     form.ratio !== profile.video_ratio ||
     Number(form.duration) !== profile.video_duration ||
