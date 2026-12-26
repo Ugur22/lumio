@@ -134,6 +134,7 @@ NO_IMAGES_NOTE = (
 )
 
 _IMG_REF = re.compile(r"\[\[img:([0-9a-f]{32})\]\]")
+_VID_REF = re.compile(r"\[\[vid:[0-9a-f]{32}\]\]")
 OPENER = "[[image:"
 MAX_DIRECTIVE_CHARS = MAX_PICTURE_CHARS
 MAX_LISTED_PICTURES = 20
@@ -339,6 +340,7 @@ def history_for(chat: Chat, vision: bool = False, illustrate: bool = True, edits
     for m in reversed(chat.messages[chat.summary_upto :]):
         content = m.content
         if m.role == "assistant":
+            content = _VID_REF.sub("", content)
             # Generated pictures are not re-sent; the model sees the directive it wrote, so it
             # keeps using that form rather than inventing its own text for an image.
             prompts = {ref.id: f"edit #{numbers[ref.edit_of]}: {ref.prompt}" if ref.edit_of in numbers else ref.prompt

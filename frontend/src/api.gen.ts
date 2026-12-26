@@ -539,6 +539,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/videos/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Video
+         * @description Adds a priced video proposal to an assistant reply: redo with prompt, 'Video this scene', or 'Animate' an image.
+         */
+        post: operations["propose_video_api_chats__chat_id__videos_propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Video */
+        get: operations["get_video_api_chats__chat_id__videos__video_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/videos/{video_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Video
+         * @description Generates a proposed video at the accepted price and parameters. Leaves the card in place on failure.
+         */
+        post: operations["generate_video_api_chats__chat_id__videos__video_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{chat_id}/videos/{video_id}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Skip Video */
+        delete: operations["skip_video_api_chats__chat_id__videos__video_id__proposal_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/visuals": {
         parameters: {
             query?: never;
@@ -711,6 +785,23 @@ export interface components {
             prompt?: string | null;
             /** Size */
             size?: ("auto" | "256x256" | "512x512" | "1024x1024" | "1536x1024" | "1024x1536" | "1792x1024" | "1024x1792" | "2688x896" | "2352x1008" | "2048x1152" | "1872x1248" | "1536x1536" | "1248x1872" | "1152x2048" | "3456x1152" | "3136x1344" | "2816x1584" | "2496x1664" | "2048x2048" | "1664x2496" | "1584x2816") | null;
+        };
+        /** AcceptVideo */
+        AcceptVideo: {
+            /** Audio */
+            audio?: boolean | null;
+            /** Duration */
+            duration?: number | null;
+            /** Model */
+            model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            /** Price */
+            price: number | null;
+            /** Prompt */
+            prompt?: string | null;
+            /** Ratio */
+            ratio?: ("16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9") | null;
+            /** Resolution */
+            resolution?: ("480p" | "720p" | "1080p") | null;
         };
         /** BehaviorUpdate */
         BehaviorUpdate: {
@@ -993,6 +1084,41 @@ export interface components {
              * @default
              */
             scene_writer_model?: string;
+            /**
+             * Video Audio
+             * @default true
+             */
+            video_audio?: boolean;
+            /**
+             * Video Duration
+             * @default 5
+             */
+            video_duration?: number;
+            /**
+             * Video Key Profile
+             * @default
+             */
+            video_key_profile?: string;
+            /** Video Model */
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            /**
+             * Video Provider
+             * @default none
+             * @enum {string}
+             */
+            video_provider?: "none" | "modelark";
+            /**
+             * Video Ratio
+             * @default 16:9
+             * @enum {string}
+             */
+            video_ratio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+            /**
+             * Video Resolution
+             * @default 720p
+             * @enum {string}
+             */
+            video_resolution?: "480p" | "720p" | "1080p";
             /** Vision */
             vision?: boolean | null;
         };
@@ -1032,6 +1158,19 @@ export interface components {
             status: number | null;
             /** Suggested Prompt */
             suggested_prompt: string | null;
+        };
+        /** FailedVideo */
+        FailedVideo: {
+            /** Detail */
+            detail: string;
+            /** Id */
+            id: string;
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Status */
+            status: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1213,6 +1352,11 @@ export interface components {
              */
             failed_images: components["schemas"]["FailedImage"][];
             /**
+             * Failed Videos
+             * @default []
+             */
+            failed_videos: components["schemas"]["FailedVideo"][];
+            /**
              * Images
              * @default []
              */
@@ -1222,6 +1366,11 @@ export interface components {
              * @default []
              */
             proposed_images: components["schemas"]["ProposedImage"][];
+            /**
+             * Proposed Videos
+             * @default []
+             */
+            proposed_videos: components["schemas"]["ProposedVideo"][];
             /** Query */
             query: string | null;
             /**
@@ -1236,6 +1385,11 @@ export interface components {
             sources: components["schemas"]["Source"][];
             /** System Note */
             system_note: string | null;
+            /**
+             * Videos
+             * @default []
+             */
+            videos: components["schemas"]["VideoRef"][];
         };
         /**
          * ModelPrice
@@ -1301,6 +1455,11 @@ export interface components {
              * @default []
              */
             images?: components["schemas"]["ImageData"][];
+            /**
+             * Video
+             * @default false
+             */
+            video?: boolean;
             /**
              * Web
              * @default false
@@ -1383,6 +1542,46 @@ export interface components {
              * @default
              */
             scene_writer_model?: string;
+            /**
+             * Video Audio
+             * @default true
+             */
+            video_audio?: boolean;
+            /**
+             * Video Duration
+             * @default 5
+             */
+            video_duration?: number;
+            /**
+             * Video Key Profile
+             * @default
+             */
+            video_key_profile?: string;
+            /** Video Model */
+            video_model?: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            /**
+             * Video Only
+             * @default false
+             */
+            video_only?: boolean;
+            /**
+             * Video Provider
+             * @default none
+             * @enum {string}
+             */
+            video_provider?: "none" | "modelark";
+            /**
+             * Video Ratio
+             * @default 16:9
+             * @enum {string}
+             */
+            video_ratio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+            /**
+             * Video Resolution
+             * @default 720p
+             * @enum {string}
+             */
+            video_resolution?: "480p" | "720p" | "1080p";
             /**
              * Vision
              * @default false
@@ -1508,6 +1707,46 @@ export interface components {
             /** Source */
             source: ("keychain" | "env" | "server") | null;
             /**
+             * Video Audio
+             * @default true
+             */
+            video_audio: boolean;
+            /**
+             * Video Duration
+             * @default 5
+             */
+            video_duration: number;
+            /**
+             * Video Key Profile
+             * @default
+             */
+            video_key_profile: string;
+            /** Video Model */
+            video_model: ("dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215") | null;
+            /**
+             * Video Only
+             * @default false
+             */
+            video_only: boolean;
+            /**
+             * Video Provider
+             * @default none
+             * @enum {string}
+             */
+            video_provider: "none" | "modelark";
+            /**
+             * Video Ratio
+             * @default 16:9
+             * @enum {string}
+             */
+            video_ratio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+            /**
+             * Video Resolution
+             * @default 720p
+             * @enum {string}
+             */
+            video_resolution: "480p" | "720p" | "1080p";
+            /**
              * Vision
              * @default false
              */
@@ -1559,6 +1798,66 @@ export interface components {
              * @default false
              */
             suggested: boolean;
+        };
+        /**
+         * ProposedVideo
+         * @description A video prompt waiting for the user to confirm parameters and estimated price before calling ModelArk.
+         */
+        ProposedVideo: {
+            /**
+             * Audio
+             * @default true
+             */
+            audio: boolean;
+            /**
+             * Duration
+             * @default 5
+             */
+            duration: number;
+            /** Id */
+            id: string;
+            /**
+             * Max Chars
+             * @default 5000
+             */
+            max_chars: number;
+            /**
+             * Model
+             * @default dreamina-seedance-2-6-flash-261215
+             * @enum {string}
+             */
+            model: "dreamina-seedance-2-6-flash-261215" | "dreamina-seedance-2-6-261215";
+            /** Note */
+            note: string | null;
+            /** Price */
+            price: number | null;
+            /** Profile Id */
+            profile_id: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Ratio
+             * @default 16:9
+             * @enum {string}
+             */
+            ratio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+            /**
+             * Resolution
+             * @default 720p
+             * @enum {string}
+             */
+            resolution: "480p" | "720p" | "1080p";
+            /** Source Image */
+            source_image: string | null;
+        };
+        /** RedoVideoRequest */
+        RedoVideoRequest: {
+            /** Prompt */
+            prompt?: string | null;
+            /** Seq */
+            seq: number;
+            /** Source Image */
+            source_image?: string | null;
         };
         /** RegisterBody */
         RegisterBody: {
@@ -1680,6 +1979,39 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VideoRef
+         * @description A stored video. The MP4 bytes live in `images_dir/<chat_id>/<id>.mp4`, so chat rows stay small.
+         */
+        VideoRef: {
+            /**
+             * Audio
+             * @default true
+             */
+            audio: boolean;
+            /** Created */
+            created: string | null;
+            /** Duration */
+            duration: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Media Type
+             * @default video/mp4
+             * @constant
+             */
+            media_type: "video/mp4";
+            /** Model */
+            model: string | null;
+            /** Prompt */
+            prompt: string | null;
+            /** Ratio */
+            ratio: string | null;
+            /** Resolution */
+            resolution: string | null;
+            /** Source Image */
+            source_image: string | null;
         };
         /** VisualBrief */
         VisualBrief: {
@@ -2748,6 +3080,141 @@ export interface operations {
                 "application/json": components["schemas"]["SummaryUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_video_api_chats__chat_id__videos_propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedoVideoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_video_api_chats__chat_id__videos__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_video_api_chats__chat_id__videos__video_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptVideo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_video_api_chats__chat_id__videos__video_id__proposal_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

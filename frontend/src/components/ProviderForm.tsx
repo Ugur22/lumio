@@ -3,9 +3,11 @@ import { DialogTitle, Field, Label } from "@headlessui/react";
 import { shouldAutoFetch } from "../lib/modelOptions";
 import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { detectPreset, hostOf, illustrationBody, illustrationChanged, illustrationForm, keyLabel, PRESETS, presetById, presetName } from "../lib/providers";
+import { chatVideoBody, videoBody, videoChanged, videoForm } from "../lib/videos";
 import type { ModelsResult, Profile } from "../types";
 import { CheckIcon, RefreshIcon, TrashIcon } from "./icons";
 import { IllustrationFields, ImageOnlyFields } from "./IllustrationFields";
+import { ChatVideoFields, VideoOnlyFields } from "./VideoFields";
 import { ModelCombobox } from "./ModelCombobox";
 import { Button, CheckboxField, ConfirmDialog, PressButton, Select, TextField, fieldClass } from "./ui";
 
@@ -24,8 +26,11 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   const [needsKey, setNeedsKey] = useState(profile?.needs_key ?? true);
   const [vision, setVision] = useState(profile?.vision ?? false);
   const [images, setImages] = useState(() => illustrationForm(profile));
+  const [video, setVideo] = useState(() => videoForm(profile));
   const { direct, arkKey } = images;
   const imageOnly = profile?.image_only ?? presetById(preset)?.imageOnly ?? false;
+  const videoOnly = profile?.video_only ?? presetById(preset)?.videoOnly ?? false;
+  const mediaOnly = imageOnly || videoOnly;
   const [key, setKey] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
   const [catalog, setCatalog] = useState<ModelsResult>();
@@ -59,6 +64,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
     setNeedsKey(p.needsKey);
     setVision(p.vision);
     setImages(illustrationForm(null, p.imageModel, p.imageOnly));
+    setVideo(videoForm(null));
     resetCatalog();
     setContextWindow("");
     setWindowTouched(false);
@@ -111,7 +117,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
   // The key only counts once its field was left, and a saved key is only used for the saved URL.
   const savedUrl = profile?.base_url;
   useEffect(() => {
-    if (imageOnly) return;
+    if (mediaOnly) return;
     if (!shouldAutoFetch({ baseUrl, needsKey, keyCommitted, saved: savedUrl === undefined ? null : { baseUrl: savedUrl } })) return;
     const signature = `${baseUrl.trim()}|${needsKey}|${keyCommitted}`;
     if (fetched.current === signature) return;
@@ -120,20 +126,19 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
       void latestFetch.current();
     }, 700);
     return () => clearTimeout(timer);
-  }, [baseUrl, needsKey, keyCommitted, savedUrl, imageOnly]);
+  }, [baseUrl, needsKey, keyCommitted, savedUrl, mediaOnly]);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const typedKey = key.trim();
     setKey("");
     return run(async () => {
-      const body = {
-        name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision,
-        ...illustrationBody(images),
-      };
+      const body = videoOnly
+        ? { name: name.trim(), base_url: baseUrl.trim(), model: video.model, vision: false, ...videoBody(video) }
+        : { name: name.trim(), base_url: baseUrl.trim(), model: model.trim(), vision, ...illustrationBody(images), ...(!imageOnly && chatVideoBody(video, direct)) };
       // Editing sends null to clear a size; creating just leaves it out.
       if (profile) await actions.edit(profile.id, { ...body, context_window: windowValue, ...(typedKey && { key: typedKey }) });
-      else await actions.create({ ...body, needs_key: needsKey, ...(imageOnly && { image_only: true }), ...(windowValue !== null && { context_window: windowValue }), ...(typedKey && { key: typedKey }) });
+      else await actions.create({ ...body, needs_key: needsKey, ...(imageOnly && { image_only: true }), ...(videoOnly && { video_only: true }), ...(windowValue !== null && { context_window: windowValue }), ...(typedKey && { key: typedKey }) });
       onDone();
     }, "save");
   }
@@ -159,14 +164,18 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
     baseUrl.trim() !== profile.base_url ||
     model.trim() !== profile.model ||
     vision !== profile.vision ||
-    illustrationChanged(images, profile) ||
+    (videoOnly ? videoChanged(video, profile) : illustrationChanged(images, profile) || (!imageOnly && videoChanged(video, profile))) ||
     windowValue !== (profile.context_window ?? null);
 
   const profiles = useProfiles().data?.profiles ?? [];
   const sharedKey = profiles.some((p) => p.image_only && p.id === images.keyFrom);
-  const borrowers = profiles.filter((p) => profile && p.image_provider === "modelark" && p.image_key_profile === profile.id).map((p) => p.name);
-  const arkReady = !direct || imageOnly || sharedKey || arkKey.trim() || (profile?.modelark_configured && !profile.image_key_profile);
-  const canSave = arkReady && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || key.trim());
+  const videoSharedKey = profiles.some((p) => p.id !== profile?.id && (p.image_only || (p.video_only && !p.video_key_profile)) && p.id === video.keyFrom);
+  const borrowers = profiles.filter((p) => profile && ((p.image_provider === "modelark" && p.image_key_profile === profile.id) || p.video_key_profile === profile.id)).map((p) => p.name);
+  const ownArkSaved = Boolean(profile?.modelark_configured && !profile.image_key_profile && !profile.video_key_profile);
+  const imageArkReady = !direct || imageOnly || sharedKey || Boolean(arkKey.trim()) || ownArkSaved;
+  const chatVideoArkReady = !video.enabled || direct || videoSharedKey || Boolean(video.arkKey.trim()) || ownArkSaved;
+  const arkReady = videoOnly ? (videoSharedKey || Boolean(key.trim()) || Boolean(profile?.configured && !profile.video_key_profile)) : (imageArkReady && chatVideoArkReady);
+  const canSave = arkReady && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || (videoOnly && videoSharedKey) || key.trim());
 
   return (
     <>
@@ -188,7 +197,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
 
         <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} />
 
-        {!imageOnly && <TextField
+        {!mediaOnly && <TextField
           label="Base URL"
           value={baseUrl}
           onChange={(e) => {
@@ -201,9 +210,9 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
           description={baseUrl.trim() && `Your key is sent to ${hostOf(baseUrl.trim())}.`}
         />}
 
-        {needsKey && profile?.configured && !replacingKey && (
+        {needsKey && !(videoOnly && videoSharedKey) && profile?.configured && !(videoOnly && profile.video_key_profile) && !replacingKey && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">{imageOnly ? "ModelArk API key" : "API key"}</span>
+            <span className="text-[13px] font-medium">{mediaOnly ? "ModelArk API key" : "API key"}</span>
             <div className="flex items-center gap-3 rounded-xl border border-border bg-bg px-3 py-2.5">
               <span aria-hidden="true" className="size-2.5 flex-none rounded-full bg-note-bar" />
               <span className="min-w-0 flex-1 truncate">{keyLabel(profile)}</span>
@@ -212,9 +221,9 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
           </div>
         )}
 
-        {needsKey && !(profile?.configured && !replacingKey) && (
+        {needsKey && !(videoOnly && videoSharedKey) && !(profile?.configured && !(videoOnly && profile.video_key_profile) && !replacingKey) && (
           <TextField
-            label={imageOnly ? "ModelArk API key" : "API key"}
+            label={mediaOnly ? "ModelArk API key" : "API key"}
             type="password"
             value={key}
             onChange={(e) => {
@@ -224,7 +233,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
             onBlur={() => setKeyCommitted(key.trim() !== "")}
             autoComplete="off"
             spellCheck={false}
-            placeholder={imageOnly ? "Paste your BytePlus API key" : "Paste your API key"}
+            placeholder={mediaOnly ? "Paste your BytePlus API key" : "Paste your API key"}
             description="Stored by the server. It is never sent back to the browser."
           >
             {replacingKey && (
@@ -251,6 +260,11 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
         {imageOnly ? (
           <>
             <ImageOnlyFields form={images} onChange={setImages} />
+            {notice && <p role="alert" className="text-warn-bar">{notice.text}</p>}
+          </>
+        ) : videoOnly ? (
+          <>
+            <VideoOnlyFields form={video} onChange={setVideo} excludeProfileId={profile?.id} />
             {notice && <p role="alert" className="text-warn-bar">{notice.text}</p>}
           </>
         ) : (
@@ -295,8 +309,11 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
               error={!windowValid && `Use a whole number of at least ${MIN_WINDOW.toLocaleString()}, or leave it blank.`}
             />
 
-            <IllustrationFields name={name} venice={hostOf(baseUrl.trim()) === "api.venice.ai"} configured={Boolean(profile?.modelark_configured)} form={images} onChange={setImages}
+            <IllustrationFields name={name} venice={hostOf(baseUrl.trim()) === "api.venice.ai"} configured={ownArkSaved} form={images} onChange={setImages}
               error={notice?.kind === "error" && notice.text.startsWith("Image model") ? notice.text : undefined} />
+
+            <ChatVideoFields form={video} onChange={setVideo} excludeProfileId={profile?.id}
+              illustrateUsesModelArk={direct} configured={ownArkSaved} />
 
             <CheckboxField
               label="Can read images"

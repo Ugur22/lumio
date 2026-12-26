@@ -37,15 +37,18 @@ interface Props {
   // Whether the active provider has an image model; the Illustrate toggle only exists then.
   canIllustrate?: boolean;
   illustrationToggle?: [boolean, (on: boolean) => void];
+  canVideo?: boolean;
+  videoToggle?: [boolean, (on: boolean) => void];
   // The active provider is the free trial's: no images, web search or illustrations, and the count shows above the card.
   managed?: boolean;
   imageOnly?: boolean;
+  videoOnly?: boolean;
   trial?: TrialStatus;
   // Opens Providers; offered when the trial has ended.
   onAddProvider?: () => void;
   // No provider to send to (the first-run onboarding is showing): nothing can be typed, attached or sent.
   locked?: boolean;
-  onSend: (text: string, attachments: Attachment[], web: boolean, illustrate: boolean) => void;
+  onSend: (text: string, attachments: Attachment[], web: boolean, illustrate: boolean, video?: boolean) => void;
   onStop: () => void;
 }
 
@@ -58,11 +61,13 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, managed = false, imageOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
   const [illustrate, setIllustrate] = illustrationToggle ?? localToggle;
+  const localVideoToggle = useState(false);
+  const [videoOn, setVideoOn] = videoToggle ?? localVideoToggle;
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [preparing, setPreparing] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -106,7 +111,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     openPicker,
   }));
 
-  const plain = managed || imageOnly;
+  const plain = managed || imageOnly || videoOnly;
   // Images picked on a vision model and then left behind by a provider switch can't be sent.
   const blocked = !vision && attachments.length > 0;
   const banner = managed ? trialBanner(trial) : null;
@@ -119,6 +124,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     ? "Images are not part of the free trial. Add your own provider to use them."
     : imageOnly
     ? `${providerName ?? "This provider"} draws from text only, so images can't be attached.`
+    : videoOnly
+    ? `${providerName ?? "This provider"} creates videos from text only, so images can't be attached.`
     : `${providerName ?? "This provider"} can't read images. Switch to a vision-capable provider, or turn on "Can read images" for it in Providers.`;
 
   function openPicker() {
@@ -170,7 +177,10 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     setAttachments([]);
     setNotice(null);
     // A leftover "on" from a provider without an image model must not reach the server (it answers 422).
-    onSend(text, sending, webOn, imageOnly || (canIllustrate && !managed && illustrate));
+    const wantIllustrate = imageOnly || (canIllustrate && !managed && illustrate);
+    const wantVideo = !plain && canVideo && videoOn;
+    if (wantVideo) onSend(text, sending, webOn, wantIllustrate, true);
+    else onSend(text, sending, webOn, wantIllustrate);
   }
 
   function apply(e: KeyboardEvent<HTMLTextAreaElement>, edit: Edit | null) {
@@ -292,6 +302,11 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                 Illustrate on <CloseIcon width={12} height={12} />
               </button>
             )}
+            {phone && !plain && canVideo && videoOn && (
+              <button type="button" aria-label="Turn off video" onClick={() => setVideoOn(false)} className={chip}>
+                Video on <CloseIcon width={12} height={12} />
+              </button>
+            )}
             <textarea
               ref={input}
               rows={1}
@@ -309,6 +324,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                   ? "Add a provider to start chatting"
                   : imageOnly
                   ? "Describe the picture you want…"
+                  : videoOnly
+                  ? "Describe the video you want…"
                   : attachments.length > 0
                   ? "Ask something about the image…"
                   : webOn
@@ -327,7 +344,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
             <div className="relative flex min-w-0 items-center gap-1">
               {!plain && (
                 <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
-                  canIllustrate={canIllustrate} vision={vision} unsupported={unsupported} locked={locked} onAttach={openPicker} />
+                  canIllustrate={canIllustrate} video={videoOn} onVideo={() => setVideoOn(!videoOn)} canVideo={canVideo}
+                  vision={vision} unsupported={unsupported} locked={locked} onAttach={openPicker} />
               )}
             </div>
             {sendButton}
@@ -355,8 +373,11 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         web={web}
         illustrate={illustrate}
         canIllustrate={canIllustrate}
+        video={videoOn}
+        canVideo={canVideo}
         onWeb={() => setWeb((on) => !on)}
         onIllustrate={() => setIllustrate(!illustrate)}
+        onVideo={() => setVideoOn(!videoOn)}
         onAttach={() => {
           setSheet(false);
           openPicker();

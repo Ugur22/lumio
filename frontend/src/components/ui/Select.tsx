@@ -13,6 +13,7 @@ interface Props {
   options: readonly SelectOption[];
   // "field" matches a form input; "compact" is the smaller control used in the header.
   variant?: "field" | "compact";
+  disabled?: boolean;
   "aria-label"?: string;
   // Sizes the control, e.g. "max-w-[10rem]".
   className?: string;
@@ -24,14 +25,14 @@ const buttonVariants = {
 } as const;
 
 // Inside a Headless Field, the Field's Label names the button; otherwise pass aria-label.
-export function Select({ value, onChange, options, variant = "field", className, ...aria }: Props) {
+export function Select({ value, onChange, options, variant = "field", disabled = false, className, ...aria }: Props) {
   const current = options.find((o) => o.value === value);
   return (
-    <Listbox value={value} onChange={onChange}>
+    <Listbox value={value} onChange={onChange} disabled={disabled}>
       <div className={cx("relative", className)}>
         <ListboxButton
           {...aria}
-          className={cx("flex w-full items-center justify-between gap-2 text-left text-text max-[720px]:min-h-11 max-[720px]:text-base", buttonVariants[variant], focusRing)}
+          className={cx("flex w-full items-center justify-between gap-2 text-left text-text disabled:cursor-not-allowed disabled:opacity-60 max-[720px]:min-h-11 max-[720px]:text-base", buttonVariants[variant], focusRing)}
         >
           <span className="truncate">{current?.label ?? value}</span>
           <ChevronDownIcon width={14} height={14} aria-hidden="true" className="flex-none text-muted" />

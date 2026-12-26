@@ -95,7 +95,7 @@ export function IllustrationFields({ name, venice, configured, form, onChange, e
   const profiles = useProfiles().data?.profiles ?? [];
   const sharedKeys = profiles.filter((p) => p.image_only).map((p) => ({ value: p.id, label: `Use the key of ${p.name}` }));
   const sharing = sharedKeys.some((k) => k.value === keyFrom);
-  const writers = profiles.filter((p) => !p.managed && !p.image_only).map((p) => ({ value: p.id, label: p.name }));
+  const writers = profiles.filter((p) => !p.managed && !p.image_only && !p.video_only).map((p) => ({ value: p.id, label: p.name }));
   function selectProvider(next: boolean) {
     if (next === direct) return;
     const nextSize = next

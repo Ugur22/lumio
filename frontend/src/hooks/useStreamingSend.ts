@@ -62,7 +62,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
   const onDelta = useCallback((text: string) => smoother.push(text), [smoother]);
 
   const send = useCallback(
-    (chatId: string | null, content: string, attachments: Attachment[], web: boolean, illustrate: boolean, onSaved: (chat: Chat) => void, model?: ChatModelBody, confirm = false) => {
+    (chatId: string | null, content: string, attachments: Attachment[], web: boolean, illustrate: boolean, onSaved: (chat: Chat) => void, model?: ChatModelBody, confirm = false, video = false) => {
       // Not a failure: the composer and tiles are already locked, so this only catches paths that slip past them.
       if (refusing.current) return;
       const controller = new AbortController();
@@ -84,6 +84,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
           images: attachments.map((a) => a.upload),
           web,
           illustrate,
+          video,
           model,
           signal: controller.signal,
           onDelta,

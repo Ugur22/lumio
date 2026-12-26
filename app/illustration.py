@@ -103,6 +103,7 @@ def pin_image_only(profile: Profile) -> None:
     profile.image_provider, profile.image_model = "modelark", MODELARK_MODEL
     profile.needs_key, profile.vision, profile.context_window = True, False, None
     profile.image_key_profile = ""
+    profile.video_only, profile.video_provider, profile.video_model, profile.video_key_profile = False, "none", None, ""
 
 
 class DirectReply:

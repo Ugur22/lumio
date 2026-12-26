@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
 import { MODELARK_MODEL } from "../lib/providers";
+import { SEEDANCE_FLASH_MODEL } from "../lib/videos";
 import { useSession } from "../store/session";
 import type { Profile } from "../types";
 
@@ -63,6 +64,14 @@ export const ownProfile = {
   vision: false,
   image_model: null,
   image_only: false,
+  video_only: false,
+  video_provider: "none",
+  video_model: null,
+  video_resolution: "720p",
+  video_ratio: "16:9",
+  video_duration: 5,
+  video_audio: true,
+  video_key_profile: "",
   image_provider: "profile",
   profile_image_model: null,
   modelark_configured: false,
@@ -80,6 +89,8 @@ export const ownProfile = {
 } satisfies Profile;
 export const seedreamProfile = { ...ownProfile, id: "s", name: "Seedream 5.5", base_url: "https://ark.example/v3", model: MODELARK_MODEL, image_model: MODELARK_MODEL,
   image_only: true, image_provider: "modelark", modelark_configured: true, last4: "1234" } satisfies Profile;
+export const seedanceProfile = { ...ownProfile, id: "v", name: "Seedance 2.6", base_url: "https://ark.example/v3", model: SEEDANCE_FLASH_MODEL,
+  video_only: true, video_provider: "modelark", video_model: SEEDANCE_FLASH_MODEL, modelark_configured: true, last4: "5678" } satisfies Profile;
 
 export function bodyOf(fn: ReturnType<typeof mockFetch>, path: string): Record<string, unknown> | undefined {
   const call = fn.mock.calls.find(([url]) => String(url) === path);

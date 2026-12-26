@@ -5,6 +5,7 @@ import server
 # Replies the schema cannot describe: image bytes and an SSE stream (DELETE chat is a 204 with no body at all).
 NOT_JSON = {
     ("GET", "/api/chats/{chat_id}/images/{image_id}"),
+    ("GET", "/api/chats/{chat_id}/videos/{video_id}"),
     ("POST", "/api/chats/{chat_id}/messages"),
     ("GET", "/api/chats/{chat_id}/messages/stream"),
 }

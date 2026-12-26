@@ -1,7 +1,7 @@
 import { animated, useSpring, useTrail } from "@react-spring/web";
 import { useEffect, useRef, type Ref } from "react";
 import { match } from "ts-pattern";
-import { imageUrl } from "../api";
+import { imageUrl, videoUrl } from "../api";
 import { thoughtOf } from "../lib/thinking";
 import { useStream } from "../store/stream";
 import type { IllustrationFailure, Message, SourceRef } from "../types";
@@ -84,7 +84,19 @@ export function MessageList({ messages, chatId, onManage }: Props) {
     const a = messages[i + 1];
     if (q) {
       const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of })) : [];
-      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, brainstorm: a.brainstorm, systemNote: a.system_note } : { kind: "none" };
+      const videos = chatId && a
+        ? (a.videos ?? []).map((v) => ({
+            id: v.id,
+            url: videoUrl(chatId, v.id),
+            prompt: v.prompt ?? null,
+            model: v.model,
+            resolution: v.resolution,
+            ratio: v.ratio,
+            duration: v.duration,
+            audio: v.audio,
+          }))
+        : [];
+      const reply: Reply = a ? { kind: "text", content: a.content, illustrations, videos, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, failedVideos: a.failed_videos, proposedVideos: a.proposed_videos, brainstorm: a.brainstorm, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
       turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }

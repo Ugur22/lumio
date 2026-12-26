@@ -3,7 +3,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from models import Brainstorm, Chat, FailedImage, ImageRef, Message, ProposedImage, VisualBrief
+from models import Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief
 
 
 def upgrade_visuals(conn: sqlite3.Connection) -> None:
@@ -17,7 +17,10 @@ def upgrade_visuals(conn: sqlite3.Connection) -> None:
 
 
 def message_visuals(message: Message) -> str:
-    return message.model_dump_json(include={"failed_images", "proposed_images", "system_note", "brainstorm"}, exclude_defaults=True)
+    return message.model_dump_json(
+        include={"failed_images", "proposed_images", "videos", "failed_videos", "proposed_videos", "system_note", "brainstorm"},
+        exclude_defaults=True,
+    )
 
 
 def append_card(msg: Message, offer: ProposedImage) -> None:
@@ -110,4 +113,41 @@ class VisualsMixin:
                 append_card(msg, offer)
                 storm = storm.model_copy(update={"offer_id": offer.id, "description_due": False})
             msg.brainstorm = storm
+        return chat
+
+    def find_video(self, chat_id: str, video_id: str, *, owner: str) -> VideoRef | None:
+        from storage import ChatNotFound
+
+        with self._read() as conn:
+            if conn.execute("SELECT 1 FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone() is None:
+                raise ChatNotFound(chat_id)
+            rows = conn.execute("SELECT visuals FROM messages WHERE chat_id=? AND instr(visuals, ?) > 0", (chat_id, video_id))
+            for row in rows:
+                for ref in json.loads(row["visuals"]).get("videos", ()):
+                    if ref.get("id") == video_id:
+                        return VideoRef(**ref)
+        return None
+
+    def replace_video_placeholder(
+        self, lease, seq: int, video_id: str, result: VideoRef | FailedVideo | ProposedVideo | None, note: str | None = None, *, remove: bool = False,
+    ) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            if result or remove:
+                msg.failed_videos = [f for f in msg.failed_videos if f.id != video_id]
+                msg.proposed_videos = [p for p in msg.proposed_videos if p.id != video_id]
+                msg.content = msg.content.replace(f"[[vid:{video_id}]]", f"[[vid:{result.id}]]" if result else "").rstrip()
+                if isinstance(result, VideoRef):
+                    msg.videos.append(result)
+                elif isinstance(result, FailedVideo):
+                    msg.failed_videos.append(result)
+                elif result:
+                    msg.proposed_videos.append(result)
+            if note:
+                msg.system_note = note
+        return chat
+
+    def add_video_proposal(self, lease, seq: int, offer: ProposedVideo) -> Chat:
+        with self._edit_message(lease, seq) as (chat, msg):
+            msg.content = f"{msg.content.rstrip()}\n\n[[vid:{offer.id}]]".lstrip()
+            msg.proposed_videos.append(offer)
         return chat

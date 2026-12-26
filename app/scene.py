@@ -86,7 +86,7 @@ def writer_for(chat_profile: Profile, user: UserView) -> Profile:
     if providers.is_trial(chat_profile):
         raise HTTPException(409, "Pictures are not part of the free trial.")
     providers.require_chat_model(chat_profile, "describe a scene")
-    profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p) and not p.image_only]
+    profiles = [p for p in providers.user_store(user).profiles if not providers.is_trial(p) and not p.image_only and not p.video_only]
     chosen = next((p for p in profiles if p.id == chat_profile.scene_writer), None)
     writer = chosen or next((p for p in profiles if providers.is_venice(p)), chat_profile)
     default = VENICE_WRITER if providers.is_venice(writer) else writer.model
@@ -109,7 +109,7 @@ def is_refusal(text: str) -> bool:
 
 
 def clean_markers(text: str) -> str:
-    return " ".join(re.sub(r"\[\[(?:image|img):[^\]]*\]\]", "", text).split())
+    return " ".join(re.sub(r"\[\[(?:image|img|video|vid):[^\]]*\]\]", "", text).split())
 
 
 def own_words(chat: Chat, seq: int) -> str:

@@ -14,6 +14,7 @@ import { Sidebar } from "./components/Sidebar";
 import { StoryDialog, type StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
 import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
+import { useVideoToggle } from "./hooks/useVideoToggle";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useEmptyKind } from "./hooks/useEmptyKind";
@@ -41,6 +42,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualsOpen, setVisualsOpen] = useState(false);
   const illustrationToggle = useIllustrateToggle();
+  const videoToggle = useVideoToggle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [story, setStory] = useState<{ open: boolean; tab: StoryTab }>({ open: false, tab: "bible" });
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
@@ -106,7 +108,9 @@ export function App() {
   const trial = useTrial().data;
   const managed = isManaged(activeProfile);
   const imageOnly = activeProfile?.image_only ?? false;
-  const context = useChatContext(imageOnly ? null : currentId);
+  const videoOnly = activeProfile?.video_only ?? false;
+  const mediaOnly = imageOnly || videoOnly;
+  const context = useChatContext(mediaOnly ? null : currentId);
 
   const showHint = (illustrationToggle[0] || imageOnly) && Boolean(activeProfile?.image_model) && !managed;
   const visuals = useVisuals(currentId, visualsOpen || showHint);
@@ -121,7 +125,7 @@ export function App() {
     if (id === null) composer.current?.focus();
   };
 
-  function onSend(content: string, attachments: Attachment[], web: boolean, illustrate: boolean) {
+  function onSend(content: string, attachments: Attachment[], web: boolean, illustrate: boolean, video = false) {
     // Starters and code actions send without passing the composer's own check.
     if (sendBlocked(trial, activeProfile)) return setSettingsOpen(true);
     if (locked) return;
@@ -141,6 +145,7 @@ export function App() {
       },
       model,
       activeProfile?.image_confirm,
+      video,
     );
   }
 
@@ -320,7 +325,7 @@ export function App() {
           onSetWindow={() => setSettingsOpen(true)}
           onSummarize={managed ? undefined : () => setStory({ open: true, tab: "summary" })}
         />
-        {blank && phone && !locked && !imageOnly && (
+        {blank && phone && !locked && !mediaOnly && (
           <QuickActions
             focused={focused}
             canAttach={activeProfile?.vision ?? false}
@@ -338,8 +343,11 @@ export function App() {
             vision={activeProfile?.vision ?? false}
             canIllustrate={Boolean(activeProfile?.image_model)}
             illustrationToggle={illustrationToggle}
+            canVideo={Boolean(!managed && !mediaOnly && activeProfile?.video_provider === "modelark")}
+            videoToggle={videoToggle}
             managed={managed}
             imageOnly={imageOnly}
+            videoOnly={videoOnly}
             locked={locked}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
@@ -348,7 +356,7 @@ export function App() {
             onSend={onSend}
           />
         </animated.div>
-        {(centered || fading) && !locked && !imageOnly && (
+        {(centered || fading) && !locked && !mediaOnly && (
           <Starters
             ref={tiles}
             leavingAt={centered ? undefined : tilesTop.current}
