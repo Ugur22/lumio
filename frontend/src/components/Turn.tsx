@@ -51,9 +51,11 @@ interface TurnProps {
   query?: string | null;
   // Illustrations that failed during the send that produced this reply (live only).
   failures?: IllustrationFailure[];
+  turnIndex?: number;
+  highlighted?: boolean;
 }
 
-export function Turn({ question, images = [], videos = [], reply, sources = [], notes = [], query = null, failures = [] }: TurnProps) {
+export function Turn({ question, images = [], videos = [], reply, sources = [], notes = [], query = null, failures = [], turnIndex, highlighted = false }: TurnProps) {
   // A turn that mounts while still waiting for its reply is new; history mounts with its reply.
   const [live] = useState(reply.kind === "thinking");
 
@@ -63,7 +65,12 @@ export function Turn({ question, images = [], videos = [], reply, sources = [], 
       : null;
 
   return (
-    <div className="mb-8 max-[720px]:mb-5 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-8 max-[720px]:[&:not(:first-child)]:border-t-0 max-[720px]:[&:not(:first-child)]:pt-0">
+    <div
+      data-turn-index={turnIndex}
+      className={`mb-8 max-[720px]:mb-5 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-8 max-[720px]:[&:not(:first-child)]:border-t-0 max-[720px]:[&:not(:first-child)]:pt-0 ${
+        highlighted ? "turn-highlight -mx-2 rounded-2xl px-2" : ""
+      }`}
+    >
       <AttachedImages urls={images} live={live} target={attachedTarget} />
       <AttachedUserVideos urls={videos} live={live} />
       {question && (
@@ -139,16 +146,18 @@ function CancelRunningButton({ chatId }: { chatId: string }) {
 }
 
 const STORED_IMAGE_RE = /\/images\/([0-9a-f]{32})$/;
+const STORED_VIDEO_RE = /\/videos\/([0-9a-f]{32})$/;
 
 function AttachedImages({ urls, live, target }: { urls: string[]; live: boolean; target: { chatId: string; seq: number } | null }) {
   if (urls.length === 0) return null;
   return (
     <Appear live={live} className="mb-2 ml-auto flex max-w-[85%] max-[720px]:max-w-[82%] flex-wrap justify-end gap-2">
       {urls.map((url, i) => {
-        const imageId = target ? STORED_IMAGE_RE.exec(url)?.[1] : undefined;
+        const storedId = STORED_IMAGE_RE.exec(url)?.[1];
+        const imageId = target ? storedId : undefined;
         return (
           <div key={url} className="flex flex-col items-end">
-            <AttachedImage url={url} label={`Attached image ${i + 1}`} />
+            <AttachedImage url={url} label={`Attached image ${i + 1}`} mediaId={storedId} />
             {target && imageId && (
               <div className="flex flex-wrap items-center justify-end gap-x-3">
                 <MakeAfterPicture chatId={target.chatId} seq={target.seq} imageId={imageId} />
@@ -169,6 +178,7 @@ function AttachedUserVideos({ urls, live }: { urls: string[]; live: boolean }) {
       {urls.map((url, i) => (
         <video
           key={url}
+          data-media-id={STORED_VIDEO_RE.exec(url)?.[1]}
           controls
           playsInline
           preload="metadata"

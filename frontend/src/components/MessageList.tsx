@@ -1,7 +1,8 @@
 import { animated, useSpring, useTrail } from "@react-spring/web";
-import { useEffect, useLayoutEffect, useRef, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { match } from "ts-pattern";
 import { imageUrl, videoUrl } from "../api";
+import type { JumpTarget } from "../hooks/useChatMediaViewer";
 import { scrollMemory } from "../lib/scrollMemory";
 import { thoughtOf } from "../lib/thinking";
 import { streamKeyFor, useStream } from "../store/stream";
@@ -15,6 +16,7 @@ interface Props {
   messages: Message[];
   chatId: string | null;
   streamKey?: string;
+  jumpTarget?: JumpTarget | null;
   // Opens the Providers dialog from the first-run onboarding.
   onManage: () => void;
 }
@@ -27,8 +29,9 @@ const SUGGESTIONS = [
   { title: "Explain simply", text: "Explain a hard idea to me as if I'm new to it, with one concrete example.", send: false },
 ];
 
-export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
+export function MessageList({ messages, chatId, streamKey, jumpTarget = null, onManage }: Props) {
   const ref = useRef<HTMLElement>(null);
+  const [highlightedTurn, setHighlightedTurn] = useState<number | null>(null);
   const key = streamKey ?? streamKeyFor(chatId);
   const entry = useStream((s) => s.streams[key]);
   const pending = entry?.pending ?? null;
@@ -103,6 +106,24 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Jump straight to a turn or media item chosen from the gallery, releasing auto-scroll stickiness.
+  useEffect(() => {
+    if (!jumpTarget) return;
+    const container = ref.current;
+    if (!container) return;
+    stick.current = false;
+    const target =
+      container.querySelector<HTMLElement>(`[data-media-id="${jumpTarget.mediaId}"]`) ??
+      container.querySelector<HTMLElement>(`[data-turn-index="${jumpTarget.turnIndex}"]`);
+    if (target) {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView?.({ behavior: calm ? "auto" : "smooth", block: "center" });
+    }
+    setHighlightedTurn(jumpTarget.turnIndex);
+    const timer = setTimeout(() => setHighlightedTurn(null), 1700);
+    return () => clearTimeout(timer);
+  }, [jumpTarget]);
+
   // Messages alternate user/assistant, so pairing them gives one visual turn each.
   const turns: { question: string; images: string[]; videos: string[]; reply: Reply; sources: SourceRef[]; notes: string[]; query: string | null; failures: IllustrationFailure[] }[] = [];
   for (let i = 0; i < messages.length; i += 2) {
@@ -176,7 +197,21 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
         {turns.length === 0 ? (
           <FirstRun onManage={onManage} fallback={<EmptyHeading />} />
         ) : (
-          turns.map((t, i) => <Turn key={i} question={t.question} images={t.images} videos={t.videos} reply={t.reply} sources={t.sources} notes={t.notes} query={t.query} failures={t.failures} />)
+          turns.map((t, i) => (
+            <Turn
+              key={i}
+              turnIndex={i}
+              highlighted={highlightedTurn === i}
+              question={t.question}
+              images={t.images}
+              videos={t.videos}
+              reply={t.reply}
+              sources={t.sources}
+              notes={t.notes}
+              query={t.query}
+              failures={t.failures}
+            />
+          ))
         )}
       </div>
     </section>

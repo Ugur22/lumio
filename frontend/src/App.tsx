@@ -1,19 +1,19 @@
 import { animated, useSpring, useTransition } from "@react-spring/web";
-import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { ChatDialogs } from "./components/ChatDialogs";
+import { ChatHeader } from "./components/ChatHeader";
+import { ChatMediaContext } from "./components/ChatMediaContext";
 import { CodeActionsContext } from "./components/CodeActionsContext";
 import { ContextMeter } from "./components/ContextMeter";
 import { Composer, type ComposerHandle } from "./components/Composer";
-import { BookIcon, MenuIcon } from "./components/icons";
 import { MessageList, QuickActions, Starters } from "./components/MessageList";
-import { Button, ConfirmDialog, PressButton, PromptDialog } from "./components/ui";
-import { VisualsPanel } from "./components/VisualsPanel";
-import { ProviderSwitcher } from "./components/ProviderSwitcher";
 import { FlashNotice } from "./components/FlashNotice";
-import { ProvidersDialog } from "./components/ProvidersDialog";
 import { ReadyToast } from "./components/ReadyToast";
 import { Sidebar } from "./components/Sidebar";
-import { StoryDialog, type StoryTab } from "./components/StoryDialog";
+import type { StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
+import { useChatMediaViewer } from "./hooks/useChatMediaViewer";
+import { useDockSpring } from "./hooks/useDockSpring";
 import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
 import { useVideoToggle } from "./hooks/useVideoToggle";
 import { useMediaQuery } from "./hooks/useMediaQuery";
@@ -74,36 +74,7 @@ export function App() {
   const [focused, setFocused] = useState(false);
   // Phones never centre: the input stays at the bottom like a messaging app, so focusing it moves nothing.
   const centered = blank && !phone && !(focused && window.matchMedia("(pointer: coarse)").matches);
-
-  // FLIP: when the layout docks it snaps, so play the composer from where it was.
-  const dock = useRef<HTMLDivElement>(null);
-  const tiles = useRef<HTMLDivElement>(null);
-  const tilesTop = useRef(0);
-  const last = useRef<{ top: number; centered: boolean } | null>(null);
-  const [fading, setFading] = useState(false);
-  const [dockStyle, dockApi] = useSpring(() => ({ y: 0 }));
-  useLayoutEffect(() => {
-    const top = dock.current?.getBoundingClientRect().top;
-    if (top === undefined) return;
-    if (centered && tiles.current) tilesTop.current = tiles.current.offsetTop;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (last.current?.centered && !centered && !calm) {
-      dockApi.set({ y: last.current.top - top });
-      dockApi.start({ y: 0, config: { tension: 170, friction: 22 } });
-    }
-    last.current = { top, centered };
-  });
-  const wasCentered = useRef(centered);
-  useLayoutEffect(() => {
-    if (wasCentered.current && !centered && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) setFading(true);
-    wasCentered.current = centered;
-  }, [centered]);
-  // The tiles linger, out of flow, just long enough to fade.
-  useEffect(() => {
-    if (!fading) return;
-    const t = setTimeout(() => setFading(false), 220);
-    return () => clearTimeout(t);
-  }, [fading]);
+  const { dock, tiles, tilesTop, fading, dockStyle } = useDockSpring(centered);
 
   useVisualViewport();
   const unreadCount = useNotifications((s) => Object.keys(s.unread).length);
@@ -141,6 +112,16 @@ export function App() {
   const showHint = (illustrationToggle[0] || imageOnly) && Boolean(activeProfile?.image_model) && !managed;
   const visuals = useVisuals(currentId, visualsOpen || showHint);
   const setChatModel = useSetChatModel();
+  const messages = useMemo(() => (currentId ? (chat.data?.messages ?? []) : []), [currentId, chat.data?.messages]);
+  const media = useChatMediaViewer(currentId, messages);
+  const { openFromChat, setGalleryOpen } = media;
+  const chatMediaActions = useMemo(
+    () => ({
+      openMedia: openFromChat,
+      openGallery: () => setGalleryOpen(true),
+    }),
+    [openFromChat, setGalleryOpen],
+  );
 
   const select = (id: string | null) => {
     const store = useStream.getState();
@@ -286,38 +267,25 @@ export function App() {
           setSettingsOpen(true);
         }}
       />
-      {currentId && (
-        <VisualsPanel key={currentId} open={visualsOpen} onClose={() => setVisualsOpen(false)} chatId={currentId}
-          profile={activeProfile} bible={chat.data?.bible ?? ""} visuals={visuals.data} error={visuals.error} />
-      )}
-      <ProvidersDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <PromptDialog
-        open={renaming !== null}
-        title="Rename chat"
-        label="Title"
-        initialValue={renaming?.title ?? ""}
-        submitLabel="Rename"
-        maxLength={100}
-        onSubmit={(title) => {
-          if (renaming) rename.mutate({ id: renaming.id, title });
-          setRenaming(null);
-        }}
-        onCancel={() => setRenaming(null)}
-      />
-      <ConfirmDialog
-        open={deleting !== null}
-        title="Delete this chat?"
-        description={deleting ? `"${deleting.title}" and its messages will be removed.` : undefined}
-        confirmLabel="Delete"
-        danger
-        onConfirm={() => deleting && confirmDelete(deleting)}
-        onCancel={() => setDeleting(null)}
-      />
-      <StoryDialog
-        open={story.open}
-        chatId={currentId}
-        tab={story.tab}
-        onClose={() => setStory((s) => ({ ...s, open: false }))}
+      <ChatDialogs
+        currentId={currentId}
+        activeProfile={activeProfile}
+        bible={chat.data?.bible ?? ""}
+        visuals={visuals.data}
+        visualsError={visuals.error}
+        visualsOpen={visualsOpen}
+        onCloseVisuals={() => setVisualsOpen(false)}
+        settingsOpen={settingsOpen}
+        onCloseSettings={() => setSettingsOpen(false)}
+        renaming={renaming}
+        onRenameSubmit={(id, nextTitle) => rename.mutate({ id, title: nextTitle })}
+        onCancelRename={() => setRenaming(null)}
+        deleting={deleting}
+        onConfirmDelete={confirmDelete}
+        onCancelDelete={() => setDeleting(null)}
+        story={story}
+        onCloseStory={() => setStory((s) => ({ ...s, open: false }))}
+        media={media}
       />
       <animated.main
         style={
@@ -330,46 +298,22 @@ export function App() {
         }
         className="relative flex min-w-0 flex-1 flex-col max-[720px]:overflow-hidden"
       >
-        {/* backdrop-blur makes the header its own stacking context; without a z-index the model popover paints under the composer and tiles. Stays below the drawer overlay (z-10). */}
-        {/* On phones the header is a 44px | title + model chip | 44px grid. It drops the blur (costly to repaint while the keyboard moves) for a solid bg, and order-first keeps it above the meter, which is later in the DOM. */}
-        <header className="relative z-[5] flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 px-5 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] backdrop-blur max-[720px]:order-first max-[720px]:grid max-[720px]:grid-cols-[44px_1fr_44px] max-[720px]:gap-y-0 max-[720px]:border-b-0 max-[720px]:bg-bg max-[720px]:px-2.5 max-[720px]:pb-2 max-[720px]:pt-[calc(0.375rem+env(safe-area-inset-top,0px))] max-[720px]:backdrop-blur-none">
-          <PressButton
-            type="button"
-            aria-label={unreadCount > 0 ? `Open chats (${unreadCount} unread)` : "Open chats"}
-            onClick={() => setMenuOpen(true)}
-            className="relative flex items-center justify-center rounded-xl p-2 text-muted hover:bg-bubble focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[720px]:col-start-1 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text min-[721px]:hidden"
-          >
-            <MenuIcon />
-            {unreadCount > 0 && (
-              <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-accent ring-2 ring-surface" />
-            )}
-          </PressButton>
-          <h1 title={title} className="min-w-0 flex-1 truncate font-display text-lg font-semibold max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:text-center max-[720px]:text-base">{title}</h1>
-          {showHint && (!currentId || (visuals.data && !visuals.data.style.trim())) && (
-            <Button variant="link" onClick={openVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-3">
-              No style set
-            </Button>
-          )}
-          <Button variant="bare"
-            type="button"
-            aria-label="Story"
-            title="Story bible, lore and summary"
-            disabled={create.isPending}
-            onClick={openStory}
-            className="flex flex-none items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-muted hover:bg-bubble hover:text-text disabled:opacity-60 max-[720px]:col-start-3 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text"
-          >
-            <BookIcon width={16} height={16} className="max-[720px]:size-[22px]" />
-            <span className="max-[720px]:hidden">Story</span>
-          </Button>
-          <div className="min-w-0 max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:justify-self-center">
-            <ProviderSwitcher
-              chatId={currentId}
-              pendingModel={pendingModel}
-              onPendingModel={setPendingModel}
-              onManage={() => setSettingsOpen(true)}
-            />
-          </div>
-        </header>
+        <ChatHeader
+          title={title}
+          currentId={currentId}
+          unreadCount={unreadCount}
+          mediaCount={media.items.length}
+          galleryOpen={media.galleryOpen}
+          showNoStyleHint={showHint && (!currentId || Boolean(visuals.data && !visuals.data.style.trim()))}
+          creatingChat={create.isPending}
+          pendingModel={pendingModel}
+          onPendingModel={setPendingModel}
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenGallery={() => media.setGalleryOpen((v) => !v)}
+          onOpenStory={openStory}
+          onOpenVisuals={openVisuals}
+          onManageProviders={() => setSettingsOpen(true)}
+        />
         <FlashNotice onAddProvider={() => setSettingsOpen(true)} />
         <ReadyToast
           onOpen={(id) => {
@@ -382,14 +326,17 @@ export function App() {
             Failed: {loadError.message}
           </div>
         )}
-        <CodeActionsContext.Provider value={{ askAboutRun: (text) => onSend(text, [], false, false), busy: sending }}>
-          <MessageList
-            messages={currentId ? (chat.data?.messages ?? []) : []}
-            chatId={currentId}
-            streamKey={streamKey}
-            onManage={() => setSettingsOpen(true)}
-          />
-        </CodeActionsContext.Provider>
+        <ChatMediaContext.Provider value={chatMediaActions}>
+          <CodeActionsContext.Provider value={{ askAboutRun: (text) => onSend(text, [], false, false), busy: sending }}>
+            <MessageList
+              messages={messages}
+              chatId={currentId}
+              streamKey={streamKey}
+              jumpTarget={media.jumpTarget}
+              onManage={() => setSettingsOpen(true)}
+            />
+          </CodeActionsContext.Provider>
+        </ChatMediaContext.Provider>
         <ContextMeter
           context={currentId && !(blank && phone) ? context.data : undefined}
           onSetWindow={() => setSettingsOpen(true)}
