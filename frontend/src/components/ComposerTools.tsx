@@ -1,3 +1,4 @@
+import { MAX_IMAGES } from "../lib/images";
 import { Tip, toolBase, toolOff, toolOn } from "./ComposerParts";
 import { GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
 import { PressButton } from "./ui";
@@ -130,10 +131,10 @@ export function ComposerTools({
           <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
             {vision
               ? videoOnly
-                ? "Choose up to 4 reference images (or a first frame to animate), or paste or drop them here for Seedance."
+                ? `Choose up to ${MAX_IMAGES} reference images (or a first frame to animate), or paste or drop them here for Seedance.`
                 : imageOnly
-                  ? "Choose up to 4 reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each)."
-                  : "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
+                  ? `Choose up to ${MAX_IMAGES} reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each).`
+                  : `Choose up to ${MAX_IMAGES} images, or paste or drop them here. The model can look at them and answer questions about them.`
               : unsupported}
           </Tip>
         </div>

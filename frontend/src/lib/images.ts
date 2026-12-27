@@ -1,6 +1,6 @@
 import type { ImageUpload } from "../types";
 
-export const MAX_IMAGES = 4;
+export const MAX_IMAGES = 6;
 // Vision models downscale anyway, so a larger image only costs upload time and storage.
 export const MAX_EDGE = 1568;
 const JPEG_QUALITY = 0.85;
