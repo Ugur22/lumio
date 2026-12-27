@@ -104,12 +104,12 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
   }, []);
 
   // Messages alternate user/assistant, so pairing them gives one visual turn each.
-  const turns: { question: string; images: string[]; reply: Reply; sources: SourceRef[]; notes: string[]; query: string | null; failures: IllustrationFailure[] }[] = [];
+  const turns: { question: string; images: string[]; videos: string[]; reply: Reply; sources: SourceRef[]; notes: string[]; query: string | null; failures: IllustrationFailure[] }[] = [];
   for (let i = 0; i < messages.length; i += 2) {
     const q = messages[i];
     const a = messages[i + 1];
     if (q) {
-      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, editOf: r.edit_of, editSources: r.edit_sources })) : [];
+      const illustrations = chatId && a ? a.images.map((r) => ({ id: r.id, url: imageUrl(chatId, r.id), prompt: r.prompt ?? null, model: r.model, size: r.size, editOf: r.edit_of, editSources: r.edit_sources })) : [];
       const videos = chatId && a
         ? (a.videos ?? []).map((v) => ({
             id: v.id,
@@ -120,17 +120,21 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
             ratio: v.ratio,
             duration: v.duration,
             audio: v.audio,
+            sourceImages: v.source_images,
+            sourceVideos: v.source_videos,
           }))
         : [];
       const reply: Reply = a ? { kind: "text", content: a.content, illustrations, videos, chatId, seq: i + 1, failedImages: a.failed_images, proposedImages: a.proposed_images, failedVideos: a.failed_videos, proposedVideos: a.proposed_videos, brainstorm: a.brainstorm, systemNote: a.system_note } : { kind: "none" };
       const images = chatId ? q.images.map((r) => imageUrl(chatId, r.id)) : [];
-      turns.push({ question: q.content, images, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
+      const userVideos = chatId ? (q.videos ?? []).map((v) => videoUrl(chatId, v.id)) : [];
+      turns.push({ question: q.content, images, videos: userVideos, reply, sources: q.sources, notes: [], query: q.query ?? null, failures: [] });
     }
   }
   if (pending) {
     turns.push({
       question: pending.text,
       images: pending.images,
+      videos: pending.videos ?? [],
       reply: match(pending)
         .returnType<Reply>()
         .with({ status: "thinking" }, () => ({ kind: "thinking", startedAt: startedAt ?? Date.now(), reasoning }))
@@ -172,7 +176,7 @@ export function MessageList({ messages, chatId, streamKey, onManage }: Props) {
         {turns.length === 0 ? (
           <FirstRun onManage={onManage} fallback={<EmptyHeading />} />
         ) : (
-          turns.map((t, i) => <Turn key={i} question={t.question} images={t.images} reply={t.reply} sources={t.sources} notes={t.notes} query={t.query} failures={t.failures} />)
+          turns.map((t, i) => <Turn key={i} question={t.question} images={t.images} videos={t.videos} reply={t.reply} sources={t.sources} notes={t.notes} query={t.query} failures={t.failures} />)
         )}
       </div>
     </section>

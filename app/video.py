@@ -10,8 +10,9 @@ from fastapi import HTTPException
 
 import profile_store
 import secret_store
-from app import illustration, providers, runtime, story, video_alibaba
+from app import illustration, providers, runtime, story, video_alibaba, video_files
 from app.logs import log
+from app.video_files import VideoError as VideoError
 from models import (
     HAPPYWAN_MODEL,
     HAPPYWAN_PRIME_MODEL,
@@ -25,6 +26,7 @@ from models import (
     Profile,
     ProposedVideo,
     UserView,
+    VideoMediaType,
     VideoModel,
     VideoProvider,
     VideoRatio,
@@ -97,13 +99,6 @@ MAX_GENERATED_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 3
 
 
-class VideoError(Exception):
-    def __init__(self, detail: str, status: int | None = None) -> None:
-        super().__init__(detail)
-        self.detail = detail
-        self.status = status
-
-
 def model_name(model: str) -> str:
     return {
         SEEDANCE_FLASH_MODEL: "Seedance 2.6 Flash",
@@ -170,6 +165,10 @@ def clean_prompt(content: str) -> str:
 
 def enabled(profile: Profile) -> bool:
     return video_provider(profile) in ("modelark", "alibaba")
+
+
+def supports_video_references(profile: Profile) -> bool:
+    return video_provider(profile) == "modelark"
 
 
 def _shared_source(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> Profile | None:
@@ -264,7 +263,14 @@ def verify_modelark_key(key: str, model: str) -> str | None:
     return None
 
 
-def proposal(profile: Profile, prompt: str, source_image: str | None = None, note: str | None = None) -> ProposedVideo:
+def proposal(
+    profile: Profile,
+    prompt: str,
+    source_image: str | None = None,
+    note: str | None = None,
+    source_videos: list[str] | tuple[str, ...] = (),
+    source_images: list[str] | tuple[str, ...] = (),
+) -> ProposedVideo:
     vp = video_provider(profile)
     models = MODELS_FOR_PROVIDER.get(vp, SEEDANCE_MODELS)
     default_model = DEFAULT_MODEL_FOR.get(vp, SEEDANCE_FLASH_MODEL)
@@ -272,6 +278,7 @@ def proposal(profile: Profile, prompt: str, source_image: str | None = None, not
     resolution: VideoResolution = profile.video_resolution if profile.video_resolution in RESOLUTIONS_FOR[model] else "720p"
     lo, hi = duration_bounds(model)
     duration = min(hi, max(lo, profile.video_duration))
+    imgs = list(dict.fromkeys([*([source_image] if source_image else []), *source_images]))
     return ProposedVideo(
         id=uuid.uuid4().hex,
         profile_id=profile.id,
@@ -282,7 +289,9 @@ def proposal(profile: Profile, prompt: str, source_image: str | None = None, not
         duration=duration,
         audio=profile.video_audio,
         price=price(model, resolution, duration),
-        source_image=source_image,
+        source_image=imgs[0] if imgs else None,
+        source_images=imgs,
+        source_videos=list(dict.fromkeys(source_videos)),
         note=note,
         max_chars=MAX_PICTURE_CHARS,
     )
@@ -290,6 +299,9 @@ def proposal(profile: Profile, prompt: str, source_image: str | None = None, not
 
 def sniff_mp4(raw: bytes) -> bool:
     return len(raw) >= 12 and raw[4:8] == b"ftyp"
+
+
+sniff_video = video_files.sniff_video
 
 
 def _status_reason(status: int, body: str, model: str, key: str) -> str:
@@ -314,21 +326,30 @@ def create_task(
     model: VideoModel,
     prompt: str,
     resolution: VideoResolution,
-    ratio: VideoRatio,
+    ratio: VideoRatio | str,
     duration: int,
     audio: bool,
     source_image_url: str | None = None,
+    source_video_urls: list[str] | tuple[str, ...] = (),
+    source_image_urls: list[str] | tuple[str, ...] = (),
 ) -> str:
     url = f"{illustration.MODELARK_URL}/contents/generations/tasks"
     providers.ensure_public_url(url)
+    img_urls = list(source_image_urls) or ([source_image_url] if source_image_url else [])
+    omni = bool(source_video_urls) or len(img_urls) > 1
     content: list[dict] = [{"type": "text", "text": prompt}]
-    if source_image_url:
-        content.append({"type": "image_url", "role": "first_frame", "image_url": {"url": source_image_url}})
+    if omni:
+        for img_url in img_urls:
+            content.append({"type": "image_url", "role": "reference_image", "image_url": {"url": img_url}})
+    elif img_urls:
+        content.append({"type": "image_url", "role": "first_frame", "image_url": {"url": img_urls[0]}})
+    for vid_url in source_video_urls:
+        content.append({"type": "video_url", "role": "reference_video", "video_url": {"url": vid_url}})
     payload = {
         "model": model,
         "content": content,
         "resolution": resolution,
-        "ratio": "adaptive" if source_image_url else ratio,
+        "ratio": "adaptive" if (img_urls and not omni) else ratio,
         "duration": duration,
         "generate_audio": audio,
         "watermark": False,
@@ -376,7 +397,7 @@ def poll_task(key: str, task_id: str, model: str, cancelled: threading.Event | N
         if status == "failed":
             err = body.get("error")
             msg = err.get("message") if isinstance(err, dict) else None
-            detail = providers.redact(" ".join(str(msg).split()), key)[:200] if msg else "Video generation failed."
+            detail = providers.redact(" ".join(str(msg).split()), key)[:300] if msg else "Video generation failed."
             raise VideoError(detail, status=502)
         if status in ("expired", "cancelled"):
             raise VideoError(f"Video generation {status}.", status=502)
@@ -415,6 +436,11 @@ def download_video(video_url: str, key: str | None = None) -> bytes:
     raise VideoError("Too many redirects while downloading the generated video.", status=502)
 
 
+def _needs_adaptive_edit_params(err: VideoError) -> bool:
+    msg = err.detail.lower()
+    return "video editing" in msg or ("ratio" in msg and "duration" in msg and "adaptive" in msg)
+
+
 def generate_video(
     key: str,
     model: VideoModel,
@@ -425,24 +451,50 @@ def generate_video(
     audio: bool,
     cancelled: threading.Event | None = None,
     source_image_url: str | None = None,
+    source_videos: list[tuple[bytes, VideoMediaType, str | None]] | tuple[tuple[bytes, VideoMediaType, str | None], ...] = (),
+    source_image_urls: list[str] | tuple[str, ...] = (),
     *,
     provider: VideoProvider = "modelark",
     base_url: str | None = None,
 ) -> bytes | None:
     try:
+        img_urls = list(source_image_urls) or ([source_image_url] if source_image_url else [])
         if provider == "alibaba":
+            if source_videos or len(img_urls) > 1:
+                raise VideoError("Reference videos and multiple reference images are only supported with ModelArk Seedance.", status=409)
             if not base_url:
                 raise VideoError("Alibaba Cloud Frankfurt workspace ID is not configured.", status=409)
             label = model_name(model)
             task_id = video_alibaba.create_task(
-                base_url, key, model, label, prompt, resolution, ratio, duration, audio, VideoError, source_image_url=source_image_url,
+                base_url, key, model, label, prompt, resolution, ratio, duration, audio, VideoError,
+                source_image_url=img_urls[0] if img_urls else None,
             )
             video_url = video_alibaba.poll_task(
                 base_url, key, task_id, label, VideoError, cancelled=cancelled, poll_interval=POLL_INTERVAL, poll_timeout=POLL_TIMEOUT,
             )
         else:
-            task_id = create_task(key, model, prompt, resolution, ratio, duration, audio, source_image_url=source_image_url)
-            video_url = poll_task(key, task_id, model, cancelled=cancelled)
+            ref_video_urls: list[str] = []
+            for raw_vid, media_type, filename in source_videos:
+                ref_url = video_files.upload_reference_video(key, raw_vid, media_type, filename, cancelled=cancelled)
+                if ref_url is None or (cancelled and cancelled.is_set()):
+                    return None
+                ref_video_urls.append(ref_url)
+
+            def _run_modelark(req_ratio: str, req_duration: int) -> str | None:
+                tid = create_task(
+                    key, model, prompt, resolution, req_ratio, req_duration, audio,
+                    source_image_url=source_image_url, source_video_urls=ref_video_urls, source_image_urls=img_urls,
+                )
+                return poll_task(key, tid, model, cancelled=cancelled)
+
+            try:
+                video_url = _run_modelark(ratio, duration)
+            except VideoError as err:
+                if ref_video_urls and _needs_adaptive_edit_params(err) and not (cancelled and cancelled.is_set()):
+                    log.info("ModelArk classified reference video task as video editing; retrying with ratio=adaptive and duration=-1")
+                    video_url = _run_modelark("adaptive", -1)
+                else:
+                    raise
         if video_url is None or (cancelled and cancelled.is_set()):
             return None
         return download_video(video_url, key=key)

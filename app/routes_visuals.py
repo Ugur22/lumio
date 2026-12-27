@@ -91,8 +91,11 @@ def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, br
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
                  worker: illustration.Illustrator, offer: ProposedImage | None = None) -> Chat:
     if isinstance(result, ImageData):
+        sent_size = worker.profile.image_size if (worker.profile.image_provider == "modelark" or providers.is_venice(worker.profile)) else None
         result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(
-            update={"prompt": prompt} | ({"scene": offer.scene, "edit_of": offer.edit_of, "edit_sources": offer.edit_sources, "created": utcnow()} if offer else {}))
+            update={"prompt": prompt, "model": worker.profile.image_model, "size": sent_size}
+            | ({"scene": offer.scene, "edit_of": offer.edit_of, "edit_sources": offer.edit_sources, "created": utcnow()} if offer else {})
+        )
     budget = worker.profile.image_budget
     try:
         note = worker.usage.note(budget)

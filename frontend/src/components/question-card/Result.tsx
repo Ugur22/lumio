@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Illustration } from "../../lib/illustrations";
+import { imageMetaText, type Illustration } from "../../lib/illustrations";
 import { AttachedImage } from "../AttachedImage";
 import { CheckIcon } from "../icons";
 import { RedoPicture } from "../PictureScene";
@@ -18,6 +18,7 @@ interface Props {
 export function Result({ chatId, seq, illustration, ratio, focus }: Props) {
   const [expired, setExpired] = useState(false);
   const { url, prompt, editOf } = illustration;
+  const meta = imageMetaText(illustration);
   return (
     <>
       <div className="flex items-start gap-2.5">
@@ -30,6 +31,7 @@ export function Result({ chatId, seq, illustration, ratio, focus }: Props) {
         </div>
       </div>
       <AttachedImage url={url} label="Your picture" wide ratio={ratio} onExpired={() => setExpired(true)} />
+      {meta && <p className="text-xs text-muted">{meta}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} label="Change something" variant="secondary" className="min-h-[44px]" />}
         {!expired && (

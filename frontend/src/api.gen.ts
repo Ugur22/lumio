@@ -559,6 +559,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/videos/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Video
+         * @description Stores an uploaded MP4 or MOV reference video for this chat.
+         */
+        post: operations["upload_video_api_chats__chat_id__videos_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/videos/{video_id}": {
         parameters: {
             query?: never;
@@ -1223,6 +1243,8 @@ export interface components {
              * @enum {string}
              */
             media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+            /** Model */
+            model: string | null;
             /** Prompt */
             prompt: string | null;
             /**
@@ -1230,6 +1252,8 @@ export interface components {
              * @default false
              */
             scene: boolean;
+            /** Size */
+            size: string | null;
         };
         /** InviteCheck */
         InviteCheck: {
@@ -1477,6 +1501,11 @@ export interface components {
              * @default false
              */
             video?: boolean;
+            /**
+             * Videos
+             * @default []
+             */
+            videos?: string[];
             /**
              * Web
              * @default false
@@ -1888,6 +1917,16 @@ export interface components {
             resolution: "480p" | "720p" | "1080p";
             /** Source Image */
             source_image: string | null;
+            /**
+             * Source Images
+             * @default []
+             */
+            source_images: string[];
+            /**
+             * Source Videos
+             * @default []
+             */
+            source_videos: string[];
         };
         /** RedoVideoRequest */
         RedoVideoRequest: {
@@ -1897,6 +1936,16 @@ export interface components {
             seq: number;
             /** Source Image */
             source_image?: string | null;
+            /**
+             * Source Images
+             * @default []
+             */
+            source_images?: string[];
+            /**
+             * Source Videos
+             * @default []
+             */
+            source_videos?: string[];
         };
         /** RegisterBody */
         RegisterBody: {
@@ -1997,6 +2046,20 @@ export interface components {
             /** Used */
             used: number;
         };
+        /** UploadedVideo */
+        UploadedVideo: {
+            /** Bytes */
+            bytes: number;
+            /** Filename */
+            filename: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "video/mp4" | "video/quicktime";
+        };
         /** Usage */
         Usage: {
             /** Prompt Tokens */
@@ -2026,7 +2089,7 @@ export interface components {
         };
         /**
          * VideoRef
-         * @description A stored video. The MP4 bytes live in `images_dir/<chat_id>/<id>.mp4`, so chat rows stay small.
+         * @description A stored video. Bytes live in `images_dir/<chat_id>/<id>.<ext>`, so chat rows stay small.
          */
         VideoRef: {
             /**
@@ -2038,14 +2101,16 @@ export interface components {
             created: string | null;
             /** Duration */
             duration: number | null;
+            /** Filename */
+            filename: string | null;
             /** Id */
             id: string;
             /**
              * Media Type
              * @default video/mp4
-             * @constant
+             * @enum {string}
              */
-            media_type: "video/mp4";
+            media_type: "video/mp4" | "video/quicktime";
             /** Model */
             model: string | null;
             /** Prompt */
@@ -2056,6 +2121,16 @@ export interface components {
             resolution: string | null;
             /** Source Image */
             source_image: string | null;
+            /**
+             * Source Images
+             * @default []
+             */
+            source_images: string[];
+            /**
+             * Source Videos
+             * @default []
+             */
+            source_videos: string[];
         };
         /** VisualBrief */
         VisualBrief: {
@@ -3167,6 +3242,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_video_api_chats__chat_id__videos_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedVideo"];
                 };
             };
             /** @description Validation Error */

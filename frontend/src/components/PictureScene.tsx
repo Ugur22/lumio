@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useChat } from "../hooks/useChats";
 import { useProfiles } from "../hooks/useProfiles";
 import { useProposalActions } from "../hooks/useProposalActions";
@@ -6,7 +7,7 @@ import { effectiveProfile } from "../lib/providers";
 import { isVideoEnabled } from "../lib/videos";
 import { sceneKey, useProposals } from "../store/proposals";
 import { ImageIcon, VideoIcon } from "./icons";
-import { Button } from "./ui";
+import { Button, fieldClass } from "./ui";
 
 function useImageProfile(chatId: string) {
   const { profile } = effectiveProfile(useProfiles().data, useChat(chatId).data?.profile_id);
@@ -52,6 +53,65 @@ export function RedoPicture({ chatId, seq, prompt, editOf, editSources, label = 
   const profile = useImageProfile(chatId);
   if (!profile) return null;
   return <Button variant={variant} className={className} disabled={busy} onClick={() => void picture(seq, prompt, editOf, editSources)}>{label}</Button>;
+}
+
+export function MakeAfterPicture({ chatId, seq, imageId }: { chatId: string; seq: number; imageId: string }) {
+  const { busy, picture } = useProposalActions(chatId);
+  const profile = useImageProfile(chatId);
+  const error = useProposals((s) => s.errors[sceneKey(chatId, seq)]);
+  const [open, setOpen] = useState(false);
+  const [change, setChange] = useState("");
+  if (!profile || profile.image_provider !== "modelark") return null;
+
+  if (!open) {
+    return (
+      <>
+        <Button variant="link" className="mt-1 text-[13px]" disabled={busy} onClick={() => setOpen(true)}>
+          Make an After
+        </Button>
+        {profile.image_only && error && <p role="alert" className="w-full text-xs text-warn-bar">{error}</p>}
+      </>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmed = change.trim();
+        if (!trimmed || busy) return;
+        setOpen(false);
+        setChange("");
+        void picture(seq, trimmed, imageId);
+      }}
+      className="mt-2 flex w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-bubble p-2.5"
+    >
+      <input
+        type="text"
+        autoFocus
+        disabled={busy}
+        value={change}
+        onChange={(e) => setChange(e.target.value)}
+        aria-label="What changes in the After shot"
+        placeholder="What changes in the After shot? (e.g. turn the lights on)"
+        className={`${fieldClass} min-w-[200px] flex-1 text-[13px]`}
+      />
+      <Button type="submit" variant="primary" className="px-3 py-1.5 text-xs" disabled={busy || !change.trim()}>
+        Prepare After
+      </Button>
+      <Button
+        type="button"
+        className="px-2.5 py-1.5 text-xs"
+        disabled={busy}
+        onClick={() => {
+          setOpen(false);
+          setChange("");
+        }}
+      >
+        Cancel
+      </Button>
+    </form>
+  );
 }
 
 export function VideoScene({ chatId, seq }: { chatId: string; seq: number }) {
@@ -101,14 +161,14 @@ export function AnimatePicture({ chatId, seq, imageId }: { chatId: string; seq: 
   );
 }
 
-export function RedoVideo({ chatId, seq, prompt }: { chatId: string; seq: number; prompt: string }) {
+export function RedoVideo({ chatId, seq, prompt, sourceImages, sourceVideos }: { chatId: string; seq: number; prompt: string; sourceImages?: string[]; sourceVideos?: string[] }) {
   const { busy, propose } = useVideoActions(chatId);
   const profile = useVideoProfile(chatId);
   const error = useProposals((s) => s.errors[videoSceneKey(chatId, seq)]);
   if (!profile) return null;
   return (
     <>
-      <Button variant="link" className="mt-1 text-[13px]" disabled={busy} onClick={() => void propose(seq, prompt)}>
+      <Button variant="link" className="mt-1 text-[13px]" disabled={busy} onClick={() => void propose(seq, prompt, undefined, sourceVideos, sourceImages)}>
         Edit and redo
       </Button>
       {error && <p role="alert" className="text-xs text-warn-bar">{error}</p>}

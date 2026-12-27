@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Field, Label } from "@headlessui/react";
 import { useVideoActions } from "../hooks/useVideoActions";
-import { priceLabel } from "../lib/illustrations";
+import { priceLabel, sourceImagesOf, sourceVideosOf } from "../lib/illustrations";
 import {
   RESOLUTIONS_FOR,
-  VIDEO_RATIOS,
   durationBoundsFor,
   videoAspectOf,
   videoDurationsFor,
@@ -17,8 +15,10 @@ import { useProposals } from "../store/proposals";
 import type { ProposedVideo, VideoModel, VideoRatio, VideoResolution } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
 import { VideoIcon } from "./icons";
+import { VideoRatioPicker } from "./RatioPicker";
 import { SourcePicture } from "./SourcePicture";
-import { Button, CheckboxField, Select, fieldClass, focusRing } from "./ui";
+import { SourceVideo } from "./SourceVideo";
+import { Button, CheckboxField, fieldClass, focusRing } from "./ui";
 
 export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: ProposedVideo }) {
   const { busy, generate, skip } = useVideoActions(chatId);
@@ -52,14 +52,30 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
 
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
+  const sourceImages = sourceImagesOf(offer);
+  const sourceVideos = sourceVideosOf(offer);
+  const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
+  const heading =
+    sourceImages.length > 0 && sourceVideos.length > 0
+      ? "Video from references ready to generate"
+      : sourceImages.length > 1
+        ? `Video from ${sourceImages.length} reference images ready to generate`
+        : sourceImages.length === 1
+          ? "Image animation ready to generate"
+          : sourceVideos.length > 1
+            ? `Video from ${sourceVideos.length} reference clips ready to generate`
+            : sourceVideos.length === 1
+              ? "Video from reference clip ready to generate"
+              : "Video ready to generate";
+
   return (
     <figure className="my-4 max-w-[62ch] space-y-3 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]">
       <figcaption className="flex items-center gap-2 font-medium">
-        <VideoIcon width={18} height={18} aria-hidden="true" />{" "}
-        {offer.source_image ? "Image animation ready to generate" : "Video ready to generate"}
+        <VideoIcon width={18} height={18} aria-hidden="true" /> {heading}
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
-      {offer.source_image && <SourcePicture chatId={chatId} id={offer.source_image} />}
+      {sourceImages.length > 0 && <SourcePicture chatId={chatId} ids={sourceImages} />}
+      {sourceVideos.length > 0 && <SourceVideo chatId={chatId} ids={sourceVideos} />}
 
       <div className="space-y-1">
         <textarea
@@ -110,18 +126,6 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
           </div>
         </div>
 
-        {!offer.source_image && (
-          <Field className="flex flex-col gap-1">
-            <Label className="text-[13px] font-medium">Aspect ratio</Label>
-            <Select
-              disabled={busy}
-              value={ratio}
-              onChange={(value) => setRatio(value as VideoRatio)}
-              options={VIDEO_RATIOS}
-            />
-          </Field>
-        )}
-
         <div role="group" aria-label="Duration" className="space-y-1">
           <p className="text-[13px] font-medium">Duration</p>
           <div className="inline-flex rounded-lg border border-border bg-bg p-0.5">
@@ -141,6 +145,8 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
         </div>
       </div>
 
+      {!firstFrameOnly && <VideoRatioPicker value={ratio} disabled={busy} onChange={setRatio} />}
+
       <CheckboxField
         label="Generate synchronized audio"
         checked={audio}
@@ -149,7 +155,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       />
 
       <p className="text-xs text-muted">
-        {videoModelName(model)} · {effectiveResolution} · {offer.source_image ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
+        {videoModelName(model)} · {effectiveResolution} · {firstFrameOnly ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
       </p>
 
       <div className="flex flex-wrap items-center gap-3">

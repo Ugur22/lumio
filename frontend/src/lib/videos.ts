@@ -116,6 +116,10 @@ export function effectiveVideoProvider(profile: Pick<Profile, "video_only" | "vi
   return "none";
 }
 
+export function supportsVideoReferences(profile: Profile | null | undefined): boolean {
+  return Boolean(profile && !profile.managed && effectiveVideoProvider(profile) === "modelark");
+}
+
 export function videoProviderLabel(provider: VideoProvider): string {
   return provider === "alibaba" ? "Alibaba (Frankfurt)" : "ModelArk";
 }

@@ -129,12 +129,14 @@ it("shows image preview and animation heading on ProposedVideoCard when source_i
     audio: true,
     price: 0.45,
     source_image: imgId,
+    source_images: [imgId],
+    source_videos: [],
     note: null,
     max_chars: 5000,
   };
   renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[offer]} />);
   expect(screen.getByText("Image animation ready to generate")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Aspect ratio" })).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Aspect ratio" })).toBeNull();
   expect(screen.getByText(/Matches image/)).toBeTruthy();
   const img = screen.getByRole("img");
   expect(img.getAttribute("src")).toBe(`/api/chats/c/images/${imgId}`);

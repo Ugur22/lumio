@@ -40,9 +40,9 @@ export function useVideoActions(chatId: string) {
       run("generating", videoId, () => api.generateVideo(chatId, videoId, body)),
     skip: (videoId: string) =>
       run("skipping", videoId, () => api.skipVideo(chatId, videoId)),
-    propose: (seq: number, prompt?: string, sourceImage?: string) =>
+    propose: (seq: number, prompt?: string, sourceImage?: string, sourceVideos?: string[], sourceImages?: string[]) =>
       run("writing", sourceImage ? animateKey(chatId, sourceImage) : videoSceneKey(chatId, seq), () =>
-        api.proposeVideo(chatId, seq, prompt, sourceImage),
+        api.proposeVideo(chatId, seq, prompt, sourceImage, sourceVideos, sourceImages),
       ),
   };
 }

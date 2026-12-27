@@ -1,7 +1,7 @@
 import { Radio, RadioGroup } from "@headlessui/react";
 import { formatUsd } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
-import type { ProposedImage } from "../types";
+import type { ProposedImage, VideoRatio } from "../types";
 
 interface Shape {
   name: string;
@@ -49,21 +49,29 @@ const shapeOf = (size: string): Shape => SHAPES[size] ?? { name: size, ratio: ""
 
 const AREA = 1000;
 
+const TILE_CLASS =
+  "group flex min-w-[64px] max-w-24 flex-1 cursor-pointer flex-col items-center rounded-xl border border-border bg-surface px-1 pb-2 pt-1.5 text-center text-[13px] leading-tight outline-none hover:border-accent data-[checked]:border-accent data-[checked]:bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[focus]:outline data-[focus]:outline-2 data-[focus]:outline-offset-2 data-[focus]:outline-accent";
+
+function parseAspect(spec: string): number {
+  if (spec === "auto") return 1;
+  const [width = 1, height = 1] = spec.split(/[x:]/).map(Number);
+  return width > 0 && height > 0 ? width / height : 1;
+}
+
 // The same small landscape cropped to each shape, all with the same area, so only the shape differs.
-function Preview({ size }: { size: string }) {
-  const [width = 1, height = 1] = size.split("x").map(Number);
-  const ratio = size === "auto" ? 1 : width / height;
+function Preview({ spec, isPhone, dashed = false }: { spec: string; isPhone: boolean; dashed?: boolean }) {
+  const ratio = parseAspect(spec);
   return (
     <span aria-hidden="true" className="grid h-12 place-items-center">
       <span style={{ width: Math.sqrt(AREA * ratio), height: Math.sqrt(AREA / ratio) }}
-        className={`relative overflow-hidden rounded-[5px] border-2 border-current ${size === "auto" ? "border-dashed" : ""}`}>
+        className={`relative overflow-hidden rounded-[5px] border-2 border-current ${dashed ? "border-dashed" : ""}`}>
         <svg viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice" className="block size-full" fill="currentColor">
           <rect width="60" height="60" opacity="0.12" />
           <circle cx="37" cy="25" r="5" opacity="0.55" />
           <path d="M0 42 L20 27 L34 40 L43 33 L60 43 V60 H0 Z" opacity="0.45" />
           <path d="M0 47 Q30 38 60 48 V60 H0 Z" opacity="0.6" />
         </svg>
-        {shapeOf(size).name === "Phone" && <span className="absolute left-1/2 top-[3px] h-[2px] w-2 -translate-x-1/2 rounded-full bg-current" />}
+        {isPhone && <span className="absolute left-1/2 top-[3px] h-[2px] w-2 -translate-x-1/2 rounded-full bg-current" />}
       </span>
     </span>
   );
@@ -122,9 +130,10 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
         {visible.map((s) => {
           const { name, ratio } = shapeOf(s.size);
           return (
-            <Radio key={s.size} value={s.size} aria-label={`${name} ${ratio}`.trim()}
-              className="group flex min-w-[64px] max-w-24 flex-1 cursor-pointer flex-col items-center rounded-xl border border-border bg-surface px-1 pb-2 pt-1.5 text-center text-[13px] leading-tight outline-none hover:border-accent data-[checked]:border-accent data-[checked]:bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[focus]:outline data-[focus]:outline-2 data-[focus]:outline-offset-2 data-[focus]:outline-accent">
-              <span className="text-muted group-data-[checked]:text-accent"><Preview size={s.size} /></span>
+            <Radio key={s.size} value={s.size} aria-label={`${name} ${ratio}`.trim()} className={TILE_CLASS}>
+              <span className="text-muted group-data-[checked]:text-accent">
+                <Preview spec={s.size} isPhone={name === "Phone"} dashed={s.size === "auto"} />
+              </span>
               <span className="mt-1 font-medium group-data-[checked]:font-semibold">{name}</span>
               <span className="text-xs text-muted">{ratio}</span>
             </Radio>
@@ -135,6 +144,49 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
         {current.use}
         {isHd ? " · sharper 2K for multi-frame detail" : ""}
       </p>
+    </div>
+  );
+}
+
+const VIDEO_SHAPES: Record<VideoRatio, Shape> = {
+  "21:9": { name: "Cinema", ratio: "21:9", use: "Very wide, like a movie theater screen" },
+  "16:9": WIDE,
+  "4:3": { name: "Classic", ratio: "4:3", use: "Classic TV or tablet screen" },
+  "1:1": SQUARE,
+  "3:4": { name: "Vertical", ratio: "3:4", use: "Tall frame for portraits and social feeds" },
+  "9:16": PHONE,
+};
+
+const VIDEO_SHAPE_ORDER: VideoRatio[] = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+
+export function VideoRatioPicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: VideoRatio;
+  disabled: boolean;
+  onChange: (ratio: VideoRatio) => void;
+}) {
+  const current = VIDEO_SHAPES[value] ?? { name: value, ratio: value, use: "" };
+  return (
+    <div className="space-y-1.5">
+      <p aria-hidden="true" className="text-[13px] font-medium">Aspect ratio</p>
+      <RadioGroup aria-label="Aspect ratio" value={value} disabled={disabled} className="flex flex-wrap gap-1.5" onChange={onChange}>
+        {VIDEO_SHAPE_ORDER.map((r) => {
+          const { name, ratio } = VIDEO_SHAPES[r];
+          return (
+            <Radio key={r} value={r} aria-label={`${name} ${ratio}`} className={TILE_CLASS}>
+              <span className="text-muted group-data-[checked]:text-accent">
+                <Preview spec={r} isPhone={name === "Phone"} />
+              </span>
+              <span className="mt-1 font-medium group-data-[checked]:font-semibold">{name}</span>
+              <span className="text-xs text-muted">{ratio}</span>
+            </Radio>
+          );
+        })}
+      </RadioGroup>
+      <p className="text-[13px] text-muted">{current.use}</p>
     </div>
   );
 }

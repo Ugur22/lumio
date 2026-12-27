@@ -27,8 +27,9 @@ import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
 import { APP_NAME } from "./lib/brand";
 import type { Attachment } from "./lib/images";
+import type { VideoAttachment } from "./lib/videoUploads";
 import { effectiveProfile } from "./lib/providers";
-import { isVideoEnabled } from "./lib/videos";
+import { isVideoEnabled, supportsVideoReferences } from "./lib/videos";
 import { pinChatToBottom } from "./lib/scrollMemory";
 import { isManaged, sendBlocked } from "./lib/trial";
 import { readyLabelFor, useNotifications } from "./store/notifications";
@@ -133,6 +134,7 @@ export function App() {
   const managed = isManaged(activeProfile);
   const imageOnly = activeProfile?.image_only ?? false;
   const videoOnly = activeProfile?.video_only ?? false;
+  const canAttachVideo = supportsVideoReferences(activeProfile);
   const mediaOnly = imageOnly || videoOnly;
   const context = useChatContext(mediaOnly ? null : currentId);
 
@@ -153,7 +155,14 @@ export function App() {
     if (id === null) composer.current?.focus();
   };
 
-  function onSend(content: string, attachments: Attachment[], web: boolean, illustrate: boolean, video = false) {
+  function onSend(
+    content: string,
+    attachments: Attachment[],
+    web: boolean,
+    illustrate: boolean,
+    video = false,
+    videoAttachments: VideoAttachment[] = [],
+  ) {
     // Starters and code actions send without passing the composer's own check.
     if (sendBlocked(trial, activeProfile)) return setSettingsOpen(true);
     if (locked || sending) return;
@@ -176,6 +185,7 @@ export function App() {
       video,
       {
         draftKey: draft,
+        ...(videoAttachments.length > 0 && { videoAttachments }),
         onCreated: (created) => {
           if (currentIdRef.current === null && draftKeyRef.current === draft) setCurrentId(created.id);
           setPendingModel((cur) => (cur === model ? null : cur));
@@ -404,6 +414,7 @@ export function App() {
             canIllustrate={Boolean(activeProfile?.image_model)}
             illustrationToggle={illustrationToggle}
             canVideo={Boolean(!managed && !mediaOnly && isVideoEnabled(activeProfile))}
+            canAttachVideo={canAttachVideo}
             videoToggle={videoToggle}
             managed={managed}
             imageOnly={imageOnly}

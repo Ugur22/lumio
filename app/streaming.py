@@ -54,6 +54,7 @@ def append_turn(
     failed_videos: list[FailedVideo] = (),
     proposed_videos: list[ProposedVideo] = (),
     upload_refs: list[ImageRef] = (),
+    uploaded_videos: list[VideoRef] | tuple[VideoRef, ...] = (),
 ) -> Chat:
     """Adds the question and its reply to the stored chat.
 
@@ -65,7 +66,7 @@ def append_turn(
         return runtime.db.append_generated(
             lease,
             [
-                Message(role="user", content=content, sources=sources, images=refs, query=query),
+                Message(role="user", content=content, sources=sources, images=refs, videos=list(uploaded_videos), query=query),
                 Message(role="assistant", content=reply, images=list(reply_images), failed_images=list(failed_images),
                         proposed_images=list(proposed_images), videos=list(reply_videos), failed_videos=list(failed_videos),
                         proposed_videos=list(proposed_videos), system_note=system_note, brainstorm=brainstorm),
@@ -123,6 +124,7 @@ async def stream_reply(
     key: str | None = None,
     report: StopReport | None = None,
     upload_refs: list[ImageRef] = (),
+    uploaded_videos: list[VideoRef] | tuple[VideoRef, ...] = (),
 ) -> AsyncIterator[str]:
     parts: list[str] = []
     received = False  # any delta, reasoning included: the provider has already spent tokens on it
@@ -165,8 +167,9 @@ async def stream_reply(
                 return data
             ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
+        sent_size = illustrate.profile.image_size if (illustrate.profile.image_provider == "modelark" or providers.is_venice(illustrate.profile)) else None
         ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(
-            update={"prompt": prompt, "edit_of": edit_of, "edit_sources": sources})
+            update={"prompt": prompt, "model": illustrate.profile.image_model, "size": sent_size, "edit_of": edit_of, "edit_sources": sources})
         stored.append(ref)
         ready.append(sse("image", ref.model_dump()))
         return ref
@@ -331,7 +334,7 @@ async def stream_reply(
                 usage_owner = illustrate or video_worker
                 note = usage_owner.usage.note(usage_owner.profile.image_budget) if usage_owner else None
                 saved = append_turn(chat, lease, content, reply, sources, uploads, query, usage, reply_images, rev, failures, note, proposals, storm,
-                                    reply_videos, video_failures, video_proposals, upload_refs=upload_refs)
+                                    reply_videos, video_failures, video_proposals, upload_refs=upload_refs, uploaded_videos=uploaded_videos)
                 if note and usage_owner:
                     usage_owner.usage.notified = usage_owner.profile.image_budget
                 return saved
@@ -380,7 +383,10 @@ async def stream_reply(
                         log.warning("Illustrations dropped from a stopped reply in chat %s", chat.id)
                     try:
                         partial_text = video_chat.strip_video_directives(strip_directives("".join(parts)))
-                        saved = append_turn(chat, lease, content, partial_text, sources, uploads, query, usage, rev=rev)
+                        saved = append_turn(
+                            chat, lease, content, partial_text, sources, uploads, query, usage, rev=rev,
+                            upload_refs=upload_refs, uploaded_videos=uploaded_videos,
+                        )
                         last = done_frame(saved)
                     except (storage.ChatNotFound, storage.LeaseLost) as e:
                         last = save_failure(e)  # deleted or taken over meanwhile: the partial reply goes with it

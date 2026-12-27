@@ -1,18 +1,32 @@
-"""Video generation routes: confirm/generate, skip, redo proposal, and serve stored MP4s."""
+"""Video generation routes: upload references, confirm/generate, skip, redo proposal, and serve stored videos."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Path as PathParam
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
+from openai import OpenAIError
 
 import images
 import storage
-from app import auth, illustration, providers, runtime, scene, story, video, video_chat
+from app import auth, illustration, providers, runtime, scene, story, video, video_chat, video_files
 from app.routes_chats import ChatId, CurrentUser, SessionId, load_chat
 from app.routes_visuals import OWN_WORDS, chat_edit
-from models import AcceptVideo, Chat, Profile, ProposedVideo, RedoVideoRequest, UserView, VideoRef, utcnow
-from openai import OpenAIError
+from models import (
+    MAX_UPLOADED_VIDEO_BYTES,
+    VIDEO_EXTENSIONS,
+    AcceptVideo,
+    Chat,
+    Profile,
+    ProposedVideo,
+    RedoVideoRequest,
+    UploadedVideo,
+    UserView,
+    VideoMediaType,
+    VideoRef,
+    utcnow,
+)
 
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 
@@ -38,6 +52,36 @@ def _video_profile(chat: Chat, user: UserView) -> tuple[Profile, str, str]:
     return profile, key, base_url
 
 
+@router.post("/api/chats/{chat_id}/videos/upload", response_model=UploadedVideo, status_code=201)
+async def upload_video(chat_id: ChatId, request: Request, user: CurrentUser) -> UploadedVideo:
+    """Stores an uploaded MP4 or MOV reference video for this chat."""
+    chat = await run_in_threadpool(load_chat, chat_id, user)
+    profile = await run_in_threadpool(providers.profile_for, chat, user)
+    if providers.is_trial(profile) or not video.supports_video_references(profile):
+        raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance.")
+    content_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if content_type not in VIDEO_EXTENSIONS:
+        raise HTTPException(422, "Upload an MP4 or MOV video.")
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > MAX_UPLOADED_VIDEO_BYTES:
+        raise HTTPException(413, f"Video is larger than {MAX_UPLOADED_VIDEO_BYTES // (1024 * 1024)} MB.")
+    buf = bytearray()
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        buf.extend(chunk)
+        if len(buf) > MAX_UPLOADED_VIDEO_BYTES:
+            raise HTTPException(413, f"Video is larger than {MAX_UPLOADED_VIDEO_BYTES // (1024 * 1024)} MB.")
+    if not buf:
+        raise HTTPException(422, "Upload an MP4 or MOV video.")
+    if not video_files.sniff_video(buf):
+        raise HTTPException(422, "The uploaded file is not a valid MP4 or MOV video.")
+    safe_name = video_files.sanitize_filename(request.headers.get("x-filename"))
+    media_type: VideoMediaType = content_type  # type: ignore[assignment]
+    ref = await run_in_threadpool(images.save_video, runtime.settings, chat_id, buf, media_type, safe_name)
+    return UploadedVideo(id=ref.id, media_type=ref.media_type, filename=safe_name, bytes=len(buf))
+
+
 @router.post("/api/chats/{chat_id}/videos/{video_id}/generate")
 def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: CurrentUser, session: SessionId) -> Chat:
     """Generates a proposed video at the accepted price and parameters. Leaves the card in place on failure."""
@@ -60,12 +104,27 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
             runtime.db.replace_video_placeholder(lease, seq, video_id, updated)
             raise HTTPException(409, "The video price changed. Check the card and generate again.")
         prompt = offer.prompt if body.prompt is None else video.clean_prompt(body.prompt)
-        source_url = None
-        if offer.source_image:
-            src_ref = runtime.db.find_image(chat_id, offer.source_image, owner=user.id)
-            source_url = images.data_url(runtime.settings, chat_id, src_ref) if src_ref else None
-            if source_url is None:
-                raise HTTPException(410, "The picture to animate is no longer stored. Generate a new video instead.")
+        img_ids = list(dict.fromkeys([*([offer.source_image] if offer.source_image else []), *offer.source_images]))
+        source_image_urls: list[str] = []
+        if img_ids:
+            if len(img_ids) > 1 and vp != "modelark":
+                raise HTTPException(409, "Multiple reference images are only supported with ModelArk Seedance.")
+            for img_id in img_ids:
+                src_ref = runtime.db.find_image(chat_id, img_id, owner=user.id)
+                url = images.data_url(runtime.settings, chat_id, src_ref) if src_ref else None
+                if url is None:
+                    raise HTTPException(410, "The picture to animate is no longer stored. Generate a new video instead.")
+                source_image_urls.append(url)
+        source_videos: list[tuple[bytes, VideoMediaType, str | None]] = []
+        if offer.source_videos:
+            if vp != "modelark":
+                raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance.")
+            for vid_id in offer.source_videos:
+                vref = runtime.db.find_video(chat_id, vid_id, owner=user.id) or images.find_uploaded_video(runtime.settings, chat_id, vid_id)
+                raw_vid = images.read_video(runtime.settings, chat_id, vref) if vref else None
+                if vref is None or raw_vid is None:
+                    raise HTTPException(410, "A reference video is no longer stored. Upload it again.")
+                source_videos.append((raw_vid, vref.media_type, vref.filename))
         usage = illustration.session(chat_id, session)
         if not usage.wait_for_slot(profile.image_budget):
             raise HTTPException(409, illustration.BUDGET_REACHED)
@@ -73,10 +132,10 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
             try:
                 raw = video.generate_video(
                     key, model, prompt, resolution, ratio, duration, audio,
-                    source_image_url=source_url, provider=vp, base_url=base_url,
+                    source_image_urls=source_image_urls, source_videos=source_videos, provider=vp, base_url=base_url,
                 )
             except video.VideoError as err:
-                status = err.status if err.status in (401, 402, 403, 504) else 502
+                status = err.status if err.status in (401, 402, 403, 409, 504) else 502
                 raise HTTPException(status, f"Video generation failed{f' ({err.status})' if err.status else ''}: {err.detail}")
             if raw is None:
                 raise HTTPException(502, "Video generation did not complete.")
@@ -92,6 +151,8 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
                 "duration": duration,
                 "audio": audio,
                 "source_image": offer.source_image,
+                "source_images": img_ids,
+                "source_videos": offer.source_videos,
                 "created": utcnow(),
             }
         )
@@ -133,11 +194,21 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
             raise HTTPException(404, "This reply is no longer in the chat. Reload it.")
         profile, _, _ = _video_profile(chat, user)
         illustration.session(chat_id, session).require_room(profile.image_budget)
+        img_ids = list(dict.fromkeys([*([body.source_image] if body.source_image else []), *body.source_images]))
+        if (body.source_videos or len(img_ids) > 1) and not video.supports_video_references(profile):
+            raise HTTPException(409, "Reference videos and multiple reference images are only supported with ModelArk Seedance.")
         source_ref = None
-        if body.source_image:
-            source_ref = next((ref for ref in story.pictures(chat) if ref.id == body.source_image), None)
-            if source_ref is None:
-                raise HTTPException(404, "The picture to animate is no longer in this chat.")
+        if img_ids:
+            by_id = {ref.id: ref for ref in story.pictures(chat)}
+            for img_id in img_ids:
+                if img_id not in by_id:
+                    raise HTTPException(404, "The picture to animate is no longer in this chat.")
+            source_ref = by_id[img_ids[0]]
+        if body.source_videos:
+            known_videos = {v.id for m in chat.messages for v in m.videos}
+            for vid_id in dict.fromkeys(body.source_videos):
+                if vid_id not in known_videos and images.find_uploaded_video(runtime.settings, chat_id, vid_id) is None:
+                    raise HTTPException(404, "A reference video is no longer in this chat.")
         prompt, note = story.prompt_line(body.prompt or ""), None
         if not prompt:
             if profile.video_only:
@@ -149,7 +220,9 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
                 note = OWN_WORDS
         if not prompt:
             raise HTTPException(422, "There is nothing to turn into a video in this reply.")
-        offer = video.proposal(profile, video.clean_prompt(prompt), source_image=body.source_image, note=note)
+        offer = video.proposal(
+            profile, video.clean_prompt(prompt), source_images=img_ids, note=note, source_videos=body.source_videos,
+        )
         return runtime.db.add_video_proposal(lease, body.seq, offer)
 
 

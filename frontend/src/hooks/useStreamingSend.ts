@@ -3,6 +3,7 @@ import { ApiError } from "../api";
 import { createSmoother } from "../lib/smoother";
 import { DRAFT_KEY, useStream } from "../store/stream";
 import type { Attachment } from "../lib/images";
+import type { VideoAttachment } from "../lib/videoUploads";
 import { trialFailure, type TrialFailure } from "../lib/trial";
 import type { Chat, ChatModelBody } from "../types";
 import { useSendMessage } from "./useChats";
@@ -16,6 +17,7 @@ interface Options {
 
 export interface SendExtras {
   draftKey?: string;
+  videoAttachments?: VideoAttachment[];
   onCreated?: (chat: Chat) => void;
   onDropped?: (chatId: string) => void;
 }
@@ -93,6 +95,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         if (runs.current.get(run.key) === run) runs.current.delete(run.key);
       };
 
+      const videoAttachments = extras?.videoAttachments ?? [];
       useStream.getState().start(
         initialKey,
         chatId,
@@ -100,12 +103,14 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         attachments.map((a) => a.preview),
         illustrate,
         confirm,
+        videoAttachments.map((v) => v.preview),
       );
 
       void sendMessage({
         chatId,
         content,
         images: attachments.map((a) => a.upload),
+        ...(videoAttachments.length > 0 && { videoAttachments }),
         web,
         illustrate,
         video,

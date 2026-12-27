@@ -12,8 +12,9 @@ from models_accounts import (  # noqa: F401
     InviteItem, LoginBody, Password, PasswordChange, RegisterBody, TokenLogin, TrialStatus, UserView, Username,
 )
 from models_videos import (  # noqa: F401
-    HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL,
-    WAN3_MODEL, WAN3_PRIME_MODEL, AcceptVideo, FailedVideo, ProposedVideo, RedoVideoRequest, VideoMediaType, VideoModel,
+    HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, MAX_REFERENCE_VIDEOS, MAX_UPLOADED_VIDEO_BYTES, SEEDANCE_25_FLASH_MODEL,
+    SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, VIDEO_EXTENSIONS, WAN3_MODEL, WAN3_PRIME_MODEL,
+    AcceptVideo, FailedVideo, ProposedVideo, RedoVideoRequest, UploadedVideo, VideoIdStr, VideoMediaType, VideoModel,
     VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
 )
 from models_visuals import MAX_EDIT_SOURCES as MAX_EDIT_SOURCES
@@ -87,6 +88,8 @@ class ImageRef(ApiModel):
     media_type: MediaType
     # What a generated illustration was asked to show: alt text, and its stand-in in history.
     prompt: str | None = None
+    model: str | None = None
+    size: str | None = None
     scene: bool = False
     edit_of: str | None = None
     edit_sources: list[str] = []
@@ -325,6 +328,7 @@ class ModelsResult(ApiModel):
 class NewMessage(ApiModel):
     content: str = ""
     images: list[ImageData] = Field(default=[], max_length=MAX_IMAGES)
+    videos: list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] = Field(default=[], max_length=MAX_REFERENCE_VIDEOS)
     web: bool = False
     illustrate: bool = False
     video: bool = False
@@ -333,7 +337,7 @@ class NewMessage(ApiModel):
 
     @model_validator(mode="after")
     def _not_empty(self) -> "NewMessage":
-        if not self.content.strip() and not self.images:
+        if not self.content.strip() and not self.images and not self.videos:
             raise ValueError("Write a message or attach an image")
         return self
 

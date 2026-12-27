@@ -68,7 +68,8 @@ def test_a_change_waits_for_its_own_price(api, scene, agent):
     done = accept(api, scene, offer, prompt="at dawn")
     assert done.status_code == 200, done.text
     [ref] = done.json()["messages"][-1]["images"]
-    assert (ref["edit_of"], ref["prompt"]) == (source, "at dawn") and IMAGE_REQUESTS[-1]["image"] == SOURCE
+    assert (ref["edit_of"], ref["prompt"], ref["model"], ref["size"]) == (source, "at dawn", offer["model"], offer["size"])
+    assert IMAGE_REQUESTS[-1]["image"] == SOURCE
 
 
 def test_a_picture_that_is_not_there_is_reported_and_nothing_is_drawn(agent):

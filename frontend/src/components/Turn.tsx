@@ -14,7 +14,7 @@ import type { Brainstorm, FailedImage, FailedVideo, IllustrationFailure, Propose
 import { AlertIcon, CheckIcon, CopyIcon, InfoIcon, LumioMark } from "./icons";
 import { AttachedImage } from "./AttachedImage";
 import { IllustrationNotes } from "./IllustrationNotes";
-import { AnimatePicture, PictureScene, VideoScene } from "./PictureScene";
+import { AnimatePicture, MakeAfterPicture, PictureScene, VideoScene } from "./PictureScene";
 import { ReplyBody } from "./ReplyBody";
 import { ThinkingStatus, ThoughtToggle } from "./ThinkingStatus";
 import { Button } from "./ui";
@@ -42,6 +42,8 @@ interface TurnProps {
   question: string;
   // URLs of the images attached to the question (stored ones, or local previews while sending).
   images?: string[];
+  // URLs of the videos attached to the question (stored ones, or local previews while sending).
+  videos?: string[];
   reply: Reply;
   sources?: SourceRef[];
   notes?: string[];
@@ -51,7 +53,7 @@ interface TurnProps {
   failures?: IllustrationFailure[];
 }
 
-export function Turn({ question, images = [], reply, sources = [], notes = [], query = null, failures = [] }: TurnProps) {
+export function Turn({ question, images = [], videos = [], reply, sources = [], notes = [], query = null, failures = [] }: TurnProps) {
   // A turn that mounts while still waiting for its reply is new; history mounts with its reply.
   const [live] = useState(reply.kind === "thinking");
 
@@ -63,6 +65,7 @@ export function Turn({ question, images = [], reply, sources = [], notes = [], q
   return (
     <div className="mb-8 max-[720px]:mb-5 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-8 max-[720px]:[&:not(:first-child)]:border-t-0 max-[720px]:[&:not(:first-child)]:pt-0">
       <AttachedImages urls={images} live={live} target={attachedTarget} />
+      <AttachedUserVideos urls={videos} live={live} />
       {question && (
         <Appear
           live={live}
@@ -146,10 +149,34 @@ function AttachedImages({ urls, live, target }: { urls: string[]; live: boolean;
         return (
           <div key={url} className="flex flex-col items-end">
             <AttachedImage url={url} label={`Attached image ${i + 1}`} />
-            {target && imageId && <AnimatePicture chatId={target.chatId} seq={target.seq} imageId={imageId} />}
+            {target && imageId && (
+              <div className="flex flex-wrap items-center justify-end gap-x-3">
+                <MakeAfterPicture chatId={target.chatId} seq={target.seq} imageId={imageId} />
+                <AnimatePicture chatId={target.chatId} seq={target.seq} imageId={imageId} />
+              </div>
+            )}
           </div>
         );
       })}
+    </Appear>
+  );
+}
+
+function AttachedUserVideos({ urls, live }: { urls: string[]; live: boolean }) {
+  if (urls.length === 0) return null;
+  return (
+    <Appear live={live} className="mb-2 ml-auto flex max-w-[85%] max-[720px]:max-w-[82%] flex-wrap justify-end gap-2">
+      {urls.map((url, i) => (
+        <video
+          key={url}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={`Attached video ${i + 1}`}
+          src={url}
+          className="max-h-56 w-auto max-w-full rounded-xl border border-border bg-black shadow-soft"
+        />
+      ))}
     </Appear>
   );
 }

@@ -273,9 +273,9 @@ def test_cancel_while_polling_cancels_modelark_task(api, seedance, ark, monkeypa
     assert not api.get(f"/api/chats/{chat_id}").json()["messages"] and not leases()
 
 
-def test_video_profile_refuses_images_summary_and_scene_writing(api, seedance):
+def test_video_profile_refuses_blank_prompt_summary_and_scene_writing(api, seedance):
     chat_id, profile = seedance
-    assert post(api, chat_id, content="look", images=[USER_IMG]).status_code == 422
+    assert post(api, chat_id, content="", images=[USER_IMG]).status_code == 422
     for _ in range(4):
         last(post(api, chat_id, content=ASK, confirm_images=True))
     assert api.post(f"/api/chats/{chat_id}/summarize").status_code == 409

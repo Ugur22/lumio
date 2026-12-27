@@ -99,7 +99,7 @@ it("lets a chat provider reuse an existing Alibaba video-only profile key", asyn
 it("filters ProposedVideoCard models and durations for Alibaba HappyWan / Wan 3.0 offers", async () => {
   const user = userEvent.setup();
   const offerId = "d".repeat(32);
-  const offer: ProposedVideo = {
+  const offer = {
     id: offerId,
     profile_id: "hw",
     prompt: "Lanterns floating above a quiet canal",
@@ -110,9 +110,11 @@ it("filters ProposedVideoCard models and durations for Alibaba HappyWan / Wan 3.
     audio: true,
     price: 0.5,
     source_image: null,
+    source_images: [],
+    source_videos: [],
     note: null,
     max_chars: 5000,
-  };
+  } as ProposedVideo;
   const fetch = mockFetch((url) => {
     if (url.endsWith(`/videos/${offerId}/generate`)) return json({ id: "c", messages: [] });
     return json({ style: "", cast: {}, images_generated: 0, estimated_spend: 0 });

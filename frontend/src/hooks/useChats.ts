@@ -4,6 +4,7 @@ import { api } from "../api";
 import { profilesKey } from "./useProfiles";
 import { trialKey } from "./useTrial";
 import { trialFailure } from "../lib/trial";
+import type { VideoAttachment } from "../lib/videoUploads";
 import { whenIdle } from "../store/proposals";
 import type { Chat, ChatModelBody, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
 
@@ -88,6 +89,7 @@ interface SendVars {
   chatId: string | null;
   content: string;
   images: ImageUpload[];
+  videoAttachments?: VideoAttachment[];
   web: boolean;
   illustrate: boolean;
   video?: boolean;
@@ -120,6 +122,7 @@ export function useSendMessage() {
       chatId,
       content,
       images,
+      videoAttachments,
       web,
       illustrate,
       video = false,
@@ -172,9 +175,19 @@ export function useSendMessage() {
       await whenIdle(id, signal);
       const knownCount = chatId === null ? 0 : (qc.getQueryData<Chat>(chatKey(id))?.messages.length ?? 0);
       let received = false;
+      let streaming = false;
       try {
+        const uploadedVideoIds: string[] = [];
+        if (videoAttachments && videoAttachments.length > 0) {
+          for (const attachment of videoAttachments) {
+            const uploaded = await api.uploadVideo(id, attachment.file, attachment.mediaType, signal);
+            uploadedVideoIds.push(uploaded.id);
+          }
+        }
+        streaming = true;
         const sent = await api.sendMessage(id, content, {
           images,
+          ...(uploadedVideoIds.length > 0 && { videos: uploadedVideoIds }),
           web,
           illustrate,
           video,
@@ -191,7 +204,7 @@ export function useSendMessage() {
       } catch (err) {
         if (signal.aborted) {
           // Cancel on the server before polling for a partial save or deleting a brand-new chat.
-          await api.cancelReply(id).catch(() => undefined);
+          if (streaming) await api.cancelReply(id).catch(() => undefined);
           // Stopped before any text arrived: nothing was saved, same as a failure.
           if (received) return finish(await savedAfterStop(id, knownCount));
         }
