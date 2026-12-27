@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Attachment } from "../lib/images";
+import { MAX_IMAGES, type Attachment } from "../lib/images";
 import type { VideoAttachment } from "../lib/videoUploads";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
 import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, SendIcon, StopIcon, VideoIcon } from "./icons";
@@ -352,7 +352,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
             className={`${sheetRow} border-t-0 ${vision ? "" : "cursor-not-allowed opacity-50"}`}
           >
             <PaperclipIcon width={24} height={24} className="flex-none text-muted" />
-            <SheetText title="Attach images" hint={vision ? `Up to 4. ${providerName ?? "This provider"} can read them.` : unsupported} />
+            <SheetText title="Attach images" hint={vision ? `Up to ${MAX_IMAGES}. ${providerName ?? "This provider"} can read them.` : unsupported} />
           </button>
         </li>
         {canAttachVideo && onAttachVideo && (

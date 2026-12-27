@@ -1920,7 +1920,7 @@
             "items": {
               "$ref": "#/components/schemas/ImageData"
             },
-            "maxItems": 4,
+            "maxItems": 6,
             "title": "Images",
             "type": "array"
           },

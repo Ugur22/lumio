@@ -41,7 +41,7 @@ from settings import Settings as Settings
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
-MAX_IMAGES = 4
+MAX_IMAGES = 6
 # The browser downscales first, so this is a ceiling for misbehaving clients, not a target.
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MediaType = Literal["image/png", "image/jpeg", "image/webp", "image/gif"]

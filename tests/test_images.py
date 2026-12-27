@@ -53,6 +53,7 @@ def test_message_needs_text_or_image():
 
 
 def test_message_caps_image_count():
+    assert len(NewMessage(images=[IMG] * MAX_IMAGES).images) == MAX_IMAGES
     with pytest.raises(ValidationError):
         NewMessage(images=[IMG] * (MAX_IMAGES + 1))
 

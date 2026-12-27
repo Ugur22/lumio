@@ -71,7 +71,7 @@ describe("Composer toolbar tooltips", () => {
     for (const [id, text] of [
       ["web-tip", "Looks your message up online"],
       ["illustrate-tip", "Lets the model add pictures to its replies, and stays on"],
-      ["image-tip", "Choose up to 4 images"],
+      ["image-tip", "Choose up to 6 images"],
     ]) {
       expect(out).toContain(`aria-describedby="${id}"`);
       expect(out).toMatch(new RegExp(`id="${id}" role="tooltip"[^>]*>.*${text}`));
@@ -138,7 +138,7 @@ describe("Composer on a phone", () => {
     render(ui(true, true));
     await user.click(screen.getByRole("button", { name: "Add to message" }));
     const sheet = await screen.findByRole("dialog");
-    expect(sheet.textContent).toContain("Up to 4. Dolphin can read them.");
+    expect(sheet.textContent).toContain("Up to 6. Dolphin can read them.");
     expect(sheet.textContent).toContain("Looks it up first, then answers.");
     expect(sheet.textContent).toContain("Adds pictures until you turn it off.");
   });
