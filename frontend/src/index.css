@@ -127,6 +127,21 @@ button,
   }
 }
 
+@keyframes turn-highlight {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 12%, transparent);
+    background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+
 @layer components {
   /* The placeholder of a picture being made (DrawingScene). `scene` ends last and hands over to the next drawing. */
   @media (prefers-reduced-motion: no-preference) {
@@ -144,6 +159,14 @@ button,
     }
     .scene-wash {
       animation: scene-wash 1.8s ease-out both;
+    }
+    .turn-highlight {
+      animation: turn-highlight 1.6s ease-out 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .turn-highlight {
+      background-color: color-mix(in srgb, var(--accent) 10%, transparent);
     }
   }
   /* The live end of a streaming reply. A pseudo-element on the last block keeps it out of the Markdown/sanitize

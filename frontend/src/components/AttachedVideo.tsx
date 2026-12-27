@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { VideoItem } from "../lib/illustrations";
 import { videoAspectOf, videoModelName } from "../lib/videos";
+import { SpoilerVeil } from "./SpoilerVeil";
 
 interface Props {
   video: VideoItem;
@@ -30,16 +31,18 @@ export function AttachedVideo({ video, label }: Props) {
 
   return (
     <div className="space-y-1.5">
-      <video
-        controls
-        playsInline
-        preload="metadata"
-        aria-label={label}
-        src={video.url}
-        onError={() => setExpired(true)}
-        style={{ aspectRatio: videoAspectOf(video.ratio) }}
-        className="max-h-96 w-full max-w-full rounded-xl border border-border bg-black shadow-soft"
-      />
+      <SpoilerVeil mediaId={video.id} kind="video" className="block w-full">
+        <video
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={label}
+          src={video.url}
+          onError={() => setExpired(true)}
+          style={{ aspectRatio: videoAspectOf(video.ratio) }}
+          className="max-h-96 w-full max-w-full rounded-xl border border-border bg-black shadow-soft"
+        />
+      </SpoilerVeil>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>{meta}</span>
         <a

@@ -79,7 +79,7 @@ export function ReplyBody({
           vn += 1;
           const { video } = seg;
           return (
-            <figure key={video.id} className="my-4 max-w-[62ch]">
+            <figure key={video.id} data-media-id={video.id} className="my-4 max-w-[62ch]">
               <AttachedVideo video={video} label={`Video ${vn}`} />
               {video.prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{video.prompt}</figcaption>}
               {video.prompt && chatId && seq !== undefined && <RedoVideo chatId={chatId} seq={seq} prompt={video.prompt} sourceImages={video.sourceImages} sourceVideos={video.sourceVideos} />}
@@ -139,16 +139,17 @@ function IllustrationItem({
   const meta = imageMetaText(illustration);
 
   return (
-    <figure className="my-4 max-w-[62ch]">
+    <figure data-media-id={id} className="my-4 max-w-[62ch]">
       {canCompare && comparing ? (
         <BeforeAfterView
           beforeUrl={imageUrl(chatId!, editOf!)}
           afterUrl={url}
+          afterId={id}
           label={label}
           filename={`before-after-${id.slice(0, 8)}.png`}
         />
       ) : (
-        <AttachedImage url={url} label={label} />
+        <AttachedImage url={url} label={label} mediaId={id} />
       )}
       {meta && <p className="mt-1.5 text-xs text-muted">{meta}</p>}
       {prompt && <figcaption className="mt-1 break-words text-[13px] italic text-muted">{prompt}</figcaption>}

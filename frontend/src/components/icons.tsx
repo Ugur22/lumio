@@ -1,17 +1,26 @@
 import {
   ArrowUp,
+  ArrowUpDown,
   BookOpen,
   Brush,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   CircleAlert,
   Copy,
+  CornerUpLeft,
+  Download,
+  Eye,
+  EyeOff,
   Film,
   Globe,
   Image as ImageGlyph,
+  Images,
   Info,
   KeyRound,
+  LayoutGrid,
   LogOut,
   Menu,
   MessageSquare,
@@ -22,6 +31,7 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Sparkles,
   Sun,
   Ticket,
   Trash2,
@@ -87,6 +97,16 @@ export const LogOutIcon = lucide(LogOut);
 export const ChevronUpIcon = lucide(ChevronUp);
 export const AlertIcon = lucide(CircleAlert);
 export const InfoIcon = lucide(Info);
+export const GalleryIcon = lucide(Images);
+export const GridIcon = lucide(LayoutGrid);
+export const ChevronLeftIcon = lucide(ChevronLeft);
+export const ChevronRightIcon = lucide(ChevronRight);
+export const DownloadIcon = lucide(Download);
+export const JumpIcon = lucide(CornerUpLeft);
+export const SortIcon = lucide(ArrowUpDown);
+export const EyeIcon = lucide(Eye);
+export const EyeOffIcon = lucide(EyeOff);
+export const SparklesIcon = lucide(Sparkles);
 
 // Brand marks are filled single-colour glyphs, so they follow the theme's text colour.
 export function GoogleIcon(props: SVGProps<SVGSVGElement>) {

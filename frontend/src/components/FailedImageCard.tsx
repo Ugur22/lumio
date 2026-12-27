@@ -3,7 +3,8 @@ import { useState } from "react";
 import { api } from "../api";
 import { chatKey, visualsKey } from "../hooks/useChats";
 import { useProfileActions, useProfiles } from "../hooks/useProfiles";
-import type { FailedImage } from "../types";
+import { veilNewGeneratedMedia } from "../store/spoilers";
+import type { Chat, FailedImage } from "../types";
 import { ImageIcon } from "./icons";
 import { Button, ConfirmDialog } from "./ui";
 
@@ -16,7 +17,11 @@ export function FailedImageCard({ chatId, failure, bare = false }: { chatId: str
   const [confirm, setConfirm] = useState(false);
   const retry = useMutation({
     mutationFn: () => api.retryImage(chatId, failure.id, profile?.image_confirm ?? true),
-    onSuccess: (chat) => qc.setQueryData(chatKey(chat.id), chat),
+    onSuccess: (chat) => {
+      const prevChat = qc.getQueryData<Chat>(chatKey(chat.id));
+      veilNewGeneratedMedia(prevChat, chat);
+      qc.setQueryData(chatKey(chat.id), chat);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: visualsKey(chatId) }),
   });
   const change = useMutation({

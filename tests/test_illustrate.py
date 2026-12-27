@@ -112,7 +112,11 @@ def test_directives_become_images_on_the_assistant_message(api, fake_client):
     evs = events(res)
 
     assert "[[image:" in seen[0][0]["content"]
-    assert log[0] == {"model": "img-1", "prompt": "a red barn at dawn", "response_format": "b64_json"}
+    # Directives run concurrently, so upstream call order and SSE event arrival order are not guaranteed.
+    assert sorted(log, key=lambda item: item["prompt"]) == [
+        {"model": "img-1", "prompt": "a fox in snow", "response_format": "b64_json"},
+        {"model": "img-1", "prompt": "a red barn at dawn", "response_format": "b64_json"},
+    ]
     names = [n for n, _ in evs]
     assert names.count("image") == 2 and names[-1] == "done" and names.index("image") < names.index("done")
     chat = evs[-1][1]
@@ -121,7 +125,7 @@ def test_directives_become_images_on_the_assistant_message(api, fake_client):
     ids = [i["id"] for i in assistant["images"]]
     assert [i["prompt"] for i in assistant["images"]] == ["a red barn at dawn", "a fox in snow"]
     assert assistant["content"] == f"Once.\n\n[[img:{ids[0]}]]\n\nThen.\n\n[[img:{ids[1]}]]\n\nEnd."
-    assert [d for n, d in evs if n == "image"][0] == {"id": ids[0], "media_type": "image/png", "prompt": "a red barn at dawn", "model": "img-1", "size": None, "scene": False, "edit_of": None, "edit_sources": [], "created": None}
+    assert {"id": ids[0], "media_type": "image/png", "prompt": "a red barn at dawn", "model": "img-1", "size": None, "scene": False, "edit_of": None, "edit_sources": [], "created": None} in [d for n, d in evs if n == "image"]
     assert api.get(f"/api/chats/{cid}/images/{ids[0]}").content == PNG_BYTES
     assert api.get(f"/api/chats/{cid}").json()["messages"][1]["content"] == assistant["content"]
 

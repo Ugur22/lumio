@@ -3,6 +3,7 @@ import { api } from "../api";
 import { withSize } from "../lib/illustrations";
 import { useNotifications } from "../store/notifications";
 import { sceneKey, useProposals } from "../store/proposals";
+import { veilNewGeneratedMedia } from "../store/spoilers";
 import { isActiveStream, useStream } from "../store/stream";
 import type { BrainstormAnswerBody, Chat, ProposedImage } from "../types";
 import { chatKey, visualsKey } from "./useChats";
@@ -22,7 +23,9 @@ export function useProposalActions(chatId: string) {
       useProposals.setState((s) => ({ working: { ...s.working, [key]: kind }, errors: without(s.errors, key) }));
       let failed = false;
       try {
+        const prevChat = qc.getQueryData<Chat>(chatKey(chatId));
         const updated = await call();
+        if (kind === "generating") veilNewGeneratedMedia(prevChat, updated);
         qc.setQueryData(chatKey(chatId), updated);
         useProposals.setState((s) => ({ edits: without(s.edits, key), sizes: without(s.sizes, key) }));
         if (kind === "generating") useNotifications.getState().notifyReady(updated.id, updated.title, "Image ready");
@@ -86,7 +89,9 @@ export function useProposalActions(chatId: string) {
         setWorking(offer.id, "generating");
         let afterBefore: Chat;
         try {
+          const prevBefore = qc.getQueryData<Chat>(chatKey(chatId));
           afterBefore = await api.generateImage(chatId, offer.id, price, edits[offer.id] ?? offer.prompt, size === offer.size ? undefined : size);
+          veilNewGeneratedMedia(prevBefore, afterBefore);
           qc.setQueryData(chatKey(chatId), afterBefore);
           useProposals.setState((s) => ({ edits: without(s.edits, offer.id), sizes: without(s.sizes, offer.id) }));
         } catch (err) {
@@ -133,6 +138,7 @@ export function useProposalActions(chatId: string) {
         const { size: afterSize, price: afterPrice } = withSize(afterOffer, pickedSize);
         setWorking(afterOffer.id, "generating");
         try {
+          const prevFinal = qc.getQueryData<Chat>(chatKey(chatId));
           const finalChat = await api.generateImage(
             chatId,
             afterOffer.id,
@@ -140,6 +146,7 @@ export function useProposalActions(chatId: string) {
             afterOffer.prompt,
             afterSize === afterOffer.size ? undefined : afterSize,
           );
+          veilNewGeneratedMedia(prevFinal, finalChat);
           qc.setQueryData(chatKey(chatId), finalChat);
           useProposals.setState((s) => ({ edits: without(s.edits, afterOffer.id), sizes: without(s.sizes, afterOffer.id) }));
           useNotifications.getState().notifyReady(finalChat.id, finalChat.title, "Before & After ready");

@@ -8,6 +8,7 @@ type Mode = "side-by-side" | "slider" | "after";
 interface Props {
   beforeUrl: string;
   afterUrl: string;
+  afterId?: string;
   label: string;
   filename?: string;
 }
@@ -18,7 +19,7 @@ const MODES: { value: Mode; label: string }[] = [
   { value: "after", label: "After only" },
 ];
 
-export function BeforeAfterView({ beforeUrl, afterUrl, label, filename = "before-after.png" }: Props) {
+export function BeforeAfterView({ beforeUrl, afterUrl, afterId, label, filename = "before-after.png" }: Props) {
   const [mode, setMode] = useState<Mode>("side-by-side");
   const [beforeExpired, setBeforeExpired] = useState(false);
   const [split, setSplit] = useState(50);
@@ -74,7 +75,7 @@ export function BeforeAfterView({ beforeUrl, afterUrl, label, filename = "before
             <span className={badge}>Before</span>
           </div>
           <div className="relative">
-            <AttachedImage url={afterUrl} label={`${label} (after)`} wide />
+            <AttachedImage url={afterUrl} label={`${label} (after)`} mediaId={afterId} wide />
             <span className={badge}>After</span>
           </div>
         </div>
@@ -128,7 +129,7 @@ export function BeforeAfterView({ beforeUrl, afterUrl, label, filename = "before
         </div>
       )}
 
-      {mode === "after" && <AttachedImage url={afterUrl} label={label} />}
+      {mode === "after" && <AttachedImage url={afterUrl} label={label} mediaId={afterId} />}
 
       {saveError && <p role="alert" className="text-xs text-warn-bar">{saveError}</p>}
     </div>
