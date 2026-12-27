@@ -275,6 +275,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -308,6 +316,7 @@
           "id",
           "idea",
           "edit_of",
+          "edit_sources",
           "steps",
           "offer_id",
           "description_due"
@@ -1247,6 +1256,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -1261,6 +1278,17 @@
             ],
             "title": "Media Type",
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "prompt": {
             "anyOf": [
@@ -1277,14 +1305,28 @@
             "default": false,
             "title": "Scene",
             "type": "boolean"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
           }
         },
         "required": [
           "id",
           "media_type",
           "prompt",
+          "model",
+          "size",
           "scene",
           "edit_of",
+          "edit_sources",
           "created"
         ],
         "title": "ImageRef",
@@ -1886,6 +1928,16 @@
             "default": false,
             "title": "Video",
             "type": "boolean"
+          },
+          "videos": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Videos",
+            "type": "array"
           },
           "web": {
             "default": false,
@@ -2590,6 +2642,14 @@
             ],
             "title": "Edit Of"
           },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Edit Sources",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2674,6 +2734,7 @@
           "price",
           "suggested",
           "edit_of",
+          "edit_sources",
           "scene",
           "note",
           "max_chars",
@@ -2784,6 +2845,22 @@
               }
             ],
             "title": "Source Image"
+          },
+          "source_images": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Images",
+            "type": "array"
+          },
+          "source_videos": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Videos",
+            "type": "array"
           }
         },
         "required": [
@@ -2797,6 +2874,8 @@
           "audio",
           "price",
           "source_image",
+          "source_images",
+          "source_videos",
           "note",
           "max_chars"
         ],
@@ -2833,6 +2912,26 @@
               }
             ],
             "title": "Source Image"
+          },
+          "source_images": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Source Images",
+            "type": "array"
+          },
+          "source_videos": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Source Videos",
+            "type": "array"
           }
         },
         "required": [
@@ -2900,6 +2999,16 @@
               }
             ],
             "title": "Edit Of"
+          },
+          "edit_sources": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Edit Sources",
+            "type": "array"
           },
           "prompt": {
             "anyOf": [
@@ -3083,6 +3192,47 @@
         "title": "TrialStatus",
         "type": "object"
       },
+      "UploadedVideo": {
+        "properties": {
+          "bytes": {
+            "minimum": 1.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "enum": [
+              "video/mp4",
+              "video/quicktime"
+            ],
+            "title": "Media Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "media_type",
+          "filename",
+          "bytes"
+        ],
+        "title": "UploadedVideo",
+        "type": "object"
+      },
       "Usage": {
         "properties": {
           "prompt_tokens": {
@@ -3161,7 +3311,7 @@
         "type": "object"
       },
       "VideoRef": {
-        "description": "A stored video. The MP4 bytes live in `images_dir/<chat_id>/<id>.mp4`, so chat rows stay small.",
+        "description": "A stored video. Bytes live in `images_dir/<chat_id>/<id>.<ext>`, so chat rows stay small.",
         "properties": {
           "audio": {
             "default": true,
@@ -3191,14 +3341,28 @@
             ],
             "title": "Duration"
           },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
             "type": "string"
           },
           "media_type": {
-            "const": "video/mp4",
             "default": "video/mp4",
+            "enum": [
+              "video/mp4",
+              "video/quicktime"
+            ],
             "title": "Media Type",
             "type": "string"
           },
@@ -3256,6 +3420,22 @@
               }
             ],
             "title": "Source Image"
+          },
+          "source_images": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Images",
+            "type": "array"
+          },
+          "source_videos": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Videos",
+            "type": "array"
           }
         },
         "required": [
@@ -3268,6 +3448,9 @@
           "duration",
           "audio",
           "source_image",
+          "source_images",
+          "source_videos",
+          "filename",
           "created"
         ],
         "title": "VideoRef",
@@ -4907,6 +5090,47 @@
           }
         },
         "summary": "Propose Video"
+      }
+    },
+    "/api/chats/{chat_id}/videos/upload": {
+      "post": {
+        "description": "Stores an uploaded MP4 or MOV reference video for this chat.",
+        "operationId": "upload_video_api_chats__chat_id__videos_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedVideo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Video"
       }
     },
     "/api/chats/{chat_id}/videos/{video_id}": {

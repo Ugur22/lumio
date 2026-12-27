@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
-import { aspectOf, imageModelName, priceLabel, totalPrice, withSize } from "../lib/illustrations";
+import { aspectOf, editSourcesOf, imageModelName, priceLabel, totalPrice, withSize } from "../lib/illustrations";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
@@ -8,25 +9,90 @@ import { ImageIcon } from "./icons";
 import { PromptField } from "./PromptField";
 import { RatioPicker } from "./RatioPicker";
 import { SourcePicture } from "./SourcePicture";
-import { Button } from "./ui";
+import { Button, CheckboxField, fieldClass, focusRing } from "./ui";
 
-export function ProposedImageCard({ chatId, offer }: { chatId: string; offer: ProposedImage }) {
-  const { busy, working, error, prompt, size, price, generate, skip } = useProposal(chatId, offer);
+const MODELARK_REF_FEE = 0.008;
+
+export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?: number; offer: ProposedImage }) {
+  const { busy, working, error, prompt, size, price, generate, generatePair, skip } = useProposal(chatId, offer);
+  const sources = editSourcesOf(offer);
+  const canChainAfter = seq !== undefined && offer.image_provider === "modelark" && sources.length === 0;
+  const [chainAfter, setChainAfter] = useState(false);
+  const [afterPrompt, setAfterPrompt] = useState("");
+  const [autoRunAfter, setAutoRunAfter] = useState(true);
+
   if (working === "generating") return <IllustratingBox ratio={aspectOf(size)} />;
+  const heading = sources.length > 1
+    ? `Picture from ${sources.length} references ready to generate`
+    : sources.length === 1
+      ? "Picture change ready to generate"
+      : chainAfter
+        ? "Before & After ready to generate"
+        : "Illustration ready to generate";
+
+  const pairPrice = price === null ? null : Math.round((price * 2 + MODELARK_REF_FEE) * 10000) / 10000;
+  const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
+
   return (
     <figure className="my-4 max-w-[62ch] space-y-3 rounded-xl border border-border bg-bubble p-4 text-sm [overflow-wrap:anywhere]">
       <figcaption className="flex items-center gap-2 font-medium">
-        <ImageIcon width={18} height={18} aria-hidden="true" /> {offer.edit_of ? "Picture change ready to generate" : "Illustration ready to generate"}
+        <ImageIcon width={18} height={18} aria-hidden="true" /> {heading}
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
-      {offer.edit_of && (
-        <SourcePicture chatId={chatId} id={offer.edit_of} />
-      )}
+      {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
       <PromptField offer={offer} prompt={prompt} disabled={busy} />
+      {canChainAfter && (
+        <div className="space-y-2 rounded-xl border border-border bg-surface/60 p-3">
+          <CheckboxField
+            label="Chain an After shot (Before → After)"
+            description="Generates Before at full resolution, then edits it with Seedream to keep pose, framing, and background locked."
+            checked={chainAfter}
+            disabled={busy}
+            onChange={setChainAfter}
+          />
+          {chainAfter && (
+            <div className="space-y-2 pt-1">
+              <textarea
+                aria-label="What changes in the After shot"
+                rows={2}
+                disabled={busy}
+                value={afterPrompt}
+                maxLength={offer.max_chars}
+                onChange={(e) => setAfterPrompt(e.target.value)}
+                placeholder="Describe only what changes in the After shot (e.g. turn the warm lamp on, night outside)"
+                className={`${fieldClass} w-full resize-y text-[14px] leading-relaxed`}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div role="group" aria-label="After timing" className="inline-flex rounded-lg border border-border bg-bg p-0.5">
+                  <button type="button" disabled={busy} aria-pressed={autoRunAfter} onClick={() => setAutoRunAfter(true)} className={pill}>
+                    Generate both
+                  </button>
+                  <button type="button" disabled={busy} aria-pressed={!autoRunAfter} onClick={() => setAutoRunAfter(false)} className={pill}>
+                    Check Before first
+                  </button>
+                </div>
+                <span className="text-xs text-muted">
+                  {autoRunAfter ? "Shown side-by-side once both finish" : "Review Before, then click to run After"}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <RatioPicker offer={offer} size={size} disabled={busy} />
       <p className="text-xs text-muted">{imageModelName(offer.model)} · {size}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" disabled={busy || !prompt.trim()} onClick={() => void generate()}>Generate · {priceLabel(price)}</Button>
+        {chainAfter && seq !== undefined ? (
+          <Button
+            variant="primary"
+            disabled={busy || !prompt.trim() || !afterPrompt.trim()}
+            onClick={() => void generatePair(seq, afterPrompt, autoRunAfter)}
+          >
+            {autoRunAfter ? `Generate pair · ${priceLabel(pairPrice)}` : `Generate Before · ${priceLabel(price)}`}
+          </Button>
+        ) : (
+          <Button variant="primary" disabled={busy || !prompt.trim()} onClick={() => void generate()}>Generate · {priceLabel(price)}</Button>
+        )}
         <Button disabled={busy} loading={working === "skipping"} onClick={() => void skip()}>Skip</Button>
       </div>
       {error && <p role="alert" className="text-warn-bar">{error}</p>}

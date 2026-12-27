@@ -1,15 +1,19 @@
-import { splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
+import { useState } from "react";
+import { imageUrl } from "../api";
+import { imageMetaText, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
 import { BrainstormCard, BrainstormPending } from "./question-card/BrainstormCard";
+import { BeforeAfterView } from "./BeforeAfterView";
 import { FailedImageCard } from "./FailedImageCard";
 import { FailedVideoCard } from "./FailedVideoCard";
 import { AttachedImage } from "./AttachedImage";
 import { AttachedVideo } from "./AttachedVideo";
 import { IllustratingBox } from "./IllustratingBox";
 import { Markup } from "./Markup";
-import { AnimatePicture, RedoPicture, RedoVideo } from "./PictureScene";
+import { AnimatePicture, MakeAfterPicture, RedoPicture, RedoVideo } from "./PictureScene";
 import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 import { ProposedVideoCard } from "./ProposedVideoCard";
+import { Button } from "./ui";
 
 interface Props {
   content: string;
@@ -63,7 +67,7 @@ export function ReplyBody({
           return chatId && <FailedImageCard key={seg.failure.id} chatId={chatId} failure={seg.failure} />;
         }
         if (seg.kind === "proposed") {
-          return chatId && <ProposedImageCard key={seg.offer.id} chatId={chatId} offer={seg.offer} />;
+          return chatId && <ProposedImageCard key={seg.offer.id} chatId={chatId} seq={seq} offer={seg.offer} />;
         }
         if (seg.kind === "failed_video") {
           return chatId && <FailedVideoCard key={seg.failure.id} chatId={chatId} seq={seq} failure={seg.failure} />;
@@ -78,7 +82,7 @@ export function ReplyBody({
             <figure key={video.id} className="my-4 max-w-[62ch]">
               <AttachedVideo video={video} label={`Video ${vn}`} />
               {video.prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{video.prompt}</figcaption>}
-              {video.prompt && chatId && seq !== undefined && <RedoVideo chatId={chatId} seq={seq} prompt={video.prompt} />}
+              {video.prompt && chatId && seq !== undefined && <RedoVideo chatId={chatId} seq={seq} prompt={video.prompt} sourceImages={video.sourceImages} sourceVideos={video.sourceVideos} />}
             </figure>
           );
         }
@@ -93,21 +97,73 @@ export function ReplyBody({
           return <IllustratingBox key={i} label={confirm ? "Preparing video" : "Generating video"} ratio="16 / 9" />;
         }
         n += 1;
-        const { id, url, prompt, editOf } = seg.illustration;
+        const { editOf, editSources } = seg.illustration;
+        // Only auto-open side-by-side when the Before image is also a generated illustration in this reply
+        // (e.g. from Chain an After shot or Make an After); single images made from a reference photo stay single.
+        const defaultCompare = Boolean(
+          chatId && editOf && (!editSources || editSources.length <= 1) && illustrations.some((other) => other.id === editOf),
+        );
         return (
-          <figure key={i} className="my-4 max-w-[62ch]">
-            <AttachedImage url={url} label={`Illustration ${n}`} />
-            {prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
-            {chatId && seq !== undefined && (
-              <div className="flex flex-wrap items-center gap-x-3">
-                {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} />}
-                <AnimatePicture chatId={chatId} seq={seq} imageId={id} />
-              </div>
-            )}
-          </figure>
+          <IllustrationItem
+            key={i}
+            chatId={chatId}
+            seq={seq}
+            n={n}
+            illustration={seg.illustration}
+            defaultCompare={defaultCompare}
+          />
         );
       })}
       {chatId && standalone.length > 1 && <GenerateAll chatId={chatId} offers={standalone} />}
     </>
+  );
+}
+
+function IllustrationItem({
+  chatId,
+  seq,
+  n,
+  illustration,
+  defaultCompare,
+}: {
+  chatId?: string | null;
+  seq?: number;
+  n: number;
+  illustration: Illustration;
+  defaultCompare: boolean;
+}) {
+  const { id, url, prompt, editOf, editSources } = illustration;
+  const canCompare = Boolean(chatId && editOf && (!editSources || editSources.length <= 1));
+  const [comparing, setComparing] = useState(defaultCompare);
+  const label = `Illustration ${n}`;
+  const meta = imageMetaText(illustration);
+
+  return (
+    <figure className="my-4 max-w-[62ch]">
+      {canCompare && comparing ? (
+        <BeforeAfterView
+          beforeUrl={imageUrl(chatId!, editOf!)}
+          afterUrl={url}
+          label={label}
+          filename={`before-after-${id.slice(0, 8)}.png`}
+        />
+      ) : (
+        <AttachedImage url={url} label={label} />
+      )}
+      {meta && <p className="mt-1.5 text-xs text-muted">{meta}</p>}
+      {prompt && <figcaption className="mt-1 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
+      {chatId && seq !== undefined && (
+        <div className="flex flex-wrap items-center gap-x-3">
+          {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} editSources={editSources} />}
+          {canCompare && !defaultCompare && (
+            <Button variant="link" className="mt-1 text-[13px]" onClick={() => setComparing((v) => !v)}>
+              {comparing ? "Hide comparison" : "Compare before/after"}
+            </Button>
+          )}
+          <MakeAfterPicture chatId={chatId} seq={seq} imageId={id} />
+          <AnimatePicture chatId={chatId} seq={seq} imageId={id} />
+        </div>
+      )}
+    </figure>
   );
 }

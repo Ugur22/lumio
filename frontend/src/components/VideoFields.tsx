@@ -54,7 +54,7 @@ export function VideoOnlyFields({ form, onChange, excludeProfileId }: Props) {
       <p className="text-[13px] text-muted sm:col-span-2">
         {isAlibaba
           ? "Your message goes straight to HappyWan / Wan 3.0 in Alibaba Cloud Model Studio (Frankfurt). Describe the scene, motion, and sound you want each time."
-          : "Your message goes straight to Seedance 2.6 at BytePlus. It generates videos only: describe the scene, motion, and sound you want each time."}
+          : "Your message goes straight to Seedance 2.6 at BytePlus. It generates videos only: describe the scene, motion, and sound you want each time, and optionally attach up to 5 MP4/MOV reference clips (2–30s)."}
       </p>
       {sharedKeys.length > 0 && (
         <Field className="flex flex-col gap-1 sm:col-span-2">

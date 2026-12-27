@@ -60,10 +60,12 @@ it("lists it as images only and edits its settings", async () => {
   await waitFor(() => expect(bodyOf(fetch, "/api/profiles/s")).toMatchObject({ image_confirm: false }));
 });
 
-it("sends the message as a picture request, without tools", () => {
+it("sends the message as a picture request, with reference upload enabled and chat tools hidden", () => {
   const onSend = vi.fn();
   render(<Composer disabled={false} vision={false} canIllustrate imageOnly providerName="Seedream" onSend={onSend} onStop={() => undefined} />);
-  for (const tool of ["Search the web", "Illustrate the reply", "Attach images"]) expect(screen.queryByRole("button", { name: tool })).toBeNull();
+  for (const tool of ["Search the web", "Illustrate the reply"]) expect(screen.queryByRole("button", { name: tool })).toBeNull();
+  const attach = screen.getByRole("button", { name: "Attach images" });
+  expect(attach.getAttribute("aria-disabled")).toBe("false");
   const box = screen.getByPlaceholderText("Describe the picture you want…");
   fireEvent.change(box, { target: { value: "a foggy harbor" } });
   fireEvent.keyDown(box, { key: "Enter" });

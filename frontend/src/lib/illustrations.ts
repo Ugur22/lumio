@@ -7,7 +7,15 @@ export interface Illustration {
   id: string;
   url: string;
   prompt: string | null;
+  model?: string | null;
+  size?: string | null;
   editOf?: string | null;
+  editSources?: string[];
+}
+
+export function editSourcesOf(item: { edit_of?: string | null; edit_sources?: string[] }): string[] {
+  if (item.edit_sources && item.edit_sources.length > 0) return item.edit_sources;
+  return item.edit_of ? [item.edit_of] : [];
 }
 
 export interface VideoItem {
@@ -19,6 +27,17 @@ export interface VideoItem {
   ratio?: string | null;
   duration?: number | null;
   audio?: boolean;
+  sourceImages?: string[];
+  sourceVideos?: string[];
+}
+
+export function sourceImagesOf(item: { source_image?: string | null; source_images?: string[] } | null | undefined): string[] {
+  if (item?.source_images && item.source_images.length > 0) return item.source_images;
+  return item?.source_image ? [item.source_image] : [];
+}
+
+export function sourceVideosOf(item: { source_videos?: string[] } | null | undefined): string[] {
+  return item?.source_videos && item.source_videos.length > 0 ? item.source_videos : [];
 }
 
 export type Segment =
@@ -159,3 +178,50 @@ export function totalPrice(offers: ProposedImage[]): number | null {
 export const priceLabel = (usd: number | null) => (usd === null ? "price unavailable" : `about ${formatUsd(usd)}`);
 
 export const imageModelName = (model: string) => (model === MODELARK_MODEL ? "Seedream 5.5" : model);
+
+const SIZE_LABELS: Record<string, { shape: string; tier?: string }> = {
+  // ModelArk 1.5K Standard
+  "2688x896": { shape: "Strip 3:1", tier: "1.5K" },
+  "2352x1008": { shape: "Cinema 21:9", tier: "1.5K" },
+  "2048x1152": { shape: "Wide 16:9", tier: "1.5K" },
+  "1872x1248": { shape: "Photo 3:2", tier: "1.5K" },
+  "1536x1536": { shape: "Square 1:1", tier: "1.5K" },
+  "1248x1872": { shape: "Portrait 2:3", tier: "1.5K" },
+  "1152x2048": { shape: "Phone 9:16", tier: "1.5K" },
+  // ModelArk 2K HD
+  "3456x1152": { shape: "Strip 3:1", tier: "HD 2K" },
+  "3136x1344": { shape: "Cinema 21:9", tier: "HD 2K" },
+  "2816x1584": { shape: "Wide 16:9", tier: "HD 2K" },
+  "2496x1664": { shape: "Photo 3:2", tier: "HD 2K" },
+  "2048x2048": { shape: "Square 1:1", tier: "HD 2K" },
+  "1664x2496": { shape: "Portrait 2:3", tier: "HD 2K" },
+  "1584x2816": { shape: "Phone 9:16", tier: "HD 2K" },
+  // Venice / legacy
+  "1792x1024": { shape: "Wide 16:9" },
+  "1536x1024": { shape: "Photo 3:2" },
+  "1024x1024": { shape: "Square 1:1" },
+  "512x512": { shape: "Square 1:1" },
+  "256x256": { shape: "Square 1:1" },
+  "1024x1536": { shape: "Portrait 2:3" },
+  "1024x1792": { shape: "Phone 9:16" },
+  auto: { shape: "Auto" },
+};
+
+export function imageMetaText(illustration: Pick<Illustration, "model" | "size" | "editOf" | "editSources">): string {
+  const parts: string[] = [];
+  if (illustration.model) parts.push(imageModelName(illustration.model));
+  if (illustration.size) {
+    const info = SIZE_LABELS[illustration.size];
+    if (info) {
+      parts.push(info.shape);
+      if (info.tier) parts.push(info.tier);
+      if (illustration.size !== "auto") parts.push(illustration.size.replace("x", "×"));
+    } else {
+      parts.push(illustration.size.replace("x", "×"));
+    }
+  }
+  const refs = editSourcesOf({ edit_of: illustration.editOf, edit_sources: illustration.editSources }).length;
+  if (refs === 1) parts.push("1 reference");
+  else if (refs > 1) parts.push(`${refs} references`);
+  return parts.join(" · ");
+}

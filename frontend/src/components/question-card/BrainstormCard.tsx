@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useBrainstormSend } from "../../hooks/useBrainstormSend";
 import { cardStage, cardView, shownSteps, type SentAnswer } from "../../lib/brainstorm";
-import { aspectOf, withSize, type BrainstormResult } from "../../lib/illustrations";
+import { aspectOf, editSourcesOf, withSize, type BrainstormResult } from "../../lib/illustrations";
 import { useProposals } from "../../store/proposals";
 import type { Brainstorm } from "../../types";
 import { FailedImageCard } from "../FailedImageCard";
@@ -76,7 +76,7 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
       <div ref={area} className="flex flex-col gap-3 empty:hidden" style={{ minHeight: holds ? kept?.height : undefined }}>
         {step && (
           <>
-            {storm.edit_of && <SourcePicture chatId={chatId} id={storm.edit_of} />}
+            {editSourcesOf(storm).length > 0 && <SourcePicture chatId={chatId} ids={editSourcesOf(storm)} />}
             <Question key={`${current}:${step.question}`} step={step} restore={draft?.step === current ? draft.answers : undefined}
               disabled={busy} canFinish={mayDescribe} focus={acted}
               onAnswer={(answers) => void send({ step: current, answers })}

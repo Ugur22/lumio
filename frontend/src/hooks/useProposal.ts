@@ -10,5 +10,16 @@ export function useProposal(chatId: string, offer: ProposedImage) {
   const error = useProposals((s) => s.errors[offer.id]);
   const prompt = useProposals((s) => s.edits[offer.id]) ?? offer.prompt;
   const { size, price } = withSize(offer, useProposals((s) => s.sizes[offer.id]));
-  return { busy: actions.busy, working, error, prompt, size, price, generate: () => actions.generate([offer]), skip: () => actions.skip(offer) };
+  return {
+    busy: actions.busy,
+    working,
+    error,
+    prompt,
+    size,
+    price,
+    generate: () => actions.generate([offer]),
+    generatePair: (seq: number, afterPrompt: string, autoRunAfter: boolean) =>
+      actions.generatePair(seq, offer, afterPrompt, autoRunAfter),
+    skip: () => actions.skip(offer),
+  };
 }

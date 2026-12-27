@@ -37,8 +37,9 @@ def answer_brainstorm(chat_id: ChatId, body: BrainstormAnswer, user: CurrentUser
             raise HTTPException(404, "This brainstorm is no longer in the chat. Reload it.")
         profile = picture_profile(chat, user)
         providers.require_chat_model(profile, "ask about a picture")
-        if storm.edit_of:
-            require_editable(profile, chat, storm.edit_of)
+        sources = illustration.source_ids(storm.edit_of, storm.edit_sources)
+        if sources:
+            require_editable(profile, chat, sources)
         was_due = storm.description_due
         if body.step is not None:
             if body.step >= len(storm.steps):
@@ -70,12 +71,12 @@ def answer_brainstorm(chat_id: ChatId, body: BrainstormAnswer, user: CurrentUser
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         wish = story.brainstorm_text(storm)
         note = None
-        if storm.edit_of:
+        if sources:
             prompt = wish[: illustration.PROMPT_LIMIT - len(KEEP_THE_REST)] + KEEP_THE_REST
         else:
             prompt = write_description(profile, user, f"{scene.scene_text(chat, body.seq)}\nuser: Make this picture: {wish}")
             if not prompt:
                 prompt, note = wish, OWN_ANSWERS
-        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_of=storm.edit_of).model_copy(
+        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_sources=sources).model_copy(
             update={"note": note, "scene": True})
         return runtime.db.save_brainstorm(lease, body.seq, storm, offer)

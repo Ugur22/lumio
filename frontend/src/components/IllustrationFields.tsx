@@ -71,7 +71,7 @@ export function ImageOnlyFields(props: FormProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <p className="text-[13px] text-muted sm:col-span-2">
-        Your message goes straight to Seedream 5.5 at BytePlus, about $0.02 per image. It draws only: it can&apos;t chat and doesn&apos;t
+        Your message goes straight to Seedream 5.5 at BytePlus, about $0.02 per image (+$0.008 per reference image). It draws only: it can&apos;t chat and doesn&apos;t
         see earlier messages, so describe the whole picture each time.
       </p>
       <SizeField {...props} sizes={modelarkSizeOptions} />
@@ -81,7 +81,7 @@ export function ImageOnlyFields(props: FormProps) {
   );
 }
 
-const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture ($0.035 in 2K HD), +$0.008 to change one. BytePlus receives the picture prompt with matching cast and style, and the picture being changed. Chat stays with your chat provider.";
+const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture ($0.035 in 2K HD), +$0.008 per reference image. BytePlus receives the picture prompt with matching cast and style, and any reference pictures. Chat stays with your chat provider.";
 
 interface Props extends FormProps {
   name: string;

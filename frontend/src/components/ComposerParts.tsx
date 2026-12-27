@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { Attachment } from "../lib/images";
+import type { VideoAttachment } from "../lib/videoUploads";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
-import { BottomSheet, Button } from "./ui";
+import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, SendIcon, StopIcon, VideoIcon } from "./icons";
+import { BottomSheet, Button, PressButton } from "./ui";
 
 export const toolBase =
   "flex h-8 flex-none items-center justify-center rounded-lg border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -27,6 +28,162 @@ export function Tip({ id, title, children }: { id: string; title: string; childr
 
 export const chip =
   "inline-flex h-8 items-center gap-1 rounded-full border border-accent/50 bg-accent/15 pl-3 pr-2 text-[13px] font-medium text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+export const phoneCircleBtn =
+  "grid size-10 flex-none place-items-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+const sendClass =
+  "grid flex-none place-items-center text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+export function SendButton({ disabled, ready, phone, onStop }: { disabled: boolean; ready: boolean; phone: boolean; onStop: () => void }) {
+  const size = phone ? "size-10 rounded-full" : "size-9 rounded-xl";
+  if (disabled) {
+    return (
+      <PressButton type="button" aria-label="Stop" onClick={onStop} className={`${sendClass} ${size} bg-warn-bar shadow-soft`}>
+        <StopIcon />
+      </PressButton>
+    );
+  }
+  return (
+    <PressButton
+      type="submit"
+      aria-label="Send"
+      disabled={!ready}
+      className={`${sendClass} ${size} transition-[background-color,opacity] duration-200 motion-reduce:transition-none ${ready ? "bg-accent shadow-soft" : "bg-muted opacity-40"}`}
+    >
+      <SendIcon />
+    </PressButton>
+  );
+}
+
+export function PhoneChips({
+  webOn,
+  illustrateOn,
+  videoOn,
+  onWebOff,
+  onIllustrateOff,
+  onVideoOff,
+}: {
+  webOn: boolean;
+  illustrateOn: boolean;
+  videoOn: boolean;
+  onWebOff: () => void;
+  onIllustrateOff: () => void;
+  onVideoOff: () => void;
+}) {
+  return (
+    <>
+      {webOn && (
+        <button type="button" aria-label="Turn off web search" onClick={onWebOff} className={chip}>
+          Web on <CloseIcon width={12} height={12} />
+        </button>
+      )}
+      {illustrateOn && (
+        <button type="button" aria-label="Turn off illustrate" onClick={onIllustrateOff} className={chip}>
+          Illustrate on <CloseIcon width={12} height={12} />
+        </button>
+      )}
+      {videoOn && (
+        <button type="button" aria-label="Turn off video" onClick={onVideoOff} className={chip}>
+          Video on <CloseIcon width={12} height={12} />
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ComposerNotice({
+  notice,
+  blockedImages,
+  blockedVideos,
+  canAttachVideo,
+  providerName,
+}: {
+  notice: string | null;
+  blockedImages: boolean;
+  blockedVideos: boolean;
+  canAttachVideo: boolean;
+  providerName: string | null;
+}) {
+  const blocked = blockedImages || blockedVideos;
+  if (!notice && !blocked) return null;
+  const name = providerName ?? "This provider";
+  const text = !blocked
+    ? notice
+    : blockedImages && blockedVideos
+      ? "Remove the attached images and videos below, or switch back to a provider that supports them."
+      : blockedImages
+        ? `${name} can't read images. Remove them below or switch to a vision-capable provider.`
+        : !canAttachVideo
+          ? `${name} doesn't support reference videos. Remove them below or switch to a ModelArk Seedance provider.`
+          : "Turn Video on to send reference videos, or remove them below.";
+  return (
+    <p role="status" className="mb-2 rounded-xl bg-warn-bg px-3 py-2 text-[13px] text-warn-bar">
+      {text}
+    </p>
+  );
+}
+
+export function DropOverlay({
+  canAttach,
+  canAttachVideoNow,
+  managed,
+  providerName,
+}: {
+  canAttach: boolean;
+  canAttachVideoNow: boolean;
+  managed: boolean;
+  providerName: string | null;
+}) {
+  const message =
+    canAttach && canAttachVideoNow
+      ? "Drop images or reference videos to attach"
+      : canAttachVideoNow
+        ? "Drop reference videos to attach"
+        : canAttach
+          ? "Drop images to attach"
+          : managed
+            ? "Images are not part of the free trial"
+            : `${providerName ?? "This provider"} can't read images`;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[inherit] bg-surface/90 text-[14px] font-medium text-accent"
+    >
+      {message}
+    </div>
+  );
+}
+
+export function ComposerHint({
+  webOn,
+  inList,
+  canAttach,
+  canAttachVideoNow,
+}: {
+  webOn: boolean;
+  inList: boolean;
+  canAttach: boolean;
+  canAttachVideoNow: boolean;
+}) {
+  const media =
+    canAttach && canAttachVideoNow
+      ? " · Paste or drop images or videos"
+      : canAttach
+        ? " · Paste or drop images"
+        : canAttachVideoNow
+          ? " · Paste or drop MP4/MOV videos"
+          : "";
+  return (
+    <p className={`mt-2 text-center text-xs [@media(pointer:coarse)]:hidden ${webOn ? "text-accent" : "text-muted"}`}>
+      {webOn
+        ? "Web search on · your message is sent to Tavily"
+        : inList
+          ? "Enter adds an item · Enter on an empty item ends the list · Ctrl+Enter sends"
+          : `Enter sends · Shift+Enter for a new line${media}`}
+    </p>
+  );
+}
 
 export const sheetRow =
   "flex min-h-[60px] w-full items-center gap-3.5 border-t border-border py-2 text-left text-[16px] leading-[1.3] focus-visible:rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -104,6 +261,64 @@ export function Thumbs({ attachments, preparing, onRemove }: { attachments: Atta
   );
 }
 
+function formatDuration(seconds: number): string {
+  const rounded = Math.round(seconds);
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return mins > 0 ? `${mins}:${String(secs).padStart(2, "0")}` : `${rounded}s`;
+}
+
+export function VideoThumbs({
+  videos,
+  preparing,
+  onRemove,
+}: {
+  videos: VideoAttachment[];
+  preparing: number;
+  onRemove: (id: string) => void;
+}) {
+  if (videos.length === 0 && preparing === 0) return null;
+  return (
+    <ul className="mb-2 flex flex-wrap gap-2 px-1 pt-1" aria-label="Attached reference videos">
+      {videos.map((v, i) => (
+        <li
+          key={v.id}
+          className="group/vthumb relative flex max-w-[220px] items-center gap-2 rounded-xl border border-border bg-bg/70 py-1.5 pl-1.5 pr-7"
+        >
+          <div className="relative flex size-10 flex-none items-center justify-center overflow-hidden rounded-lg border border-border bg-bubble text-muted">
+            <video src={v.preview} muted playsInline preload="metadata" aria-hidden="true" className="size-full object-cover" />
+            <VideoIcon width={14} height={14} className="pointer-events-none absolute text-white drop-shadow" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="block truncate text-[12px] font-medium text-text">{v.name}</span>
+            <span className="block text-[11px] text-muted">
+              {v.duration !== undefined ? `${formatDuration(v.duration)} · ` : ""}
+              {v.mediaType === "video/quicktime" ? "MOV" : "MP4"}
+            </span>
+          </div>
+          <Button
+            variant="bare"
+            type="button"
+            aria-label={`Remove reference video ${i + 1}`}
+            onClick={() => onRemove(v.id)}
+            className="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-bubble hover:text-text"
+          >
+            <CloseIcon width={12} height={12} />
+          </Button>
+        </li>
+      ))}
+      {Array.from({ length: preparing }, (_, i) => (
+        <li
+          key={`vprep-${i}`}
+          role="status"
+          aria-label="Preparing reference video"
+          className="h-[54px] w-36 animate-pulse rounded-xl border border-border bg-bubble"
+        />
+      ))}
+    </ul>
+  );
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
@@ -115,14 +330,16 @@ interface SheetProps {
   canIllustrate: boolean;
   video?: boolean;
   canVideo?: boolean;
+  canAttachVideo?: boolean;
   // Closes the sheet and opens the picker; only called when the provider reads images.
   onAttach: () => void;
+  onAttachVideo?: () => void;
   onWeb: () => void;
   onIllustrate: () => void;
   onVideo?: () => void;
 }
 
-export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, onAttach, onWeb, onIllustrate, onVideo }: SheetProps) {
+export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, canAttachVideo = false, onAttach, onAttachVideo, onWeb, onIllustrate, onVideo }: SheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Add to message" eyebrow>
       <ul className="flex flex-col">
@@ -138,6 +355,14 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
             <SheetText title="Attach images" hint={vision ? `Up to 4. ${providerName ?? "This provider"} can read them.` : unsupported} />
           </button>
         </li>
+        {canAttachVideo && onAttachVideo && (
+          <li>
+            <button type="button" onClick={onAttachVideo} className={sheetRow}>
+              <VideoIcon width={24} height={24} className="flex-none text-muted" />
+              <SheetText title="Attach reference videos" hint="Up to 5 MP4/MOV clips (2–30s) for Seedance." />
+            </button>
+          </li>
+        )}
         <li>
           <button type="button" aria-pressed={web} onClick={onWeb} className={`${sheetRow} group/row`}>
             <GlobeIcon width={24} height={24} className="flex-none text-muted" />

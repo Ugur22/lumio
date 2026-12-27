@@ -23,6 +23,7 @@ from models import (
     Profile,
     ProposedVideo,
     UserView,
+    VideoMediaType,
     VideoProvider,
     VideoRef,
     VisualBrief,
@@ -222,6 +223,7 @@ class ChatVideoWorker:
     confirm: bool = True
     pictures: list[ImageRef] = field(default_factory=list)
     pending_sources: dict[str, str] = field(default_factory=dict)
+    default_source_videos: list[str] = field(default_factory=list)
     cancelled: threading.Event = field(default_factory=threading.Event)
     stored: list[VideoRef] = field(default_factory=list)
 
@@ -229,6 +231,7 @@ class ChatVideoWorker:
     def for_chat(
         cls, profile: Profile, user: UserView, brief: VisualBrief, chat_id: str, session_id: str,
         *, confirm: bool, pictures: list[ImageRef], pending_sources: dict[str, str] | None = None,
+        default_source_videos: list[str] | tuple[str, ...] = (),
     ) -> "ChatVideoWorker":
         vp = video.video_provider(profile)
         key = video.video_key(profile, user)
@@ -238,6 +241,7 @@ class ChatVideoWorker:
         return cls(
             profile, key, vp, base_url, user.id, brief, illustration.session(chat_id, session_id), chat_id,
             confirm=confirm, pictures=pictures, pending_sources=dict(pending_sources or {}),
+            default_source_videos=list(dict.fromkeys(default_source_videos)),
         )
 
     def _parse_animate(self, directive: str) -> tuple[str, str | None]:
@@ -278,10 +282,11 @@ class ChatVideoWorker:
                 out.append(f"[[vid:{fail.id}]]")
                 continue
             composed = prompt[:MAX_PICTURE_CHARS] if source_image else illustration.compose_prompt(prompt, self.brief, MAX_PICTURE_CHARS)
+            source_videos = [] if source_image else list(self.default_source_videos)
             if self.confirm:
                 if self.usage.full(self.profile.image_budget, extra=len(proposals)):
                     continue
-                offer = video.proposal(self.profile, composed, source_image=source_image)
+                offer = video.proposal(self.profile, composed, source_image=source_image, source_videos=source_videos)
                 proposals.append(offer)
                 out.append(f"[[vid:{offer.id}]]")
                 continue
@@ -297,13 +302,31 @@ class ChatVideoWorker:
                     failures.append(fail)
                     out.append(f"[[vid:{fail.id}]]")
                     continue
+            source_payloads: list[tuple[bytes, VideoMediaType, str | None]] = []
+            missing_video = False
+            for vid_id in source_videos:
+                vref = runtime.db.find_video(self.chat_id, vid_id, owner=self.owner) or images.find_uploaded_video(
+                    runtime.settings, self.chat_id, vid_id,
+                )
+                raw_ref = images.read_video(runtime.settings, self.chat_id, vref) if vref else None
+                if vref is None or raw_ref is None:
+                    missing_video = True
+                    break
+                source_payloads.append((raw_ref, vref.media_type, vref.filename))
+            if missing_video:
+                fail = FailedVideo(id=uuid.uuid4().hex, profile_id=self.profile.id, prompt=composed, status=410,
+                                   detail="A reference video is no longer stored.")
+                failures.append(fail)
+                out.append(f"[[vid:{fail.id}]]")
+                continue
             if not self.usage.wait_for_slot(self.profile.image_budget):
                 continue
-            offer = video.proposal(self.profile, composed, source_image=source_image)
+            offer = video.proposal(self.profile, composed, source_image=source_image, source_videos=source_videos)
             try:
                 raw_bytes = video.generate_video(
                     self.key, offer.model, composed, offer.resolution, offer.ratio, offer.duration, offer.audio,
-                    cancelled=self.cancelled, source_image_url=source_url, provider=self.provider, base_url=self.base_url,
+                    cancelled=self.cancelled, source_image_url=source_url, source_videos=source_payloads,
+                    provider=self.provider, base_url=self.base_url,
                 )
             except video.VideoError as err:
                 fail = FailedVideo(id=uuid.uuid4().hex, profile_id=self.profile.id, prompt=composed, status=err.status, detail=err.detail)
@@ -314,7 +337,8 @@ class ChatVideoWorker:
                     vref = images.save_video(runtime.settings, self.chat_id, raw_bytes).model_copy(
                         update={
                             "prompt": composed, "model": offer.model, "resolution": offer.resolution, "ratio": offer.ratio,
-                            "duration": offer.duration, "audio": offer.audio, "source_image": source_image, "created": utcnow(),
+                            "duration": offer.duration, "audio": offer.audio, "source_image": source_image,
+                            "source_videos": offer.source_videos, "created": utcnow(),
                         }
                     )
                     self.stored.append(vref)

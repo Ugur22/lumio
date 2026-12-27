@@ -1,5 +1,5 @@
 import { useProposal } from "../../hooks/useProposal";
-import { imageModelName, priceLabel } from "../../lib/illustrations";
+import { editSourcesOf, imageModelName, priceLabel } from "../../lib/illustrations";
 import type { ProposedImage } from "../../types";
 import { PromptField } from "../PromptField";
 import { RatioPicker } from "../RatioPicker";
@@ -9,13 +9,14 @@ import { Heading } from "./Heading";
 
 export function Description({ chatId, offer, focus, onAct }: { chatId: string; offer: ProposedImage; focus: boolean; onAct: () => void }) {
   const { busy, working, error, prompt, size, price, generate, skip } = useProposal(chatId, offer);
-  const edit = Boolean(offer.edit_of);
+  const sources = editSourcesOf(offer);
+  const edit = sources.length > 0;
   return (
     <>
       <Heading focus={focus} detail={`Edit anything you like. ${edit ? "Nothing has been changed yet." : "No picture has been made yet."}`}>
         {edit ? "Here is your change in words" : "Here is your picture in words"}
       </Heading>
-      {offer.edit_of && <SourcePicture chatId={chatId} id={offer.edit_of} />}
+      {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
       <PromptField offer={offer} prompt={prompt} disabled={busy} className="font-serif text-[15px] leading-relaxed" />
       <RatioPicker offer={offer} size={size} disabled={busy} />
       {offer.note && <p className="text-muted">{offer.note}</p>}

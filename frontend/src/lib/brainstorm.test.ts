@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Brainstorm } from "../types";
 import { answerSaved, cardView, savedLine } from "./brainstorm";
 
-const storm: Brainstorm = { id: "s", idea: "", edit_of: null, steps: [], offer_id: "old", description_due: true };
+const storm: Brainstorm = { id: "s", idea: "", edit_of: null, edit_sources: [], steps: [], offer_id: "old", description_due: true };
 const idle = { current: -1, writing: false, finishing: false, making: false, result: null };
 
 describe("cardView", () => {

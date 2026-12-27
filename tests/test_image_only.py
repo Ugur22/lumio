@@ -91,10 +91,33 @@ def test_a_spent_budget_is_refused_before_anything_is_saved(api, scene, seedream
 def test_what_cannot_be_drawn_is_refused(api, scene, seedream):
     assert "too long" in post(api, scene, content="x" * story.MAX_DIRECTIVE_CHARS).json()["detail"]
     assert post(api, scene, content="[[ ]]").status_code == 422
-    assert post(api, scene, content="look", images=[USER_IMG]).status_code == 422
+    assert post(api, scene, content="", images=[USER_IMG]).status_code == 422
     longest = story.MAX_DIRECTIVE_CHARS - len("[[image:  ]]")
     assert last(post(api, scene, content="x" * longest))["images"][0]["prompt"] == "x" * longest
     assert not api.get(f"/api/chats/{scene}").json()["messages"][2:]
+
+
+def test_uploaded_reference_images_work_directly_and_through_proposal_card(api, scene, seedream):
+    data_url = f"data:{USER_IMG['media_type']};base64,{USER_IMG['data']}"
+    # Direct mode with a single uploaded photo sends `image` as a string.
+    direct = events(post(api, scene, content="turn this into ink", images=[USER_IMG]))[-1][1]["messages"]
+    user_img = direct[-2]["images"][0]
+    gen_img = direct[-1]["images"][0]
+    assert gen_img["edit_of"] == user_img["id"] and gen_img["edit_sources"] == [user_img["id"]]
+    assert IMAGE_REQUESTS[-1]["image"] == data_url
+    assert IMAGE_REQUESTS[-1]["prompt"] == "turn this into ink"
+
+    # Proposal card mode with 3 uploaded reference photos prices at $0.02 + 3 * $0.008 = $0.044 and sends an array.
+    proposed = events(post(api, scene, content="combine all three", confirm_images=True, images=[USER_IMG, USER_IMG, USER_IMG]))[-1][1]["messages"]
+    uploaded_ids = [img["id"] for img in proposed[-2]["images"]]
+    assert len(uploaded_ids) == 3
+    [offer] = proposed[-1]["proposed_images"]
+    assert offer["edit_of"] == uploaded_ids[0] and offer["edit_sources"] == uploaded_ids and offer["price"] == 0.044
+    done = accept(api, scene, offer, prompt="combine all three in watercolor")
+    assert done.status_code == 200, done.text
+    generated = done.json()["messages"][-1]["images"][0]
+    assert generated["edit_of"] == uploaded_ids[0] and generated["edit_sources"] == uploaded_ids
+    assert IMAGE_REQUESTS[-1]["image"] == [data_url, data_url, data_url]
 
 
 def test_a_description_may_end_in_a_bracket(api, scene, seedream):

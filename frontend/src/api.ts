@@ -29,6 +29,7 @@ import type {
   StoryBody,
   SummaryBody,
   TrialStatus,
+  UploadedVideo,
   WebStatus,
   VisualBrief,
   Visuals,
@@ -100,6 +101,7 @@ export function parseIllustrationFailure(payload: Record<string, unknown>): Illu
 
 interface StreamOptions {
   images: ImageUpload[];
+  videos?: string[];
   web: boolean;
   illustrate: boolean;
   video?: boolean;
@@ -113,11 +115,20 @@ interface StreamOptions {
 // Resolves with the saved chat once the server sends `done`. Aborting rejects with an
 // AbortError; the server then saves whatever text it had already streamed.
 async function streamMessage(id: string, content: string, opts: StreamOptions): Promise<DoneChat> {
-  const { images, web, illustrate, video = false, signal, onDelta, onReasoning, onSources, onIllustrationFailed } = opts;
+  const { images, videos, web, illustrate, video = false, signal, onDelta, onReasoning, onSources, onIllustrationFailed } = opts;
   const res = await fetch(`/api/chats/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, images, web, illustrate, video, confirm_images: true, brainstorm: true }),
+    body: JSON.stringify({
+      content,
+      images,
+      ...(videos && videos.length > 0 ? { videos } : {}),
+      web,
+      illustrate,
+      video,
+      confirm_images: true,
+      brainstorm: true,
+    }),
     signal,
   });
   if (!res.ok) throw await apiFailure(res, true);
@@ -159,6 +170,21 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
 export const imageUrl = (chatId: string, imageId: string) => `/api/chats/${chatId}/images/${imageId}`;
 export const videoUrl = (chatId: string, videoId: string) => `/api/chats/${chatId}/videos/${videoId}`;
 
+async function uploadVideo(chatId: string, file: File, mediaType?: string, signal?: AbortSignal): Promise<UploadedVideo> {
+  const safeFilename = file.name ? file.name.replace(/[^\x20-\x7e]/g, "_") : "";
+  const res = await fetch(`/api/chats/${chatId}/videos/upload`, {
+    method: "POST",
+    headers: {
+      "Content-Type": mediaType || file.type || "video/mp4",
+      ...(safeFilename ? { "X-Filename": safeFilename } : {}),
+    },
+    body: file,
+    signal,
+  });
+  if (!res.ok) throw await apiFailure(res, true);
+  return (await res.json()) as UploadedVideo;
+}
+
 export const api = {
   me: () => request<UserView>("/auth/me", {}, false),
   login: (body: LoginBody) => request<UserView>("/auth/login", { method: "POST", body: JSON.stringify(body) }, false),
@@ -189,18 +215,33 @@ export const api = {
     request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
   generateImage: (id: string, imageId: string, price: number | null, prompt: string, size?: string) =>
     request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt, size }) }),
-  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string) =>
-    request<Chat>(`/chats/${id}/scene`, { method: "POST", body: JSON.stringify({ seq, prompt, edit_of: editOf }) }),
+  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string, editSources?: string[]) =>
+    request<Chat>(`/chats/${id}/scene`, {
+      method: "POST",
+      body: JSON.stringify({
+        seq,
+        prompt,
+        edit_of: editOf,
+        ...(editSources && editSources.length > 1 ? { edit_sources: editSources } : {}),
+      }),
+    }),
   answerBrainstorm: (id: string, body: BrainstormAnswerBody) =>
     request<Chat>(`/chats/${id}/brainstorm`, { method: "POST", body: JSON.stringify(body) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
+  uploadVideo,
   generateVideo: (id: string, videoId: string, body: AcceptVideoBody) =>
     request<Chat>(`/chats/${id}/videos/${videoId}/generate`, { method: "POST", body: JSON.stringify(body) }),
   skipVideo: (id: string, videoId: string) => request<Chat>(`/chats/${id}/videos/${videoId}/proposal`, { method: "DELETE" }),
-  proposeVideo: (id: string, seq: number, prompt?: string, sourceImage?: string) =>
+  proposeVideo: (id: string, seq: number, prompt?: string, sourceImage?: string, sourceVideos?: string[], sourceImages?: string[]) =>
     request<Chat>(`/chats/${id}/videos/propose`, {
       method: "POST",
-      body: JSON.stringify({ seq, ...(prompt !== undefined && { prompt }), ...(sourceImage && { source_image: sourceImage }) }),
+      body: JSON.stringify({
+        seq,
+        ...(prompt !== undefined && { prompt }),
+        ...(sourceImage && { source_image: sourceImage }),
+        ...(sourceImages && sourceImages.length > 0 && { source_images: sourceImages }),
+        ...(sourceVideos && sourceVideos.length > 0 && { source_videos: sourceVideos }),
+      }),
     }),
   saveStory: (id: string, body: StoryBody) =>
     request<Chat>(`/chats/${id}/story`, { method: "PUT", body: JSON.stringify(body) }),

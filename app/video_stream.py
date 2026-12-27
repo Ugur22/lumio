@@ -13,7 +13,7 @@ import storage
 from app import illustration, runtime, story, streaming, video
 from app.image_usage import SessionUsage
 from app.logs import log
-from models import Chat, FailedVideo, Message, Profile, ProposedVideo, VideoRef, utcnow
+from models import Chat, FailedVideo, ImageData, ImageRef, Message, Profile, ProposedVideo, VideoMediaType, VideoRef, utcnow
 
 
 def _done_frame(saved: Chat) -> str:
@@ -37,6 +37,10 @@ async def stream_reply(
     rev: int | None = None,
     report: streaming.StopReport | None = None,
     base_url: str | None = None,
+    uploaded_videos: list[VideoRef] | tuple[VideoRef, ...] = (),
+    uploads: list[ImageData] | tuple[ImageData, ...] = (),
+    upload_refs: list[ImageRef] | tuple[ImageRef, ...] = (),
+    pending_image_urls: list[str] | tuple[str, ...] = (),
 ) -> AsyncIterator[str]:
     cancelled = threading.Event()
     finished = False
@@ -46,13 +50,25 @@ async def stream_reply(
     save_task: asyncio.Future | None = None
 
     try:
-        offer = video.proposal(profile, prompt)
+        offer = video.proposal(
+            profile, prompt,
+            source_videos=[ref.id for ref in uploaded_videos],
+            source_images=[ref.id for ref in upload_refs],
+        )
         if confirm:
             reply_text = f"[[vid:{offer.id}]]"
             videos: list[VideoRef] = []
             proposals: list[ProposedVideo] = [offer]
             failures: list[FailedVideo] = []
         else:
+            source_payloads: list[tuple[bytes, VideoMediaType, str | None]] = []
+            for vref in uploaded_videos:
+                raw_ref = images.read_video(runtime.settings, chat.id, vref)
+                if raw_ref is None:
+                    finished = True
+                    yield streaming.sse("error", {"detail": "An attached reference video is no longer available. Upload it again."})
+                    return
+                source_payloads.append((raw_ref, vref.media_type, vref.filename))
             if not await run_in_threadpool(usage.wait_for_slot, profile.image_budget):
                 finished = True
                 yield streaming.sse("error", {"detail": illustration.BUDGET_REACHED})
@@ -60,6 +76,8 @@ async def stream_reply(
             try:
                 raw = await run_in_threadpool(
                     video.generate_video, key, offer.model, prompt, offer.resolution, offer.ratio, offer.duration, offer.audio, cancelled,
+                    source_videos=source_payloads,
+                    source_image_urls=pending_image_urls,
                     provider=video.video_provider(profile), base_url=base_url,
                 )
             except video.VideoError as err:
@@ -77,6 +95,9 @@ async def stream_reply(
                         "ratio": offer.ratio,
                         "duration": offer.duration,
                         "audio": offer.audio,
+                        "source_image": offer.source_image,
+                        "source_images": offer.source_images,
+                        "source_videos": offer.source_videos,
                         "created": utcnow(),
                     }
                 )
@@ -89,12 +110,13 @@ async def stream_reply(
         finished = True
 
         def save_and_release() -> Chat:
+            saved_img_refs = images.save_images(runtime.settings, chat.id, list(uploads), refs=list(upload_refs) or None) if uploads else []
             try:
                 note = usage.note(profile.image_budget)
                 saved = runtime.db.append_generated(
                     lease,
                     [
-                        Message(role="user", content=content),
+                        Message(role="user", content=content, images=saved_img_refs, videos=list(uploaded_videos)),
                         Message(role="assistant", content=reply_text, videos=videos, proposed_videos=proposals, failed_videos=failures, system_note=note),
                     ],
                     title=streaming.make_title(content),
@@ -104,6 +126,7 @@ async def stream_reply(
                     usage.notified = profile.image_budget
                 return saved
             except BaseException:
+                images.delete_images(runtime.settings, chat.id, saved_img_refs)
                 images.delete_videos(runtime.settings, chat.id, stored)
                 raise
             finally:

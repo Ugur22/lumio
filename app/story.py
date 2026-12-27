@@ -217,7 +217,14 @@ def picture_list(chat: Chat, pending: list[ImageRef] | tuple[ImageRef, ...] = ()
             about = "a picture the user made separately"
         else:
             about = neutralise(prompt_line(ref.prompt)[:LISTED_PICTURE_CHARS])
-        changed = f"#{numbers[ref.edit_of]} changed: " if ref.edit_of in numbers else ""
+        src_ids = ref.edit_sources or ([ref.edit_of] if ref.edit_of else [])
+        src_nums = [numbers[sid] for sid in src_ids if sid in numbers]
+        if len(src_nums) > 1:
+            changed = f"based on {', '.join(f'#{s}' for s in src_nums)}: "
+        elif len(src_nums) == 1:
+            changed = f"#{src_nums[0]} changed: "
+        else:
+            changed = ""
         lines.append(f"#{n}{' (latest)' if ref is latest else ''}: {changed}{about}")
     return "\n".join(lines)
 

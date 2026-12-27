@@ -11,37 +11,61 @@ interface Props {
   video?: boolean;
   onVideo?: () => void;
   canVideo?: boolean;
+  canAttachVideo?: boolean;
   vision: boolean;
+  imageOnly?: boolean;
+  videoOnly?: boolean;
   unsupported: string;
   locked: boolean;
   onAttach: () => void;
+  onAttachVideo?: () => void;
 }
 
-export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustrate, video = false, onVideo, canVideo = false, vision, unsupported, locked, onAttach }: Props) {
+export function ComposerTools({
+  web,
+  onWeb,
+  illustrate,
+  onIllustrate,
+  canIllustrate,
+  video = false,
+  onVideo,
+  canVideo = false,
+  canAttachVideo = false,
+  vision,
+  imageOnly = false,
+  videoOnly = false,
+  unsupported,
+  locked,
+  onAttach,
+  onAttachVideo,
+}: Props) {
+  const mediaOnly = imageOnly || videoOnly;
   return (
     <>
-      <div className="group/tip flex-none">
-        <PressButton
-          type="button"
-          aria-pressed={web}
-          disabled={locked}
-          aria-label="Search the web"
-          aria-describedby="web-tip"
-          onClick={onWeb}
-          hover={1.04}
-          press={0.94}
-          className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${web ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
-        >
-          <GlobeIcon />
-          {web && <span className="text-[13px] font-medium">Web on</span>}
-        </PressButton>
-        <Tip id="web-tip" title={web ? "Web search is on" : "Search the web"}>
-          {web
-            ? "Each message is looked up online first. Click to turn it off."
-            : "Looks your message up online and reads the top results before answering. Links you paste are always read."}
-        </Tip>
-      </div>
-      {canIllustrate && (
+      {!mediaOnly && (
+        <div className="group/tip flex-none">
+          <PressButton
+            type="button"
+            aria-pressed={web}
+            disabled={locked}
+            aria-label="Search the web"
+            aria-describedby="web-tip"
+            onClick={onWeb}
+            hover={1.04}
+            press={0.94}
+            className={`${toolBase} disabled:cursor-not-allowed disabled:opacity-50 ${web ? `${toolOn} gap-1.5 px-2.5` : `${toolOff} w-8`}`}
+          >
+            <GlobeIcon />
+            {web && <span className="text-[13px] font-medium">Web on</span>}
+          </PressButton>
+          <Tip id="web-tip" title={web ? "Web search is on" : "Search the web"}>
+            {web
+              ? "Each message is looked up online first. Click to turn it off."
+              : "Looks your message up online and reads the top results before answering. Links you paste are always read."}
+          </Tip>
+        </div>
+      )}
+      {!mediaOnly && canIllustrate && (
         <div className="group/tip flex-none">
           <PressButton
             type="button"
@@ -64,7 +88,7 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
           </Tip>
         </div>
       )}
-      {canVideo && onVideo && (
+      {!mediaOnly && canVideo && onVideo && (
         <div className="group/tip flex-none">
           <PressButton
             type="button"
@@ -87,27 +111,52 @@ export function ComposerTools({ web, onWeb, illustrate, onIllustrate, canIllustr
           </Tip>
         </div>
       )}
-      <div className="group/tip flex-none">
-        {/* aria-disabled, not disabled: it must stay focusable so keyboard users can read why it is off. */}
-        <PressButton
-          type="button"
-          aria-label="Attach images"
-          aria-disabled={!vision}
-          disabled={locked}
-          aria-describedby="image-tip"
-          onClick={onAttach}
-          hover={vision ? 1.04 : 1}
-          press={vision ? 0.94 : 1}
-          className={`${toolBase} ${toolOff} w-8 disabled:cursor-not-allowed disabled:opacity-50 ${vision ? "" : "cursor-not-allowed opacity-50"}`}
-        >
-          <PaperclipIcon />
-        </PressButton>
-        <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
-          {vision
-            ? "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
-            : unsupported}
-        </Tip>
-      </div>
+      {(!videoOnly || canAttachVideo) && (
+        <div className="group/tip flex-none">
+          {/* aria-disabled, not disabled: it must stay focusable so keyboard users can read why it is off. */}
+          <PressButton
+            type="button"
+            aria-label="Attach images"
+            aria-disabled={!vision}
+            disabled={locked}
+            aria-describedby="image-tip"
+            onClick={onAttach}
+            hover={vision ? 1.04 : 1}
+            press={vision ? 0.94 : 1}
+            className={`${toolBase} ${toolOff} w-8 disabled:cursor-not-allowed disabled:opacity-50 ${vision ? "" : "cursor-not-allowed opacity-50"}`}
+          >
+            <PaperclipIcon />
+          </PressButton>
+          <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
+            {vision
+              ? videoOnly
+                ? "Choose up to 4 reference images (or a first frame to animate), or paste or drop them here for Seedance."
+                : imageOnly
+                  ? "Choose up to 4 reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each)."
+                  : "Choose up to 4 images, or paste or drop them here. The model can look at them and answer questions about them."
+              : unsupported}
+          </Tip>
+        </div>
+      )}
+      {canAttachVideo && onAttachVideo && (
+        <div className="group/tip flex-none">
+          <PressButton
+            type="button"
+            aria-label="Attach reference videos"
+            disabled={locked}
+            aria-describedby="video-attach-tip"
+            onClick={onAttachVideo}
+            hover={1.04}
+            press={0.94}
+            className={`${toolBase} ${toolOff} w-8 disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            <VideoIcon />
+          </PressButton>
+          <Tip id="video-attach-tip" title="Attach reference videos">
+            Choose up to 5 MP4 or MOV clips (2–30s, max 100 MB each), or paste or drop them here for Seedance to reference.
+          </Tip>
+        </div>
+      )}
     </>
   );
 }

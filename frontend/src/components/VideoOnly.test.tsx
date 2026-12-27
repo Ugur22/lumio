@@ -93,6 +93,54 @@ it("hides chat tools and shows video placeholder in Composer, ProviderSwitcher a
   expect(onSend).toHaveBeenCalledWith("a lantern in fog", [], false, false);
 });
 
+it("lets a Seedance video-only composer attach MP4 reference clips and requires a prompt", async () => {
+  const user = userEvent.setup();
+  const onSend = vi.fn();
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn(() => "blob:clip-1");
+  URL.revokeObjectURL = vi.fn();
+  try {
+    const { container } = renderWithClient(
+      <Composer disabled={false} vision={false} videoOnly canAttachVideo providerName="Seedance 2.6" onSend={onSend} onStop={() => undefined} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Attach images" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Attach reference videos" })).toBeTruthy();
+    for (const tool of ["Search the web", "Illustrate the reply"]) {
+      expect(screen.queryByRole("button", { name: tool })).toBeNull();
+    }
+
+    const fileInputs = container.querySelectorAll('input[type="file"]');
+    const fileInput = fileInputs[fileInputs.length - 1] as HTMLInputElement;
+    expect(fileInput).toBeTruthy();
+    const clip = new File(["mp4-bytes"], "harbor.mp4", { type: "video/mp4" });
+    fireEvent.change(fileInput, { target: { files: [clip] } });
+
+    expect(await screen.findByText("harbor.mp4")).toBeTruthy();
+    const sendBtn = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(sendBtn.disabled).toBe(true);
+
+    const box = screen.getByPlaceholderText("Describe how to use this reference video…");
+    await user.type(box, "match the camera motion in @Video1");
+    expect(sendBtn.disabled).toBe(false);
+    await user.click(sendBtn);
+
+    expect(onSend).toHaveBeenCalledWith(
+      "match the camera motion in @Video1",
+      [],
+      false,
+      false,
+      false,
+      [expect.objectContaining({ name: "harbor.mp4", mediaType: "video/mp4", preview: "blob:clip-1", file: clip })],
+    );
+    expect(screen.queryByText("harbor.mp4")).toBeNull();
+  } finally {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+  }
+});
+
 it("updates price and parameters on ProposedVideoCard and posts to generate endpoint", async () => {
   const user = userEvent.setup();
   const offerId = "a".repeat(32);
@@ -107,6 +155,8 @@ it("updates price and parameters on ProposedVideoCard and posts to generate endp
     audio: true,
     price: 0.2,
     source_image: null,
+    source_images: [],
+    source_videos: [],
     note: null,
     max_chars: 5000,
   };
@@ -123,6 +173,12 @@ it("updates price and parameters on ProposedVideoCard and posts to generate endp
   expect(screen.queryByRole("button", { name: "480p" })).toBeNull();
   expect(screen.getByRole("button", { name: /Generate · about \$1\.22/ })).toBeTruthy();
 
+  expect(screen.getByRole("radio", { name: "Wide 16:9" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText("Fills a computer or TV screen")).toBeTruthy();
+  await user.click(screen.getByRole("radio", { name: "Phone 9:16" }));
+  expect(screen.getByRole("radio", { name: "Phone 9:16" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText("Fills a phone screen held upright")).toBeTruthy();
+
   await user.click(screen.getByRole("button", { name: "10s" }));
   await user.click(screen.getByRole("checkbox", { name: "Generate synchronized audio" }));
   await user.click(screen.getByRole("button", { name: /Generate · about \$2\.44/ }));
@@ -133,7 +189,7 @@ it("updates price and parameters on ProposedVideoCard and posts to generate endp
       prompt: "Mist drifting over a harbor",
       model: SEEDANCE_PRO_MODEL,
       resolution: "720p",
-      ratio: "16:9",
+      ratio: "9:16",
       duration: 10,
       audio: false,
     }),

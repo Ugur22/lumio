@@ -1,12 +1,16 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
 from api_model import ApiModel
 from models_visuals import MAX_PICTURE_CHARS
 
-VideoMediaType = Literal["video/mp4"]
+VideoMediaType = Literal["video/mp4", "video/quicktime"]
+VIDEO_EXTENSIONS: dict[str, str] = {"video/mp4": "mp4", "video/quicktime": "mov"}
+MAX_REFERENCE_VIDEOS = 5
+MAX_UPLOADED_VIDEO_BYTES = 100 * 1024 * 1024
+VideoIdStr = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 VideoProvider = Literal["none", "modelark", "alibaba"]
 VideoModel = Literal[
     "dreamina-seedance-2-6-flash-261215",
@@ -32,9 +36,9 @@ WAN3_PRIME_MODEL: VideoModel = "wan3.0-video-prime"
 
 
 class VideoRef(ApiModel):
-    """A stored video. The MP4 bytes live in `images_dir/<chat_id>/<id>.mp4`, so chat rows stay small."""
+    """A stored video. Bytes live in `images_dir/<chat_id>/<id>.<ext>`, so chat rows stay small."""
 
-    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    id: VideoIdStr
     media_type: VideoMediaType = "video/mp4"
     prompt: str | None = None
     model: str | None = None
@@ -43,6 +47,9 @@ class VideoRef(ApiModel):
     duration: int | None = None
     audio: bool = True
     source_image: str | None = None
+    source_images: list[str] = []
+    source_videos: list[str] = []
+    filename: str | None = None
     created: datetime | None = None
 
 
@@ -67,6 +74,8 @@ class ProposedVideo(ApiModel):
     audio: bool = True
     price: float | None = None
     source_image: str | None = None
+    source_images: list[str] = []
+    source_videos: list[str] = []
     note: str | None = None
     max_chars: int = MAX_PICTURE_CHARS
 
@@ -85,6 +94,15 @@ class RedoVideoRequest(ApiModel):
     seq: int = Field(ge=0)
     prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
     source_image: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    source_images: list[VideoIdStr] = Field(default=[], max_length=10)
+    source_videos: list[VideoIdStr] = Field(default=[], max_length=MAX_REFERENCE_VIDEOS)
+
+
+class UploadedVideo(ApiModel):
+    id: VideoIdStr
+    media_type: VideoMediaType
+    filename: str | None = None
+    bytes: int = Field(ge=1)
 
 
 class VideoSettings(ApiModel):

@@ -1,11 +1,12 @@
 import base64
 import logging
+import re
 import shutil
 import time
 import uuid
 from pathlib import Path
 
-from models import IMAGE_EXTENSIONS, ImageData, ImageRef, Settings, VideoRef
+from models import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, ImageData, ImageRef, Settings, VideoMediaType, VideoRef
 
 log = logging.getLogger("dolphinllm")
 
@@ -21,15 +22,38 @@ def image_path(settings: Settings, chat_id: str, ref: ImageRef) -> Path:
 
 
 def video_path(settings: Settings, chat_id: str, ref: VideoRef) -> Path:
-    return chat_dir(settings, chat_id) / f"{ref.id}.mp4"
+    return chat_dir(settings, chat_id) / f"{ref.id}.{VIDEO_EXTENSIONS.get(ref.media_type, 'mp4')}"
 
 
-def save_video(settings: Settings, chat_id: str, raw: bytes) -> VideoRef:
-    ref = VideoRef(id=uuid.uuid4().hex, media_type="video/mp4")
+def save_video(
+    settings: Settings,
+    chat_id: str,
+    raw: bytes,
+    media_type: VideoMediaType = "video/mp4",
+    filename: str | None = None,
+) -> VideoRef:
+    ref = VideoRef(id=uuid.uuid4().hex, media_type=media_type, filename=filename)
     path = video_path(settings, chat_id, ref)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw)
     return ref
+
+
+def find_uploaded_video(settings: Settings, chat_id: str, video_id: str) -> VideoRef | None:
+    if not re.fullmatch(r"[0-9a-f]{32}", video_id):
+        return None
+    folder = chat_dir(settings, chat_id)
+    for media_type, ext in VIDEO_EXTENSIONS.items():
+        if (folder / f"{video_id}.{ext}").is_file():
+            return VideoRef(id=video_id, media_type=media_type)  # type: ignore[arg-type]
+    return None
+
+
+def read_video(settings: Settings, chat_id: str, ref: VideoRef) -> bytes | None:
+    try:
+        return video_path(settings, chat_id, ref).read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def delete_videos(settings: Settings, chat_id: str, refs: list[VideoRef]) -> None:

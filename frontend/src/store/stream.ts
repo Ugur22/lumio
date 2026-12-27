@@ -3,8 +3,8 @@ import type { IllustrationFailure, SourceRef } from "../types";
 
 // A discriminated union, so consumers can match it exhaustively. "Succeeded" is `pending: null`:
 // the saved chat then supplies the reply.
-// `images` are object URLs for the thumbnails; the store owns them from `start` and revokes them on clear/drop.
-export type Pending = { text: string; chatId: string | null; images: string[]; illustrate: boolean; confirm?: boolean } & (
+// `images` and `videos` are object URLs for the thumbnails; the store owns them from `start` and revokes them on clear/drop.
+export type Pending = { text: string; chatId: string | null; images: string[]; videos?: string[]; illustrate: boolean; confirm?: boolean } & (
   | { status: "thinking" }
   | { status: "streaming"; reply: string }
   // `notice` marks a message that is guidance rather than a fault (the free trial), so it is not worded "Failed".
@@ -37,7 +37,7 @@ export function isActiveStream(entry: ChatStream | undefined): boolean {
 
 interface StreamState {
   streams: Record<string, ChatStream>;
-  start: (key: string, chatId: string | null, text: string, images?: string[], illustrate?: boolean, confirm?: boolean) => void;
+  start: (key: string, chatId: string | null, text: string, images?: string[], illustrate?: boolean, confirm?: boolean, videos?: string[]) => void;
   bind: (fromKey: string, toKey: string, chatId: string | null) => void;
   setReply: (key: string, reply: string) => void;
   setSources: (key: string, sources: SourceRef[], notes: string[], query?: string | null) => void;
@@ -55,7 +55,9 @@ interface StreamState {
 
 // Lives outside App so per-frame reply updates re-render only the chat subscribing to its own key.
 function revoke(pending: Pending | null | undefined) {
-  pending?.images.forEach((url) => URL.revokeObjectURL(url));
+  if (typeof URL.revokeObjectURL !== "function") return;
+  pending?.images.forEach((url) => url && URL.revokeObjectURL(url));
+  pending?.videos?.forEach((url) => url && URL.revokeObjectURL(url));
 }
 
 function without(streams: Record<string, ChatStream>, key: string): Record<string, ChatStream> {
@@ -66,13 +68,21 @@ function without(streams: Record<string, ChatStream>, key: string): Record<strin
 
 export const useStream = create<StreamState>((set, get) => ({
   streams: {},
-  start: (key, chatId, text, images = [], illustrate = true, confirm = false) => {
+  start: (key, chatId, text, images = [], illustrate = true, confirm = false, videos = []) => {
     revoke(get().streams[key]?.pending);
     set((s) => ({
       streams: {
         ...s.streams,
         [key]: {
-          pending: { text, chatId, images, illustrate, ...(confirm && { confirm }), status: "thinking" },
+          pending: {
+            text,
+            chatId,
+            images,
+            ...(videos.length > 0 && { videos }),
+            illustrate,
+            ...(confirm && { confirm }),
+            status: "thinking",
+          },
           sources: [],
           notes: [],
           query: null,
@@ -140,6 +150,7 @@ export const useStream = create<StreamState>((set, get) => ({
               text: entry.pending.text,
               chatId: entry.pending.chatId,
               images: entry.pending.images,
+              ...(entry.pending.videos && { videos: entry.pending.videos }),
               illustrate: entry.pending.illustrate,
               status: "error",
               error,

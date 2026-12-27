@@ -16,9 +16,9 @@ export const answered = { ...moment, answers: ["midnight"] };
 
 export const offer: ProposedImage = {
   id: "d".repeat(32), profile_id: "own", image_provider: "profile", prompt: "A keeper at midnight", model: "painter",
-  size: "1792x1024", price: 0.04, suggested: false, edit_of: null, scene: true, note: null, max_chars: 5000, sizes: [],
+  size: "1792x1024", price: 0.04, suggested: false, edit_of: null, edit_sources: [], scene: true, note: null, max_chars: 5000, sizes: [],
 };
-export const picture = (digit: string): ImageRef => ({ id: digit.repeat(32), prompt: `picture ${digit}`, edit_of: null, media_type: "image/png", created: null, scene: true });
+export const picture = (digit: string): ImageRef => ({ id: digit.repeat(32), prompt: `picture ${digit}`, model: null, size: null, edit_of: null, edit_sources: [], media_type: "image/png", created: null, scene: true });
 
 export interface State {
   storm?: Partial<Brainstorm>;
@@ -33,7 +33,7 @@ export function chatWith({ storm, offers = [], images = [], failures = [] }: Sta
   const reply = {
     role: "assistant", content: `Let's see.\n\n${markers.map((m) => `[[img:${m}]]`).join("\n\n")}`, images,
     proposed_images: offers, failed_images: failures,
-    brainstorm: { id, idea: "a keeper", edit_of: null, steps: [], offer_id: null, description_due: false, ...storm },
+    brainstorm: { id, idea: "a keeper", edit_of: null, edit_sources: [], steps: [], offer_id: null, description_due: false, ...storm },
   };
   return { id: "c", profile_id: null, messages: [{ role: "user", content: "q" }, reply] } as unknown as Chat;
 }
