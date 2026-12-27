@@ -6,6 +6,7 @@ import { trialKey } from "./useTrial";
 import { trialFailure } from "../lib/trial";
 import type { VideoAttachment } from "../lib/videoUploads";
 import { whenIdle } from "../store/proposals";
+import { veilNewGeneratedMedia } from "../store/spoilers";
 import type { Chat, ChatModelBody, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
 
 export const chatsKey = ["chats"] as const;
@@ -142,6 +143,8 @@ export function useSendMessage() {
           void qc.invalidateQueries({ queryKey: trialKey });
           if (trial.remaining <= 0) void qc.invalidateQueries({ queryKey: profilesKey });
         }
+        const prevChat = qc.getQueryData<Chat>(chatKey(chat.id));
+        veilNewGeneratedMedia(prevChat, chat);
         qc.setQueryData(chatKey(chat.id), chat);
         void qc.invalidateQueries({ queryKey: visualsKey(chat.id) });
         if (context) qc.setQueryData(contextKey(chat.id), context);

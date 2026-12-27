@@ -6,9 +6,10 @@ import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { Theme } from "../hooks/useTheme";
 import { useNotifications } from "../store/notifications";
 import { useProposals } from "../store/proposals";
+import { useSpoilers } from "../store/spoilers";
 import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
-import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, TrashIcon } from "./icons";
+import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -149,7 +150,8 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
         )}
       </nav>
 
-      <div className="flex flex-col gap-3 max-[720px]:gap-0 max-[720px]:border-t max-[720px]:border-border max-[720px]:pt-1.5">
+      <div className="flex flex-col gap-2 max-[720px]:gap-0 max-[720px]:border-t max-[720px]:border-border max-[720px]:pt-1.5">
+        <SpoilerToggle />
         <div className="flex items-center justify-between gap-2">
           <PressButton
             type="button"
@@ -192,6 +194,38 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
       </div>
     </BottomSheet>
     </>
+  );
+}
+
+function SpoilerToggle() {
+  const enabled = useSpoilers((s) => s.enabled);
+  const toggle = useSpoilers((s) => s.toggleEnabled);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      title="Veil newly generated images and videos until tapped"
+      onClick={toggle}
+      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-muted transition-colors hover:bg-bubble hover:text-text max-[720px]:min-h-11 max-[720px]:px-2 max-[720px]:text-[15px] ${focusRing}`}
+    >
+      <span className="flex items-center gap-2">
+        <SparklesIcon width={16} height={16} className={enabled ? "text-accent" : "text-muted"} />
+        Blur new media
+      </span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-5 w-9 flex-none items-center rounded-full border transition-colors duration-200 ${
+          enabled ? "border-accent bg-accent" : "border-border bg-bubble"
+        }`}
+      >
+        <span
+          className={`size-3.5 rounded-full bg-surface shadow-sm transition-transform duration-200 ${
+            enabled ? "translate-x-[18px]" : "translate-x-[2px]"
+          }`}
+        />
+      </span>
+    </button>
   );
 }
 

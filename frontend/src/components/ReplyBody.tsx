@@ -144,6 +144,7 @@ function IllustrationItem({
         <BeforeAfterView
           beforeUrl={imageUrl(chatId!, editOf!)}
           afterUrl={url}
+          afterId={id}
           label={label}
           filename={`before-after-${id.slice(0, 8)}.png`}
         />

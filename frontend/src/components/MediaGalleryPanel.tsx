@@ -13,6 +13,7 @@ import {
 } from "../lib/chatMedia";
 import type { Origin } from "./ImageLightbox";
 import { CloseIcon, GalleryIcon, JumpIcon, PlayIcon, SortIcon } from "./icons";
+import { SpoilerVeil } from "./SpoilerVeil";
 import { Button, focusRing } from "./ui";
 
 interface Props {
@@ -243,55 +244,57 @@ function MediaTile({
 
   return (
     <div className="group relative aspect-square overflow-hidden rounded-lg border border-border/70 bg-bg">
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={`Open ${item.label}`}
-        title={item.prompt ?? item.label}
-        onClick={() => onSelect(item, getOrigin)}
-        className={`relative block size-full cursor-pointer text-left ${focusRing} focus-visible:outline-offset-[-2px]`}
-      >
-        {failed ? (
-          <span className="grid size-full place-items-center px-2 text-center text-[11px] leading-tight text-muted">
-            {item.kind === "video" ? "Video unavailable" : "Image unavailable"}
-          </span>
-        ) : item.kind === "video" ? (
-          <>
-            <video
-              src={item.url}
-              preload="metadata"
-              muted
-              playsInline
-              onError={() => setFailed(true)}
-              className="size-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 grid place-items-center bg-black/15 transition-colors group-hover:bg-black/25"
-            >
-              <span className="grid size-9 place-items-center rounded-full bg-black/60 text-white shadow-soft backdrop-blur-xs">
-                <PlayIcon width={14} height={14} className="translate-x-[1px]" />
-              </span>
+      <SpoilerVeil mediaId={item.id} kind={item.kind} compact>
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={`Open ${item.label}`}
+          title={item.prompt ?? item.label}
+          onClick={() => onSelect(item, getOrigin)}
+          className={`relative block size-full cursor-pointer text-left ${focusRing} focus-visible:outline-offset-[-2px]`}
+        >
+          {failed ? (
+            <span className="grid size-full place-items-center px-2 text-center text-[11px] leading-tight text-muted">
+              {item.kind === "video" ? "Video unavailable" : "Image unavailable"}
             </span>
-            {durationLabel && (
+          ) : item.kind === "video" ? (
+            <>
+              <video
+                src={item.url}
+                preload="metadata"
+                muted
+                playsInline
+                onError={() => setFailed(true)}
+                className="size-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+              />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-white"
+                className="pointer-events-none absolute inset-0 grid place-items-center bg-black/15 transition-colors group-hover:bg-black/25"
               >
-                {durationLabel}
+                <span className="grid size-9 place-items-center rounded-full bg-black/60 text-white shadow-soft backdrop-blur-xs">
+                  <PlayIcon width={14} height={14} className="translate-x-[1px]" />
+                </span>
               </span>
-            )}
-          </>
-        ) : (
-          <img
-            src={item.url}
-            alt={item.label}
-            loading="lazy"
-            onError={() => setFailed(true)}
-            className="size-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04]"
-          />
-        )}
-      </button>
+              {durationLabel && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-white"
+                >
+                  {durationLabel}
+                </span>
+              )}
+            </>
+          ) : (
+            <img
+              src={item.url}
+              alt={item.label}
+              loading="lazy"
+              onError={() => setFailed(true)}
+              className="size-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04]"
+            />
+          )}
+        </button>
+      </SpoilerVeil>
 
       <button
         type="button"

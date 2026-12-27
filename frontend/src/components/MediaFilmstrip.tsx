@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ChatMediaItem } from "../lib/chatMedia";
+import { useSpoilers } from "../store/spoilers";
 import { PlayIcon } from "./icons";
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
 
 export function MediaFilmstrip({ items, activeIndex, calm, onSelect }: Props) {
   const stripRef = useRef<HTMLDivElement>(null);
+  const spoilerEnabled = useSpoilers((s) => s.enabled);
+  const veiled = useSpoilers((s) => s.veiled);
 
   useEffect(() => {
     const active = stripRef.current?.querySelector<HTMLElement>("[data-active='true']");
@@ -28,6 +31,8 @@ export function MediaFilmstrip({ items, activeIndex, calm, onSelect }: Props) {
     >
       {items.map((entry, i) => {
         const active = i === activeIndex;
+        const hidden = spoilerEnabled && Boolean(veiled[entry.id]);
+        const blurClass = hidden ? "scale-110 blur-[6px] brightness-90" : "";
         return (
           <button
             key={entry.key}
@@ -50,14 +55,14 @@ export function MediaFilmstrip({ items, activeIndex, calm, onSelect }: Props) {
                   preload="metadata"
                   muted
                   playsInline
-                  className="size-full object-cover"
+                  className={`size-full object-cover ${blurClass}`}
                 />
                 <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-black/30">
                   <PlayIcon width={12} height={12} className="text-white" />
                 </span>
               </>
             ) : (
-              <img src={entry.url} alt="" loading="lazy" className="size-full object-cover" />
+              <img src={entry.url} alt="" loading="lazy" className={`size-full object-cover ${blurClass}`} />
             )}
           </button>
         );

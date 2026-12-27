@@ -14,6 +14,7 @@ import {
   JumpIcon,
 } from "./icons";
 import { MediaFilmstrip } from "./MediaFilmstrip";
+import { SpoilerVeil } from "./SpoilerVeil";
 
 interface Props {
   items: ChatMediaItem[];
@@ -291,24 +292,28 @@ export function MediaLightbox({
             <div className="rounded-2xl border border-white/15 bg-white/5 px-6 py-8 text-center text-sm text-white/70">
               This {item.kind} is no longer stored.
             </div>
-          ) : item.kind === "video" ? (
-            <video
-              key={item.key}
-              src={item.url}
-              controls
-              playsInline
-              aria-label={item.label}
-              onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
-              className="max-h-[70dvh] max-w-[min(92vw,1200px)] rounded-xl bg-black shadow-lift"
-            />
           ) : (
-            <img
-              key={item.key}
-              src={item.url}
-              alt={item.label}
-              onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
-              className="max-h-[70dvh] max-w-[min(92vw,1320px)] rounded-xl object-contain shadow-lift"
-            />
+            <SpoilerVeil mediaId={item.id} kind={item.kind}>
+              {item.kind === "video" ? (
+                <video
+                  key={item.key}
+                  src={item.url}
+                  controls
+                  playsInline
+                  aria-label={item.label}
+                  onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
+                  className="max-h-[70dvh] max-w-[min(92vw,1200px)] rounded-xl bg-black shadow-lift"
+                />
+              ) : (
+                <img
+                  key={item.key}
+                  src={item.url}
+                  alt={item.label}
+                  onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
+                  className="max-h-[70dvh] max-w-[min(92vw,1320px)] rounded-xl object-contain shadow-lift"
+                />
+              )}
+            </SpoilerVeil>
           )}
         </animated.div>
 

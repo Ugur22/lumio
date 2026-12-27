@@ -12,6 +12,8 @@ import {
   Copy,
   CornerUpLeft,
   Download,
+  Eye,
+  EyeOff,
   Film,
   Globe,
   Image as ImageGlyph,
@@ -29,6 +31,7 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Sparkles,
   Sun,
   Ticket,
   Trash2,
@@ -101,6 +104,9 @@ export const ChevronRightIcon = lucide(ChevronRight);
 export const DownloadIcon = lucide(Download);
 export const JumpIcon = lucide(CornerUpLeft);
 export const SortIcon = lucide(ArrowUpDown);
+export const EyeIcon = lucide(Eye);
+export const EyeOffIcon = lucide(EyeOff);
+export const SparklesIcon = lucide(Sparkles);
 
 // Brand marks are filled single-colour glyphs, so they follow the theme's text colour.
 export function GoogleIcon(props: SVGProps<SVGSVGElement>) {

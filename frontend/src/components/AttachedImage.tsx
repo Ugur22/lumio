@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useChatMedia } from "./ChatMediaContext";
 import { ImageLightbox, type Origin } from "./ImageLightbox";
+import { SpoilerVeil } from "./SpoilerVeil";
 import { Button } from "./ui";
 
 interface Props {
@@ -45,29 +46,31 @@ export function AttachedImage({ url, label, mediaId, wide = false, ratio, onExpi
   }
   return (
     <>
-      <Button variant="none"
-        ref={thumb}
-        type="button"
-        data-media-id={mediaId}
-        aria-label={`View ${label.toLowerCase()} full size`}
-        title="View full size"
-        onClick={handleOpen}
-        // Hidden while the lightbox shows it, so the image looks lifted off the page rather than copied.
-        className={`block cursor-zoom-in rounded-xl ${wide ? "w-full " : ""}focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-          open ? "invisible" : ""
-        }`}
-      >
-        <img
-          src={url}
-          alt={label}
-          onError={() => {
-            setExpired(true);
-            onExpired?.();
-          }}
-          style={ratio ? { aspectRatio: `auto ${ratio}` } : undefined}
-          className={wide ? "w-full rounded-lg border border-border" : "max-h-48 max-w-full rounded-xl border border-border object-cover shadow-soft sm:max-h-56"}
-        />
-      </Button>
+      <SpoilerVeil mediaId={mediaId} kind="image" className={wide ? "block w-full" : undefined}>
+        <Button variant="none"
+          ref={thumb}
+          type="button"
+          data-media-id={mediaId}
+          aria-label={`View ${label.toLowerCase()} full size`}
+          title="View full size"
+          onClick={handleOpen}
+          // Hidden while the lightbox shows it, so the image looks lifted off the page rather than copied.
+          className={`block cursor-zoom-in rounded-xl ${wide ? "w-full " : ""}focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            open ? "invisible" : ""
+          }`}
+        >
+          <img
+            src={url}
+            alt={label}
+            onError={() => {
+              setExpired(true);
+              onExpired?.();
+            }}
+            style={ratio ? { aspectRatio: `auto ${ratio}` } : undefined}
+            className={wide ? "w-full rounded-lg border border-border" : "max-h-48 max-w-full rounded-xl border border-border object-cover shadow-soft sm:max-h-56"}
+          />
+        </Button>
+      </SpoilerVeil>
       {open && (
         <ImageLightbox
           src={url}
