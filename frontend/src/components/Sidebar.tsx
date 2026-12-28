@@ -10,7 +10,7 @@ import { useSpoilers } from "../store/spoilers";
 import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
 import { LocalBadge } from "./LocalBadge";
-import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
+import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -24,6 +24,7 @@ interface Props {
   theme: Theme;
   onNew: () => void;
   onOpen: (id: string) => void;
+  onPin?: (chat: ChatSummary) => void;
   onRename: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
   onToggleTheme: () => void;
@@ -34,7 +35,7 @@ interface Props {
 }
 
 type Row =
-  | { key: string; kind: "header"; label: string }
+  | { key: string; kind: "header"; label: string; pinned?: boolean }
   | { key: string; kind: "chat"; chat: ChatSummary };
 
 const HEADER_HEIGHT = 30;
@@ -56,12 +57,20 @@ function groupLabel(iso: string, today: number) {
   return "Older";
 }
 
-// The list arrives newest first, so each group is contiguous.
+// Pinned chats stay anchored at the top in pin order; unpinned chats follow newest-first by date group.
 function toRows(chats: ChatSummary[]): Row[] {
   const today = startOfDay(new Date());
   const rows: Row[] = [];
+  const pinned = chats.filter((c) => c.pinned);
+  const unpinned = chats.filter((c) => !c.pinned);
+
+  if (pinned.length > 0) {
+    rows.push({ key: "header-Pinned", kind: "header", label: "Pinned", pinned: true });
+    for (const chat of pinned) rows.push({ key: chat.id, kind: "chat", chat });
+  }
+
   let last = "";
-  for (const chat of chats) {
+  for (const chat of unpinned) {
     const label = groupLabel(chat.updated, today);
     if (label !== last) {
       rows.push({ key: `header-${label}`, kind: "header", label });
@@ -72,7 +81,7 @@ function toRows(chats: ChatSummary[]): Row[] {
   return rows;
 }
 
-export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onOpenChange }: Props) {
+export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onOpenChange }: Props) {
   const mobile = useMediaQuery("(max-width: 720px)");
   const calm = useReducedMotion();
   const slide = useSpring({ x: mobile && !open ? -105 : 0, immediate: calm, config: { tension: 300, friction: 32 } });
@@ -128,7 +137,8 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
             className="shrink-0 overflow-hidden"
           >
             {row.kind === "header" ? (
-              <div className="flex h-[30px] items-end px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+              <div className="flex h-[30px] items-end gap-1.5 px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                {row.pinned && <PinIcon width={11} height={11} className="mb-[2px] text-accent" />}
                 {row.label}
               </div>
             ) : (
@@ -136,6 +146,7 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
                 chat={row.chat}
                 active={row.chat.id === currentId}
                 onOpen={onOpen}
+                onPin={onPin}
                 onRename={onRename}
                 onDelete={onDelete}
                 touch={mobile}
@@ -174,6 +185,25 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
     </animated.aside>
     <BottomSheet open={menuFor !== null} onClose={() => setMenuFor(null)} title={menuFor?.title ?? "Chat"}>
       <div className="flex flex-col">
+        {onPin && (
+          <SheetAction
+            onClick={() => {
+              const chat = menuFor;
+              setMenuFor(null);
+              if (chat) onPin(chat);
+            }}
+          >
+            {menuFor?.pinned ? (
+              <>
+                <PinOffIcon width={18} height={18} /> Unpin chat
+              </>
+            ) : (
+              <>
+                <PinIcon width={18} height={18} /> Pin chat
+              </>
+            )}
+          </SheetAction>
+        )}
         <SheetAction
           onClick={() => {
             const chat = menuFor;
@@ -235,6 +265,7 @@ interface RowProps {
   chat: ChatSummary;
   active: boolean;
   onOpen: (id: string) => void;
+  onPin?: (chat: ChatSummary) => void;
   onRename: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
   touch: boolean;
@@ -256,11 +287,12 @@ function SheetAction({ danger, onClick, children }: { danger?: boolean; onClick:
 
 const iconBtn = `rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-bubble ${focusRing}`;
 
-function ChatRow({ chat, active, onOpen, onRename, onDelete, touch, onMore }: RowProps) {
+function ChatRow({ chat, active, onOpen, onPin, onRename, onDelete, touch, onMore }: RowProps) {
   const streaming = useStream((s) => isActiveStream(s.streams[chat.id]));
   const proposing = useProposals((s) => Boolean(s.busy[chat.id]));
   const ready = useNotifications((s) => Boolean(s.unread[chat.id]));
   const busy = streaming || proposing;
+  const pinned = Boolean(chat.pinned);
   return (
     <div
       className={`group relative mx-1 my-0.5 flex h-9 items-center gap-0.5 rounded-lg pl-1.5 max-[720px]:my-0 max-[720px]:h-11 max-[720px]:rounded-xl max-[720px]:pl-2 pr-1.5 transition-colors ${
@@ -268,7 +300,11 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete, touch, onMore }: Ro
       }`}
     >
       <span aria-hidden="true" className={`h-5 w-[3px] flex-none rounded-full ${active ? "bg-accent" : "bg-transparent"}`} />
-      <ChatIcon size={16} className={`mx-1.5 flex-none ${active || ready ? "text-accent" : "text-muted"}`} />
+      {pinned ? (
+        <PinIcon size={15} className="mx-1.5 flex-none text-accent" />
+      ) : (
+        <ChatIcon size={16} className={`mx-1.5 flex-none ${active || ready ? "text-accent" : "text-muted"}`} />
+      )}
       <Button variant="bare"
         type="button"
         onClick={() => onOpen(chat.id)}
@@ -308,6 +344,17 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete, touch, onMore }: Ro
           active ? "min-[721px]:from-border min-[721px]:from-55%" : "min-[721px]:from-bubble min-[721px]:from-55%"
         }`}
       >
+        {onPin && (
+          <PressButton
+            type="button"
+            aria-label={pinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
+            title={pinned ? "Unpin" : "Pin"}
+            onClick={() => onPin(chat)}
+            className={`${iconBtn} ${pinned ? "text-accent hover:text-text" : "hover:text-accent"}`}
+          >
+            {pinned ? <PinOffIcon width={15} height={15} /> : <PinIcon width={15} height={15} />}
+          </PressButton>
+        )}
         <PressButton
           type="button"
           aria-label={`Rename ${chat.title}`}

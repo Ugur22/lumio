@@ -212,6 +212,8 @@ export const api = {
   getChat: (id: string) => request<Chat>(`/chats/${id}`),
   renameChat: (id: string, title: string) =>
     request<Chat>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  pinChat: (id: string, pinned: boolean) =>
+    request<Chat>(`/chats/${id}/pin`, { method: "PUT", body: JSON.stringify({ pinned }) }),
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
   cancelReply: (id: string) => request<void>(`/chats/${id}/messages/cancel`, { method: "POST" }),

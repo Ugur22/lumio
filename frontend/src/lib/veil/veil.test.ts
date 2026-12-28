@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { blurLevels, paintCover, thawAt, veilShape } from "./blur";
-import { isBlank, pictureBox, revealSeconds } from "./scene";
+import { expandFaceBox } from "./faces";
+import {
+  bodyMosaicGrid,
+  boxAverageMosaic,
+  coarsenFaceRegions,
+  isBlank,
+  mosaicGrid,
+  pictureBox,
+  revealSeconds,
+} from "./scene";
 import {
   isSpringSettled,
   projectProgress,
@@ -46,6 +55,64 @@ describe("veil", () => {
     expect(alphas().every((a) => a === 255)).toBe(true);
     paintCover(levels, out, (x, y) => thawAt(Math.hypot(x, y), 2, 0.2));
     expect(alphas().every((a) => a === 0)).toBe(true);
+  });
+
+  it("picks coarse square mosaic grids across square, portrait, and landscape ratios", () => {
+    expect(mosaicGrid(400, 400)).toEqual({ cols: 11, rows: 11 });
+    expect(mosaicGrid(300, 400)).toEqual({ cols: 11, rows: 15 });
+    expect(mosaicGrid(225, 400)).toEqual({ cols: 10, rows: 18 });
+    expect(mosaicGrid(500, 281)).toEqual({ cols: 18, rows: 10 });
+  });
+
+  it("area-averages each oversampled patch into a single block color", () => {
+    // 4x2 sample split into 2x1 mosaic cells: left 2x2 is pure red/blue mix, right 2x2 is green.
+    const rgba = new Uint8ClampedArray([
+      200, 0, 0, 255,   0, 0, 100, 255,   0, 200, 0, 255,   0, 200, 0, 255,
+      200, 0, 0, 255,   0, 0, 100, 255,   0, 200, 0, 255,   0, 200, 0, 255,
+    ]);
+    const rgb = boxAverageMosaic(rgba, 4, 2, 2, 1);
+    expect(Array.from(rgb)).toEqual([100, 0, 50, 0, 200, 0]);
+  });
+
+  it("expands detected face boxes generously and clamps to image bounds", () => {
+    const mid = expandFaceBox({ x: 0.4, y: 0.2, width: 0.2, height: 0.2 });
+    expect(mid.x).toBeLessThan(0.35);
+    expect(mid.y).toBeLessThan(0.12);
+    expect(mid.x + mid.width).toBeGreaterThan(0.65);
+    expect(mid.y + mid.height).toBeGreaterThan(0.45);
+
+    const edge = expandFaceBox({ x: 0.02, y: 0.02, width: 0.3, height: 0.3 });
+    expect(edge.x).toBe(0);
+    expect(edge.y).toBe(0);
+    expect(edge.x + edge.width).toBeLessThanOrEqual(1);
+    expect(edge.y + edge.height).toBeLessThanOrEqual(1);
+  });
+
+  it("coarsens detected face regions into heavy blocks while keeping body cells distinct", () => {
+    expect(bodyMosaicGrid(300, 400)).toEqual({ cols: 24, rows: 32 });
+
+    // 8x8 body grid with distinct values per cell; face occupies top-left 4x4 (0..0.5, 0..0.5).
+    const cols = 8;
+    const rows = 8;
+    const rgb = new Float32Array(cols * rows * 3);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const p = (y * cols + x) * 3;
+        rgb[p] = x * 30;
+        rgb[p + 1] = y * 30;
+        rgb[p + 2] = 100;
+      }
+    }
+
+    coarsenFaceRegions(rgb, cols, rows, [{ x: 0, y: 0, width: 0.5, height: 0.5 }]);
+
+    // Inside the face (top-left 2x2 super-block), neighboring cells are merged to the same averaged color.
+    expect(rgb[0]).toBe(rgb[3]);
+    expect(rgb[0]).toBe(rgb[cols * 3]);
+    // Outside the face (bottom-right body cells), neighboring cells keep their distinct silhouette values.
+    const bodyA = (6 * cols + 6) * 3;
+    const bodyB = (6 * cols + 7) * 3;
+    expect(rgb[bodyA]).not.toBe(rgb[bodyB]);
   });
 });
 

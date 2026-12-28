@@ -86,6 +86,7 @@ interface NotificationState {
   items: ReadyNotice[];
   unread: Record<string, boolean>;
   setActiveChat: (chatId: string | null) => void;
+  markActiveRead: () => void;
   notifyReady: (chatId: string, title: string, label?: string) => void;
   dismiss: (id: string) => void;
   clearChat: (chatId: string) => void;
@@ -109,6 +110,11 @@ export const useNotifications = create<NotificationState>((set, get) => ({
   items: [],
   unread: loadUnread(),
   setActiveChat: (chatId) => {
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (hidden) {
+      set({ activeChatId: chatId });
+      return;
+    }
     const stale = chatId ? get().items.filter((i) => i.chatId === chatId) : [];
     stale.forEach((i) => clearTimer(i.id));
     set((s) => {
@@ -125,6 +131,12 @@ export const useNotifications = create<NotificationState>((set, get) => ({
       };
     });
   },
+  markActiveRead: () => {
+    const chatId = get().activeChatId;
+    if (!chatId) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    get().clearChat(chatId);
+  },
   notifyReady: (chatId, title, label = "Reply ready") => {
     const isViewing = get().activeChatId === chatId;
     const hidden = typeof document !== "undefined" && document.hidden;
@@ -139,8 +151,8 @@ export const useNotifications = create<NotificationState>((set, get) => ({
       const next = [...s.items.filter((i) => i.chatId !== chatId), { id, chatId, title: title || "Chat", label }];
       const trimmed = next.slice(-MAX_TOASTS);
       for (const dropped of next.slice(0, Math.max(0, next.length - MAX_TOASTS))) clearTimer(dropped.id);
-      const unread = isViewing ? s.unread : { ...s.unread, [chatId]: true };
-      if (!isViewing) saveUnread(unread);
+      const unread = s.unread[chatId] ? s.unread : { ...s.unread, [chatId]: true };
+      if (!s.unread[chatId]) saveUnread(unread);
       return { items: trimmed, unread };
     });
 

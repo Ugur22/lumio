@@ -1,6 +1,7 @@
 CHAT_ROUTES = [
     ("GET", "/api/chats/{c}", None),
     ("PATCH", "/api/chats/{c}", {"title": "mine now"}),
+    ("PUT", "/api/chats/{c}/pin", {"pinned": True}),
     ("DELETE", "/api/chats/{c}", None),
     ("PUT", "/api/chats/{c}/story", {"bible": "stolen", "lore": []}),
     ("PUT", "/api/chats/{c}/behavior", {"system_prompt": "stolen"}),

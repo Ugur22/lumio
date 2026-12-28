@@ -11,7 +11,7 @@ import { FlashNotice } from "./components/FlashNotice";
 import { ReadyToast } from "./components/ReadyToast";
 import { Sidebar } from "./components/Sidebar";
 import type { StoryTab } from "./components/StoryDialog";
-import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
+import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, usePinChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
 import { useChatMediaViewer } from "./hooks/useChatMediaViewer";
 import { useDockSpring } from "./hooks/useDockSpring";
 import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
@@ -81,6 +81,17 @@ export function App() {
   const unreadCount = useNotifications((s) => Object.keys(s.unread).length);
   useEffect(() => useNotifications.getState().setActiveChat(currentId), [currentId]);
   useEffect(() => {
+    const syncRead = () => {
+      if (!document.hidden) useNotifications.getState().markActiveRead();
+    };
+    document.addEventListener("visibilitychange", syncRead);
+    window.addEventListener("focus", syncRead);
+    return () => {
+      document.removeEventListener("visibilitychange", syncRead);
+      window.removeEventListener("focus", syncRead);
+    };
+  }, []);
+  useEffect(() => {
     if (list.isSuccess) useNotifications.getState().pruneUnread(list.data.map((c) => c.id));
   }, [list.isSuccess, list.data]);
   useEffect(() => {
@@ -91,6 +102,7 @@ export function App() {
   }, [unreadCount]);
 
   const create = useCreateChat();
+  const pin = usePinChat();
   const rename = useRenameChat();
   const remove = useDeleteChat();
   // No provider and no trial: the onboarding shows, and nothing can be sent until one exists.
@@ -250,6 +262,7 @@ export function App() {
         theme={theme}
         onNew={() => select(null)}
         onOpen={select}
+        onPin={(c) => pin.mutate({ id: c.id, pinned: !c.pinned })}
         onRename={setRenaming}
         onDelete={setDeleting}
         onToggleTheme={toggle}

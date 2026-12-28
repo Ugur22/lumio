@@ -538,6 +538,11 @@
             ],
             "title": "Model"
           },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
           "profile_id": {
             "anyOf": [
               {
@@ -616,7 +621,8 @@
           "max_tokens",
           "profile_id",
           "model",
-          "context_window"
+          "context_window",
+          "pinned"
         ],
         "title": "Chat",
         "type": "object"
@@ -662,6 +668,11 @@
             "title": "Message Count",
             "type": "integer"
           },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -676,7 +687,8 @@
           "id",
           "title",
           "updated",
-          "message_count"
+          "message_count",
+          "pinned"
         ],
         "title": "ChatSummary",
         "type": "object"
@@ -2281,6 +2293,19 @@
           "new_password"
         ],
         "title": "PasswordChange",
+        "type": "object"
+      },
+      "PinChat": {
+        "properties": {
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned"
+        ],
+        "title": "PinChat",
         "type": "object"
       },
       "ProfileList": {
@@ -4925,6 +4950,56 @@
           }
         },
         "summary": "Update Chat Model"
+      }
+    },
+    "/api/chats/{chat_id}/pin": {
+      "put": {
+        "operationId": "pin_chat_api_chats__chat_id__pin_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinChat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin Chat"
       }
     },
     "/api/chats/{chat_id}/scene": {

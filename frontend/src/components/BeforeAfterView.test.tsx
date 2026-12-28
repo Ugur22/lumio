@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MODELARK_MODEL } from "../lib/providers";
@@ -361,4 +361,45 @@ it("docks image actions immediately below the image above long collapsible promp
     />,
   );
   expect(screen.queryByRole("button", { name: "Show full prompt" })).toBeNull();
+});
+
+it("opens an enlarged side-by-side lightbox with mode toggle, download, and Escape close", async () => {
+  const user = userEvent.setup();
+  const downloadSpy = vi.spyOn(stitchImages, "downloadSideBySide").mockResolvedValue();
+  mockFetch(() => json({ active: "s", profiles: [seedreamProfile] }));
+
+  renderWithClient(
+    <ReplyBody
+      chatId="c"
+      seq={1}
+      content={`[[img:${BEFORE_ID}]]\n\n[[img:${AFTER_ID}]]`}
+      illustrations={[
+        { id: BEFORE_ID, url: `/api/chats/c/images/${BEFORE_ID}`, prompt: "quiet room" },
+        { id: AFTER_ID, url: `/api/chats/c/images/${AFTER_ID}`, prompt: "turn lights on", editOf: BEFORE_ID },
+      ]}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Open side-by-side" }));
+  const dialog = screen.getByRole("dialog", { name: "Illustration 2 side-by-side comparison" });
+  expect(within(dialog).getByAltText("Illustration 2 (before)").getAttribute("src")).toBe(`/api/chats/c/images/${BEFORE_ID}`);
+  expect(within(dialog).getByAltText("Illustration 2 (after)").getAttribute("src")).toBe(`/api/chats/c/images/${AFTER_ID}`);
+
+  // Switch to fullscreen slider mode inside the dialog.
+  await user.click(within(dialog).getByRole("button", { name: "Slider" }));
+  expect(within(dialog).getByRole("slider", { name: "Before and after split" })).toBeTruthy();
+
+  // Trigger download from the fullscreen HUD.
+  await user.click(within(dialog).getByRole("button", { name: "Download side-by-side" }));
+  await waitFor(() =>
+    expect(downloadSpy).toHaveBeenCalledWith(
+      `/api/chats/c/images/${BEFORE_ID}`,
+      `/api/chats/c/images/${AFTER_ID}`,
+      `before-after-${AFTER_ID.slice(0, 8)}.png`,
+    ),
+  );
+
+  // Close cleanly with Escape.
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Illustration 2 side-by-side comparison" })).toBeNull());
 });

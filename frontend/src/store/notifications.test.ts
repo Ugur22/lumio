@@ -98,4 +98,31 @@ describe("notifications store", () => {
     expect(readyLabelFor({ ...base, messages: [{ role: "assistant", content: "ok", images: [{ id: "i1", media_type: "image/png" }], videos: [] }] } as unknown as Chat)).toBe("Image ready");
     expect(readyLabelFor({ ...base, messages: [{ role: "assistant", content: "ok", images: [], videos: [{ id: "v1" }] }] } as unknown as Chat)).toBe("Video ready");
   });
+
+  it("keeps the active chat marked unread when a reply arrives while the tab is hidden until it becomes visible", () => {
+    let hidden = true;
+    const spy = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    try {
+      get().setActiveChat("c1");
+      get().notifyReady("c1", "Dragon story", "Image ready");
+
+      expect(get().items).toHaveLength(1);
+      expect(get().unread).toEqual({ c1: true });
+
+      // Even after the toast expires and even if setActiveChat runs while still hidden, unread persists.
+      vi.advanceTimersByTime(5000);
+      get().setActiveChat("c1");
+      expect(get().unread).toEqual({ c1: true });
+
+      // Returning to the tab clears the active chat while keeping other background chats unread.
+      get().notifyReady("c2", "Castle story", "Reply ready");
+      expect(get().unread).toEqual({ c1: true, c2: true });
+
+      hidden = false;
+      get().markActiveRead();
+      expect(get().unread).toEqual({ c2: true });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

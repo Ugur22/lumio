@@ -60,6 +60,7 @@ function chatWith(messages: Message[]): Chat {
     context_window: null,
     profile_id: null,
     last_usage: null,
+    pinned: false,
   };
 }
 

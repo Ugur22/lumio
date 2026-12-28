@@ -19,7 +19,7 @@ function stubPhone(phone: boolean) {
 }
 
 function setup(over: { open?: boolean; chats?: ChatSummary[] } = {}) {
-  const fns = { onRename: vi.fn(), onDelete: vi.fn(), onOpenChange: vi.fn(), onToggleTheme: vi.fn() };
+  const fns = { onPin: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onOpenChange: vi.fn(), onToggleTheme: vi.fn() };
   render(
     <Sidebar
       chats={over.chats ?? [chat]}
@@ -58,11 +58,46 @@ describe("Sidebar chat actions", () => {
     expect(onDelete).toHaveBeenCalledWith(chat);
   });
 
-  it("keeps the inline rename and delete buttons on desktop", async () => {
+  it("keeps the inline pin, rename, and delete buttons on desktop", async () => {
     stubPhone(false);
-    setup();
+    const { onPin } = setup();
+    const pinBtn = await screen.findByRole("button", { name: "Pin Dragon story" });
     expect(await screen.findByRole("button", { name: "Rename Dragon story" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Actions for Dragon story" })).toBeNull();
+    await userEvent.click(pinBtn);
+    expect(onPin).toHaveBeenCalledWith(chat);
+  });
+
+  it("groups pinned chats in a Pinned section above chronological groups and offers unpin on phone", async () => {
+    const pinnedChat: ChatSummary = {
+      id: "c-pin",
+      title: "Favorite prompt",
+      updated: new Date(Date.now() - 10 * 86_400_000).toISOString(),
+      message_count: 2,
+      pinned: true,
+    };
+    const recentChat: ChatSummary = {
+      id: "c-new",
+      title: "Today chat",
+      updated: new Date().toISOString(),
+      message_count: 1,
+      pinned: false,
+    };
+
+    stubPhone(false);
+    const { onPin } = setup({ chats: [pinnedChat, recentChat] });
+    const pinnedHeader = await screen.findByText("Pinned");
+    const todayHeader = await screen.findByText("Today");
+    expect(pinnedHeader.compareDocumentPosition(todayHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Unpin Favorite prompt" }));
+    expect(onPin).toHaveBeenCalledWith(pinnedChat);
+    cleanup();
+
+    stubPhone(true);
+    const mobile = setup({ chats: [pinnedChat] });
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Favorite prompt" }));
+    await userEvent.click(await screen.findByRole("button", { name: /unpin chat/i }));
+    expect(mobile.onPin).toHaveBeenCalledWith(pinnedChat);
   });
 });
 
