@@ -13,6 +13,7 @@ import {
   GridIcon,
   JumpIcon,
 } from "./icons";
+import { MediaCaption } from "./MediaCaption";
 import { MediaFilmstrip } from "./MediaFilmstrip";
 import { SpoilerVeil } from "./SpoilerVeil";
 
@@ -116,7 +117,8 @@ export function MediaLightbox({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        close();
+        if (expandedCaption) setExpandedCaption(false);
+        else close();
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         goPrev();
@@ -133,7 +135,7 @@ export function MediaLightbox({
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [close, goPrev, goNext, items.length, onIndexChange]);
+  }, [close, expandedCaption, goPrev, goNext, items.length, onIndexChange]);
 
   // Read origin once on mount to keep signature compatible if caller passes a FLIP origin.
   useEffect(() => {
@@ -181,7 +183,7 @@ export function MediaLightbox({
   }
 
   const hudBtn =
-    "inline-flex items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-xs font-medium text-white/95 backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+    "inline-flex items-center justify-center min-h-11 min-w-11 gap-1.5 rounded-full bg-white/10 px-3 py-2 text-xs font-medium text-white/95 backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
   return createPortal(
     <div
@@ -194,7 +196,7 @@ export function MediaLightbox({
         aria-hidden="true"
         style={{ opacity: chrome.opacity }}
         onClick={close}
-        className="absolute inset-0 bg-[#12100d]/92 backdrop-blur-md"
+        className="absolute inset-0 bg-[#12100d]/95 backdrop-blur-md"
       />
 
       {/* Top HUD */}
@@ -203,7 +205,7 @@ export function MediaLightbox({
         className="relative z-10 flex items-center justify-between gap-2 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))]"
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="rounded-full bg-white/12 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
+          <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
             {safeIndex + 1} / {items.length}
           </span>
           <span className="truncate text-xs text-white/75">
@@ -241,7 +243,7 @@ export function MediaLightbox({
             download={item.filename}
             aria-label={`Download ${item.kind}`}
             title="Download"
-            className="grid size-9 place-items-center rounded-full bg-white/10 text-white/95 backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="grid size-11 place-items-center rounded-full bg-white/10 text-white/95 backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <DownloadIcon width={16} height={16} />
           </a>
@@ -251,7 +253,7 @@ export function MediaLightbox({
             type="button"
             aria-label="Close media viewer"
             onClick={close}
-            className="grid size-9 place-items-center rounded-full bg-white/12 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="grid size-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <CloseIcon width={18} height={18} />
           </button>
@@ -266,14 +268,14 @@ export function MediaLightbox({
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
-        className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 py-2 sm:px-16"
+        className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 py-2 [container-type:size] sm:px-16"
       >
         {canPrev && (
           <button
             type="button"
             aria-label="Previous media"
             onClick={goPrev}
-            className="absolute left-3 z-20 grid size-11 place-items-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/22 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white max-[640px]:hidden"
+            className="absolute left-3 z-20 grid size-11 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white max-[640px]:hidden"
           >
             <ChevronLeftIcon width={22} height={22} />
           </button>
@@ -302,7 +304,7 @@ export function MediaLightbox({
                   playsInline
                   aria-label={item.label}
                   onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
-                  className="max-h-[70dvh] max-w-[min(92vw,1200px)] rounded-xl bg-black shadow-lift"
+                  className="max-h-[100cqh] max-w-[min(100cqw,1200px)] rounded-xl bg-black shadow-lift"
                 />
               ) : (
                 <img
@@ -310,7 +312,7 @@ export function MediaLightbox({
                   src={item.url}
                   alt={item.label}
                   onError={() => setFailedKeys((prev) => ({ ...prev, [item.key]: true }))}
-                  className="max-h-[70dvh] max-w-[min(92vw,1320px)] rounded-xl object-contain shadow-lift"
+                  className="max-h-[100cqh] max-w-[min(100cqw,1320px)] rounded-xl object-contain shadow-lift"
                 />
               )}
             </SpoilerVeil>
@@ -322,7 +324,7 @@ export function MediaLightbox({
             type="button"
             aria-label="Next media"
             onClick={goNext}
-            className="absolute right-3 z-20 grid size-11 place-items-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/22 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white max-[640px]:hidden"
+            className="absolute right-3 z-20 grid size-11 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white max-[640px]:hidden"
           >
             <ChevronRightIcon width={22} height={22} />
           </button>
@@ -334,26 +336,7 @@ export function MediaLightbox({
         style={{ opacity: chrome.opacity }}
         className="relative z-10 flex flex-col items-center gap-2.5 px-4 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))] pt-1"
       >
-        {(item.prompt || item.meta) && (
-          <div className="max-w-[min(92vw,42rem)] rounded-xl bg-white/8 px-3.5 py-2 text-center backdrop-blur-sm">
-            {item.prompt && (
-              <button
-                type="button"
-                onClick={() => setExpandedCaption((v) => !v)}
-                className={`block w-full text-center text-[13px] leading-snug text-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${
-                  expandedCaption ? "" : "line-clamp-2"
-                }`}
-              >
-                {item.prompt}
-              </button>
-            )}
-            {item.meta && (
-              <p className={`text-[11px] text-white/60 ${item.prompt ? "mt-1" : ""}`}>
-                {item.meta}
-              </p>
-            )}
-          </div>
-        )}
+        <MediaCaption prompt={item.prompt} meta={item.meta} expanded={expandedCaption} onExpandedChange={setExpandedCaption} />
 
         <MediaFilmstrip items={items} activeIndex={safeIndex} calm={calm} onSelect={onIndexChange} />
       </animated.footer>
