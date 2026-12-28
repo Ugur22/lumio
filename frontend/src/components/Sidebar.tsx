@@ -9,6 +9,7 @@ import { useProposals } from "../store/proposals";
 import { useSpoilers } from "../store/spoilers";
 import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
+import { LocalBadge } from "./LocalBadge";
 import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
@@ -101,6 +102,7 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
       <div className="flex items-center gap-2.5 px-1.5 pt-1">
         <LumioMark size={30} />
         <span className="font-display text-lg font-semibold">{APP_NAME}</span>
+        <LocalBadge />
       </div>
 
       <PressButton

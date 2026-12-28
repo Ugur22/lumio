@@ -133,6 +133,7 @@ it("shows image preview and animation heading on ProposedVideoCard when source_i
     source_images: [imgId],
     source_videos: [],
     note: null,
+    reference_seconds: 0,
     max_chars: 5000,
   };
   renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[offer]} />);

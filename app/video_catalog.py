@@ -81,7 +81,7 @@ _RATES_PER_SEC: dict[tuple[str, str], float] = {
     (WAN3_PRIME_MODEL, "1080p"): 0.28,
 }
 
-# BeatAPI's list rates for output seconds. Reference videos are billed on top, but their length is unknown here.
+# BeatAPI's list rates for output seconds.
 _BEATAPI_RATES_PER_SEC: dict[tuple[str, str], float] = {
     (HAPPYWAN_MODEL, "480p"): 0.0353,
     (HAPPYWAN_MODEL, "720p"): 0.0706,
@@ -89,6 +89,12 @@ _BEATAPI_RATES_PER_SEC: dict[tuple[str, str], float] = {
     (HAPPYWAN_PRIME_MODEL, "480p"): 0.0529,
     (HAPPYWAN_PRIME_MODEL, "720p"): 0.1059,
     (HAPPYWAN_PRIME_MODEL, "1080p"): 0.2118,
+}
+# Reference footage is billed on top, for its full length. HappyWan charges its output rate, Prime a lower one.
+_BEATAPI_REFERENCE_RATES_PER_SEC: dict[tuple[str, str], float] = _BEATAPI_RATES_PER_SEC | {
+    (HAPPYWAN_PRIME_MODEL, "480p"): 0.0357,
+    (HAPPYWAN_PRIME_MODEL, "720p"): 0.0715,
+    (HAPPYWAN_PRIME_MODEL, "1080p"): 0.1429,
 }
 
 
@@ -115,13 +121,20 @@ def duration_bounds(model: str, provider: VideoProvider | None = None) -> tuple[
     return DURATION_BOUNDS_FOR.get(model, (MIN_DURATION, MAX_DURATION))
 
 
-def price(model: str, resolution: str, duration: int, provider: VideoProvider | None = None) -> float | None:
+def price(
+    model: str, resolution: str, duration: int, provider: VideoProvider | None = None, reference_seconds: int | None = 0,
+) -> float | None:
+    """None when it is unknown, which includes BeatAPI reference footage of unknown length (`reference_seconds` None)."""
     rates = _BEATAPI_RATES_PER_SEC if provider == "beatapi" else _RATES_PER_SEC
     rate = rates.get((model, resolution))
     lo, hi = duration_bounds(model, provider)
     if rate is None or not (lo <= duration <= hi):
         return None
-    return round(rate * duration, 4)
+    if provider != "beatapi":
+        return round(rate * duration, 4)
+    if reference_seconds is None:
+        return None
+    return round(rate * duration + _BEATAPI_REFERENCE_RATES_PER_SEC[(model, resolution)] * reference_seconds, 4)
 
 
 def validate_params(model: str, resolution: str, ratio: str, duration: int, *, provider: VideoProvider | None = None) -> None:

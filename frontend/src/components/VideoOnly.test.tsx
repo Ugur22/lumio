@@ -159,6 +159,7 @@ it("updates price and parameters on ProposedVideoCard and posts to generate endp
     source_images: [],
     source_videos: [],
     note: null,
+    reference_seconds: 0,
     max_chars: 5000,
   };
   const fetch = mockFetch((url) => {

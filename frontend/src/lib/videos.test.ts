@@ -104,7 +104,7 @@ describe("video helpers", () => {
       null,
       [{ id: vid, url: `/api/chats/x/videos/${vid}`, prompt: "harbor" }],
       [{ id: fid, profile_id: "v", prompt: "blocked", status: 502, detail: "no" }],
-      [{ id: pid, profile_id: "v", prompt: "sunset", provider: null, model: SEEDANCE_FLASH_MODEL, resolution: "720p", ratio: "16:9", duration: 5, audio: true, price: 0.45, source_image: null, source_images: [], source_videos: [], note: null, max_chars: 5000 }],
+      [{ id: pid, profile_id: "v", prompt: "sunset", provider: null, model: SEEDANCE_FLASH_MODEL, resolution: "720p", ratio: "16:9", duration: 5, audio: true, price: 0.45, source_image: null, source_images: [], source_videos: [], note: null, reference_seconds: 0, max_chars: 5000 }],
     );
     expect(segments.map((s) => s.kind)).toEqual(["text", "video", "proposed_video", "failed_video"]);
     expect(copyText(content)).toBe("Intro");

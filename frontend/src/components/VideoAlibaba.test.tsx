@@ -114,6 +114,7 @@ it("filters ProposedVideoCard models and durations for Alibaba HappyWan / Wan 3.
     source_images: [],
     source_videos: [],
     note: null,
+    reference_seconds: 0,
     max_chars: 5000,
   } as ProposedVideo;
   const fetch = mockFetch((url) => {

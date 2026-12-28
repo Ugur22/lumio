@@ -283,10 +283,10 @@ class ChatVideoWorker:
                 continue
             composed = prompt[:MAX_PICTURE_CHARS] if source_image else illustration.compose_prompt(prompt, self.brief, MAX_PICTURE_CHARS)
             source_videos = [] if source_image else list(self.default_source_videos)
-            if self.confirm:
+            offer = video.proposal(self.profile, composed, source_image=source_image, source_videos=source_videos, chat_id=self.chat_id)
+            if self.confirm or video.cost_unknown(offer):
                 if self.usage.full(self.profile.image_budget, extra=len(proposals)):
                     continue
-                offer = video.proposal(self.profile, composed, source_image=source_image, source_videos=source_videos)
                 proposals.append(offer)
                 out.append(f"[[vid:{offer.id}]]")
                 continue
@@ -321,7 +321,6 @@ class ChatVideoWorker:
                 continue
             if not self.usage.wait_for_slot(self.profile.image_budget):
                 continue
-            offer = video.proposal(self.profile, composed, source_image=source_image, source_videos=source_videos)
             try:
                 raw_bytes = video.generate_video(
                     self.key, offer.model, composed, offer.resolution, offer.ratio, offer.duration, offer.audio,

@@ -25,7 +25,7 @@ import { useTrial } from "./hooks/useTrial";
 import { useTheme } from "./hooks/useTheme";
 import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
-import { APP_NAME } from "./lib/brand";
+import { pageTitle } from "./lib/brand";
 import type { Attachment } from "./lib/images";
 import type { VideoAttachment } from "./lib/videoUploads";
 import { effectiveProfile } from "./lib/providers";
@@ -84,9 +84,9 @@ export function App() {
     if (list.isSuccess) useNotifications.getState().pruneUnread(list.data.map((c) => c.id));
   }, [list.isSuccess, list.data]);
   useEffect(() => {
-    document.title = unreadCount > 0 ? `(${unreadCount}) ${APP_NAME}` : APP_NAME;
+    document.title = pageTitle(unreadCount);
     return () => {
-      document.title = APP_NAME;
+      document.title = pageTitle();
     };
   }, [unreadCount]);
 

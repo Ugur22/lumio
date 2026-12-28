@@ -6,6 +6,7 @@ import "highlight.js/styles/github-dark.css";
 import "./index.css";
 import { App } from "./App";
 import { AuthGate } from "./components/AuthGate";
+import { IS_LOCAL, pageTitle } from "./lib/brand";
 
 const queryClient = new QueryClient({
   // No polling or focus refetch: requests happen only on user actions.
@@ -20,8 +21,8 @@ reduceMotion.addEventListener("change", (e) => Globals.assign({ skipAnimation: e
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 
-// A red icon on this machine, so a local tab is not mistaken for the live site.
-if (["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+if (IS_LOCAL) {
+  document.title = pageTitle();
   document.querySelector('link[rel="icon"]')?.setAttribute("href", "/favicon-local.svg");
 }
 

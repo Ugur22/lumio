@@ -77,6 +77,8 @@ class ProposedVideo(ApiModel):
     source_image: str | None = None
     source_images: list[str] = []
     source_videos: list[str] = []
+    # Total length of the reference clips; None when one could not be measured, or for an offer stored before this field.
+    reference_seconds: int | None = None
     note: str | None = None
     max_chars: int = MAX_PICTURE_CHARS
 

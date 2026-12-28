@@ -4,11 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatKey } from "../hooks/useChats";
 import { useProposals } from "../store/proposals";
-import { bodyOf, json, mockFetch, renderWithClient } from "../test/helpers";
+import { bodyOf, json, mockFetch, renderWithClient, stubResizeObserver } from "../test/helpers";
 import type { ProposedImage } from "../types";
 import { ReplyBody } from "./ReplyBody";
 
-beforeEach(() => useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} }));
+beforeEach(() => {
+  stubResizeObserver();
+  useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} });
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -134,4 +137,23 @@ it("picks a shape with the arrow keys", async () => {
 it("shows no shapes when the provider takes no size", () => {
   show([offer("a")]);
   expect(screen.queryByRole("radiogroup")).toBeNull();
+});
+
+it("breaks the price down when reference pictures are attached", async () => {
+  const sources = ["1".repeat(32), "2".repeat(32)];
+  const sizes = [{ size: "2048x1152", price: 0.036 }, { size: "1536x1536", price: 0.036 }, { size: "2816x1584", price: 0.051 }];
+  show([{ ...offer("a", 0.036), size: "2048x1152", edit_of: sources[0]!, edit_sources: sources, sizes }]);
+  const receipt = () => screen.getByLabelText("Price breakdown").textContent;
+  const standard = "New picture 1.5K$0.02Reference pictures 2 × $0.008$0.016Estimated total$0.036";
+  expect(receipt()).toBe(standard);
+  await userEvent.click(screen.getByRole("radio", { name: "Square 1:1" }));
+  expect(receipt()).toBe(standard);
+  await userEvent.click(screen.getByRole("button", { name: /^HD 2K/ }));
+  expect(receipt()).toContain("New picture HD 2K$0.035");
+  expect(screen.getByRole("button", { name: "Generate · about $0.051" })).toBeTruthy();
+});
+
+it("shows no breakdown without reference pictures", () => {
+  show([offer("a")]);
+  expect(screen.queryByLabelText("Price breakdown")).toBeNull();
 });

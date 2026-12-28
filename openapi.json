@@ -2877,6 +2877,17 @@
             "title": "Ratio",
             "type": "string"
           },
+          "reference_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Seconds"
+          },
           "resolution": {
             "default": "720p",
             "enum": [
@@ -2929,6 +2940,7 @@
           "source_image",
           "source_images",
           "source_videos",
+          "reference_seconds",
           "note",
           "max_chars"
         ],

@@ -123,12 +123,12 @@ describe("App concurrent chats", () => {
     const toastBtn = await screen.findByRole("button", { name: /Dragon story · Image ready/ });
     expect(toastBtn).toBeTruthy();
     expect(screen.getByLabelText("Unread")).toBeTruthy();
-    expect(document.title).toBe("(1) Lumio");
+    expect(document.title).toBe("(1) Local · Lumio");
 
     await user.click(toastBtn);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dragon story"));
     expect(screen.queryByRole("button", { name: /Dragon story · Image ready/ })).toBeNull();
     expect(screen.queryByLabelText("Unread")).toBeNull();
-    expect(document.title).toBe("Lumio");
+    expect(document.title).toBe("Local · Lumio");
   });
 });

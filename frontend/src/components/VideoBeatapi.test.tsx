@@ -100,6 +100,7 @@ const offer = {
   source_image: null,
   source_images: [],
   source_videos: [],
+  reference_seconds: 0,
   note: null,
   max_chars: 5000,
 } satisfies ProposedVideo;
@@ -110,7 +111,7 @@ it("prices a BeatAPI offer at BeatAPI rates and offers only its models", async (
   renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[offer]} />);
 
   expect(screen.queryByRole("button", { name: "Wan 3.0" })).toBeNull();
-  expect(screen.queryByText(/reference footage/)).toBeNull();
+  expect(screen.queryByLabelText("Price breakdown")).toBeNull();
   await user.click(screen.getByRole("button", { name: "HappyWan Prime" }));
   await user.click(screen.getByRole("button", { name: "30s" }));
   await user.click(screen.getByRole("button", { name: /^Generate/ }));
@@ -124,10 +125,34 @@ it("prices a BeatAPI offer at BeatAPI rates and offers only its models", async (
   );
 });
 
-it("says reference footage is billed on top of the shown BeatAPI price", () => {
+const showClips = (reference_seconds: number | null, clips = 1) => {
+  const source_videos = ["f", "d"].slice(0, clips).map((c) => c.repeat(32));
+  renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[{ ...offer, source_videos, reference_seconds }]} />);
+};
+const receiptText = () => screen.getByLabelText("Price breakdown").textContent;
+
+it("adds the reference clip to the price, explains it, and follows the choices", async () => {
+  const user = userEvent.setup();
+  const fetch = mockFetch(() => json({ id: "c", messages: [] }));
+  showClips(30);
+  expect(receiptText()).toBe("New video 5s × $0.0706$0.35Reference clip 30s × $0.0706$2.12Estimated total$2.47");
+  await user.click(screen.getByRole("button", { name: "30s" }));
+  expect(receiptText()).toContain("Estimated total$4.24");
+  await user.click(screen.getByRole("button", { name: "Generate · about $4.24" }));
+  await waitFor(() => expect(bodyOf(fetch, `/api/chats/c/videos/${offerId}/generate`)).toMatchObject({ price: 4.236 }));
+});
+
+it("uses the lower Prime rate for reference footage", async () => {
   mockFetch(() => json({}, 404));
-  renderWithClient(
-    <ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[{ ...offer, source_videos: ["f".repeat(32)] }]} />,
-  );
-  expect(screen.getByText(/bills the reference footage per second/)).toBeTruthy();
+  showClips(30, 2);
+  await userEvent.click(screen.getByRole("button", { name: "HappyWan Prime" }));
+  expect(receiptText()).toContain("2 reference clips 30s × $0.0715");
+  expect(screen.getByRole("button", { name: "Generate · about $2.67" })).toBeTruthy();
+});
+
+it("never shows a low price when a clip could not be measured", () => {
+  mockFetch(() => json({}, 404));
+  showClips(null);
+  expect(receiptText()).toContain("length unknown");
+  expect(screen.getByRole("button", { name: "Generate · price unavailable" })).toBeTruthy();
 });

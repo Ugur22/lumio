@@ -94,6 +94,20 @@ const BEATAPI_RATES_PER_SEC: Record<string, number> = {
   [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.2118,
 };
 
+// Reference footage is billed on top, for its full length. HappyWan charges its output rate, Prime a lower one.
+const BEATAPI_REFERENCE_RATES_PER_SEC: Record<string, number> = {
+  ...BEATAPI_RATES_PER_SEC,
+  [`${HAPPYWAN_PRIME_MODEL}:480p`]: 0.0357,
+  [`${HAPPYWAN_PRIME_MODEL}:720p`]: 0.0715,
+  [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.1429,
+};
+
+export function beatapiRates(model: VideoModel, resolution: VideoResolution): { output: number; reference: number } | null {
+  const output = BEATAPI_RATES_PER_SEC[`${model}:${resolution}`];
+  const reference = BEATAPI_REFERENCE_RATES_PER_SEC[`${model}:${resolution}`];
+  return output === undefined || reference === undefined ? null : { output, reference };
+}
+
 export function videoProviderOf(model: string | null | undefined): ActiveVideoProvider {
   return VIDEO_MODELS.find((m) => m.value === model)?.provider ?? "modelark";
 }
@@ -148,12 +162,17 @@ export function canShareVideoKey(profile: Profile, provider: ActiveVideoProvider
   return profile.video_only && effectiveVideoProvider(profile) === provider && !profile.video_key_profile;
 }
 
-export function videoPrice(model: VideoModel, resolution: VideoResolution, duration: number, provider?: ActiveVideoProvider): number | null {
-  const rates = provider === "beatapi" ? BEATAPI_RATES_PER_SEC : RATES_PER_SEC;
-  const rate = rates[`${model}:${resolution}`];
+// `referenceSeconds` is null when BeatAPI reference footage could not be measured; the price is then unknown too.
+export function videoPrice(
+  model: VideoModel, resolution: VideoResolution, duration: number, provider?: ActiveVideoProvider, referenceSeconds: number | null = 0,
+): number | null {
+  const beatapi = provider === "beatapi" ? beatapiRates(model, resolution) : null;
+  const rate = provider === "beatapi" ? beatapi?.output : RATES_PER_SEC[`${model}:${resolution}`];
   const { min, max } = durationBoundsFor(model, provider);
   if (rate === undefined || duration < min || duration > max) return null;
-  return Math.round(rate * duration * 10000) / 10000;
+  if (beatapi && referenceSeconds === null) return null;
+  const footage = beatapi ? beatapi.reference * (referenceSeconds ?? 0) : 0;
+  return Math.round((rate * duration + footage) * 10000) / 10000;
 }
 
 export function videoModelName(model: string | null | undefined): string {
