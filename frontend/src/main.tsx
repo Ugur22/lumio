@@ -20,6 +20,11 @@ reduceMotion.addEventListener("change", (e) => Globals.assign({ skipAnimation: e
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 
+// A red icon on this machine, so a local tab is not mistaken for the live site.
+if (["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+  document.querySelector('link[rel="icon"]')?.setAttribute("href", "/favicon-local.svg");
+}
+
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
