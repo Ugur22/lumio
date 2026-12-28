@@ -36,6 +36,7 @@ function makeOffer(id: string, sourceVideos: string[], sourceImages: string[] = 
     source_images: sourceImages,
     source_videos: sourceVideos,
     note: null,
+    reference_seconds: 0,
     max_chars: 5000,
   };
 }

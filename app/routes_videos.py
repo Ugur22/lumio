@@ -96,13 +96,6 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
         duration = body.duration if body.duration is not None else offer.duration
         audio = body.audio if body.audio is not None else offer.audio
         video.validate_params(model, resolution, ratio, duration, provider=vp)
-        expected = video.price(model, resolution, duration, provider=vp)
-        if body.price != expected:
-            updated = offer.model_copy(
-                update={"provider": vp, "model": model, "resolution": resolution, "ratio": ratio, "duration": duration, "audio": audio, "price": expected}
-            )
-            runtime.db.replace_video_placeholder(lease, seq, video_id, updated)
-            raise HTTPException(409, "The video price changed. Check the card and generate again.")
         prompt = offer.prompt if body.prompt is None else video.clean_prompt(body.prompt)
         img_ids = list(dict.fromkeys([*([offer.source_image] if offer.source_image else []), *offer.source_images]))
         source_image_urls: list[str] = []
@@ -125,6 +118,15 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
                 if vref is None or raw_vid is None:
                     raise HTTPException(410, "A reference video is no longer stored. Upload it again.")
                 source_videos.append((raw_vid, vref.media_type, vref.filename))
+        footage = video.reference_seconds(chat_id, offer.source_videos)
+        expected = video.price(model, resolution, duration, provider=vp, reference_seconds=footage)
+        if body.price != expected:
+            updated = offer.model_copy(
+                update={"provider": vp, "model": model, "resolution": resolution, "ratio": ratio, "duration": duration, "audio": audio,
+                        "price": expected, "reference_seconds": footage}
+            )
+            runtime.db.replace_video_placeholder(lease, seq, video_id, updated)
+            raise HTTPException(409, "The video price changed. Check the card and generate again.")
         usage = illustration.session(chat_id, session)
         if not usage.wait_for_slot(profile.image_budget):
             raise HTTPException(409, illustration.BUDGET_REACHED)
@@ -221,7 +223,7 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
         if not prompt:
             raise HTTPException(422, "There is nothing to turn into a video in this reply.")
         offer = video.proposal(
-            profile, video.clean_prompt(prompt), source_images=img_ids, note=note, source_videos=body.source_videos,
+            profile, video.clean_prompt(prompt), source_images=img_ids, note=note, source_videos=body.source_videos, chat_id=chat_id,
         )
         return runtime.db.add_video_proposal(lease, body.seq, offer)
 

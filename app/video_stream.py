@@ -54,8 +54,9 @@ async def stream_reply(
             profile, prompt,
             source_videos=[ref.id for ref in uploaded_videos],
             source_images=[ref.id for ref in upload_refs],
+            chat_id=chat.id,
         )
-        if confirm:
+        if confirm or video.cost_unknown(offer):
             reply_text = f"[[vid:{offer.id}]]"
             videos: list[VideoRef] = []
             proposals: list[ProposedVideo] = [offer]

@@ -25,6 +25,7 @@ from app.video_catalog import ALIBABA_MODELS as ALIBABA_MODELS
 from app.video_catalog import provider_name as provider_name
 from app.video_catalog import validate_params as validate_params
 from app.video_files import VideoError as VideoError
+from app.video_length import reference_seconds as reference_seconds
 from app.video_modelark import cancel_task as cancel_task
 from app.video_modelark import _needs_adaptive_edit_params, create_task, poll_task
 from app.video_modelark import verify_modelark_key as verify_modelark_key
@@ -161,6 +162,8 @@ def proposal(
     note: str | None = None,
     source_videos: list[str] | tuple[str, ...] = (),
     source_images: list[str] | tuple[str, ...] = (),
+    *,
+    chat_id: str,
 ) -> ProposedVideo:
     vp = video_provider(profile)
     models = MODELS_FOR_PROVIDER.get(vp, SEEDANCE_MODELS)
@@ -170,6 +173,7 @@ def proposal(
     lo, hi = duration_bounds(model, vp)
     duration = min(hi, max(lo, profile.video_duration))
     imgs = list(dict.fromkeys([*([source_image] if source_image else []), *source_images]))
+    footage = reference_seconds(chat_id, source_videos)
     return ProposedVideo(
         id=uuid.uuid4().hex,
         profile_id=profile.id,
@@ -180,13 +184,19 @@ def proposal(
         ratio=profile.video_ratio,
         duration=duration,
         audio=profile.video_audio,
-        price=price(model, resolution, duration, provider=vp),
+        price=price(model, resolution, duration, provider=vp, reference_seconds=footage),
         source_image=imgs[0] if imgs else None,
         source_images=imgs,
         source_videos=list(dict.fromkeys(source_videos)),
+        reference_seconds=footage,
         note=note,
         max_chars=MAX_PICTURE_CHARS,
     )
+
+
+def cost_unknown(offer: ProposedVideo) -> bool:
+    """Reference footage that is billed but could not be measured: the user has to accept that, even with confirmation off."""
+    return offer.provider == "beatapi" and bool(offer.source_videos) and offer.reference_seconds is None
 
 
 def sniff_mp4(raw: bytes) -> bool:

@@ -207,6 +207,8 @@ const SIZE_LABELS: Record<string, { shape: string; tier?: string }> = {
   auto: { shape: "Auto" },
 };
 
+export const imageTier = (size: string): string | undefined => SIZE_LABELS[size]?.tier;
+
 export function imageMetaText(illustration: Pick<Illustration, "model" | "size" | "editOf" | "editSources">): string {
   const parts: string[] = [];
   if (illustration.model) parts.push(imageModelName(illustration.model));

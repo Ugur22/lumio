@@ -1920,6 +1920,8 @@ export interface components {
              * @enum {string}
              */
             ratio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+            /** Reference Seconds */
+            reference_seconds: number | null;
             /**
              * Resolution
              * @default 720p

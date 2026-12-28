@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useVideoActions } from "../hooks/useVideoActions";
-import { priceLabel, sourceImagesOf, sourceVideosOf } from "../lib/illustrations";
+import { sourceImagesOf, sourceVideosOf } from "../lib/illustrations";
+import { beatapiReceipt, videoPriceLabel } from "../lib/receipts";
 import {
   RESOLUTIONS_FOR,
   durationBoundsFor,
@@ -15,6 +16,7 @@ import { useProposals } from "../store/proposals";
 import type { ProposedVideo, VideoModel, VideoRatio, VideoResolution } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
 import { VideoIcon } from "./icons";
+import { PriceReceipt } from "./PriceReceipt";
 import { VideoRatioPicker } from "./RatioPicker";
 import { SourcePicture } from "./SourcePicture";
 import { SourceVideo } from "./SourceVideo";
@@ -38,7 +40,10 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   const resolutions = RESOLUTIONS_FOR[model];
   const effectiveResolution: VideoResolution = resolutions.includes(resolution) ? resolution : "720p";
   const durations = videoDurationsFor(model, duration, provider);
-  const estPrice = videoPrice(model, effectiveResolution, duration, provider);
+  const sourceVideos = sourceVideosOf(offer);
+  const footage = sourceVideos.length === 0 ? 0 : (offer.reference_seconds ?? null);
+  const estPrice = videoPrice(model, effectiveResolution, duration, provider, footage);
+  const receipt = provider === "beatapi" ? beatapiReceipt(model, effectiveResolution, duration, sourceVideos.length, footage) : null;
 
   function selectModel(next: VideoModel) {
     setModel(next);
@@ -54,7 +59,6 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
   const sourceImages = sourceImagesOf(offer);
-  const sourceVideos = sourceVideosOf(offer);
   const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
   const heading =
     sourceImages.length > 0 && sourceVideos.length > 0
@@ -159,9 +163,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
         {videoModelName(model)} · {effectiveResolution} · {firstFrameOnly ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
       </p>
 
-      {provider === "beatapi" && sourceVideos.length > 0 && (
-        <p className="text-xs text-muted">BeatAPI also bills the reference footage per second; that is not in the price shown.</p>
-      )}
+      {receipt && <PriceReceipt {...receipt} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -179,7 +181,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
             })
           }
         >
-          Generate · {priceLabel(estPrice)}
+          Generate · {videoPriceLabel(estPrice)}
         </Button>
         <Button disabled={busy} loading={working === "skipping"} onClick={() => void skip(offer.id)}>
           Skip

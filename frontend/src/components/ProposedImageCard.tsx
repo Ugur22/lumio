@@ -2,16 +2,16 @@ import { useState } from "react";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { aspectOf, editSourcesOf, imageModelName, priceLabel, totalPrice, withSize } from "../lib/illustrations";
+import { MODELARK_REF_FEE, seedreamReceipt } from "../lib/receipts";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
 import { ImageIcon } from "./icons";
+import { PriceReceipt } from "./PriceReceipt";
 import { PromptField } from "./PromptField";
 import { RatioPicker } from "./RatioPicker";
 import { SourcePicture } from "./SourcePicture";
 import { Button, CheckboxField, fieldClass, focusRing } from "./ui";
-
-const MODELARK_REF_FEE = 0.008;
 
 export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?: number; offer: ProposedImage }) {
   const { busy, working, error, prompt, size, price, generate, generatePair, skip } = useProposal(chatId, offer);
@@ -30,6 +30,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
         ? "Before & After ready to generate"
         : "Illustration ready to generate";
 
+  const receipt = seedreamReceipt(offer, size, price);
   const pairPrice = price === null ? null : Math.round((price * 2 + MODELARK_REF_FEE) * 10000) / 10000;
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
@@ -81,6 +82,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
       )}
       <RatioPicker offer={offer} size={size} disabled={busy} />
       <p className="text-xs text-muted">{imageModelName(offer.model)} · {size}</p>
+      {receipt && <PriceReceipt {...receipt} />}
       <div className="flex flex-wrap items-center gap-3">
         {chainAfter && seq !== undefined ? (
           <Button
