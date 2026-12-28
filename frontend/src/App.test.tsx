@@ -131,4 +131,68 @@ describe("App concurrent chats", () => {
     expect(screen.queryByLabelText("Unread")).toBeNull();
     expect(document.title).toBe("Local · Lumio");
   });
+
+  it("shows (1) in the tab title when the active chat finishes while the tab is hidden and clears it on return", async () => {
+    let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const chats: { id: string; title: string; updated: string; messages: unknown[] }[] = [];
+    mockFetch((url, init) => {
+      const path = String(url);
+      if (path.endsWith("/trial")) return json({ enrolled: false });
+      if (path.endsWith("/profiles")) return json({ active: "a", profiles: [{ id: "a", name: "a", managed: false }] });
+      if (path === "/api/chats" && init?.method === "POST") {
+        const created = { id: "c1", title: "Chat c1", updated: new Date().toISOString(), messages: [] };
+        chats.unshift(created);
+        return json(created, 201);
+      }
+      if (path === "/api/chats") return json(chats);
+      if (path === "/api/chats/c1/messages") {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              stream = c;
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (path === "/api/chats/c1") return json(chats[0] ?? { id: "c1", title: "Chat c1", messages: [] });
+      if (path.endsWith("/context")) return json({ used: 0, window: 8192, source: "estimate", parts: { system: 0, bible: 0, lore: 0, summary: 0, history: 0 } });
+      return json({});
+    });
+
+    const user = userEvent.setup();
+    renderWithClient(<App />);
+    await screen.findByRole("heading", { name: "What shall we write?" });
+
+    await user.type(box(), "hello");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(stream).toBeDefined());
+
+    let hidden = true;
+    const hiddenSpy = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    try {
+      const done = {
+        id: "c1",
+        title: "Hidden reply",
+        updated: new Date().toISOString(),
+        messages: [
+          { role: "user", content: "hello", sources: [], images: [] },
+          { role: "assistant", content: "All done!", images: [], videos: [] },
+        ],
+        usage: null,
+        context: { used: 50, window: 8192, source: "estimate", parts: { system: 25, bible: 0, lore: 0, summary: 0, history: 25 } },
+      };
+      chats[0] = done;
+      stream!.enqueue(new TextEncoder().encode(`event: done\ndata: ${JSON.stringify(done)}\n\n`));
+      stream!.close();
+
+      await waitFor(() => expect(document.title).toBe("(1) Local · Lumio"));
+
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(document.title).toBe("Local · Lumio"));
+    } finally {
+      hiddenSpy.mockRestore();
+    }
+  });
 });

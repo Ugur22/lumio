@@ -22,11 +22,15 @@ import {
   KeyRound,
   LayoutGrid,
   LogOut,
+  Maximize2,
   Menu,
   MessageSquare,
+  Mic,
   MoonStar,
   Paperclip,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Plug,
   Plus,
@@ -72,6 +76,7 @@ const lucide = (Glyph: LucideIcon, defaults: LucideProps = {}) =>
 export const PlusIcon = lucide(Plus);
 export const ChevronDownIcon = lucide(ChevronDown);
 export const SendIcon = lucide(ArrowUp);
+export const MicIcon = lucide(Mic);
 export const GlobeIcon = lucide(Globe);
 export const ImageIcon = lucide(ImageGlyph);
 export const VideoIcon = lucide(Film);
@@ -82,6 +87,8 @@ export const PlayIcon = lucide(Play, { fill: "currentColor" });
 export const CloseIcon = lucide(X);
 export const MenuIcon = lucide(Menu);
 export const PencilIcon = lucide(Pencil);
+export const PinIcon = lucide(Pin);
+export const PinOffIcon = lucide(PinOff);
 export const TrashIcon = lucide(Trash2);
 export const PlugIcon = lucide(Plug);
 export const RefreshIcon = lucide(RefreshCw);
@@ -102,6 +109,7 @@ export const GridIcon = lucide(LayoutGrid);
 export const ChevronLeftIcon = lucide(ChevronLeft);
 export const ChevronRightIcon = lucide(ChevronRight);
 export const DownloadIcon = lucide(Download);
+export const ExpandIcon = lucide(Maximize2);
 export const JumpIcon = lucide(CornerUpLeft);
 export const SortIcon = lucide(ArrowUpDown);
 export const EyeIcon = lucide(Eye);

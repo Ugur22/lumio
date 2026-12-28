@@ -7,7 +7,7 @@ import { trialFailure } from "../lib/trial";
 import type { VideoAttachment } from "../lib/videoUploads";
 import { whenIdle } from "../store/proposals";
 import { veilNewGeneratedMedia } from "../store/spoilers";
-import type { Chat, ChatModelBody, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
+import type { Chat, ChatModelBody, ChatSummary, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
 
 export const chatsKey = ["chats"] as const;
 export const chatKey = (id: string) => ["chat", id] as const;
@@ -67,6 +67,43 @@ export function useRenameChat() {
     onSuccess: (chat) => {
       qc.setQueryData(chatKey(chat.id), chat);
       return qc.invalidateQueries({ queryKey: chatsKey });
+    },
+  });
+}
+
+export function usePinChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => api.pinChat(id, pinned),
+    onMutate: async ({ id, pinned }) => {
+      await qc.cancelQueries({ queryKey: chatsKey });
+      const prev = qc.getQueryData<ChatSummary[]>(chatsKey);
+      if (prev) {
+        const target = prev.find((c) => c.id === id);
+        if (target) {
+          const updated: ChatSummary = { ...target, pinned };
+          const rest = prev.filter((c) => c.id !== id);
+          if (pinned) {
+            qc.setQueryData<ChatSummary[]>(chatsKey, [updated, ...rest]);
+          } else {
+            const pinnedChats = rest.filter((c) => c.pinned);
+            const unpinnedChats = [...rest.filter((c) => !c.pinned), updated].sort((a, b) =>
+              b.updated.localeCompare(a.updated),
+            );
+            qc.setQueryData<ChatSummary[]>(chatsKey, [...pinnedChats, ...unpinnedChats]);
+          }
+        }
+      }
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(chatsKey, ctx.prev);
+    },
+    onSuccess: (chat) => {
+      qc.setQueryData(chatKey(chat.id), chat);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: chatsKey });
     },
   });
 }

@@ -12,6 +12,7 @@ export type FailedImage = Schema<"FailedImage">;
 export type ProposedImage = Schema<"ProposedImage">;
 export type VideoRef = Schema<"VideoRef">;
 export type UploadedVideo = Schema<"UploadedVideo">;
+export type Transcript = Schema<"Transcript">;
 export type FailedVideo = Schema<"FailedVideo">;
 export type ProposedVideo = Schema<"ProposedVideo">;
 export type AcceptVideoBody = Schema<"AcceptVideo">;

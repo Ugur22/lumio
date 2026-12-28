@@ -465,6 +465,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/{chat_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pin Chat */
+        put: operations["pin_chat_api_chats__chat_id__pin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/scene": {
         parameters: {
             query?: never;
@@ -741,6 +758,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe
+         * @description Takes the recording as the raw request body, with its audio type as Content-Type. Silence gives an empty text.
+         */
+        post: operations["transcribe_api_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trial": {
         parameters: {
             query?: never;
@@ -964,6 +1001,11 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Model */
             model: string | null;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
             /** Profile Id */
             profile_id: string | null;
             /**
@@ -1009,6 +1051,11 @@ export interface components {
             id: string;
             /** Message Count */
             message_count: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
             /** Title */
             title: string;
             /**
@@ -1658,6 +1705,11 @@ export interface components {
              */
             new_password: string;
         };
+        /** PinChat */
+        PinChat: {
+            /** Pinned */
+            pinned: boolean;
+        };
         /** ProfileList */
         ProfileList: {
             /** Active */
@@ -2045,6 +2097,11 @@ export interface components {
             /** Token */
             token: string;
             user: components["schemas"]["UserView"];
+        };
+        /** Transcript */
+        Transcript: {
+            /** Text */
+            text: string;
         };
         /** TrialStatus */
         TrialStatus: {
@@ -3097,6 +3154,41 @@ export interface operations {
             };
         };
     };
+    pin_chat_api_chats__chat_id__pin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinChat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     picture_scene_api_chats__chat_id__scene_post: {
         parameters: {
             query?: never;
@@ -3680,6 +3772,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_api_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcript"];
                 };
             };
         };

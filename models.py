@@ -165,6 +165,7 @@ class Chat(ApiModel):
     # profile never moves it. Both default to None so chat files saved before this still load.
     model: str | None = Field(default=None, min_length=1, max_length=120)
     context_window: int | None = Field(default=None, ge=1000)
+    pinned: bool = False
 
 
 class ChatSummary(ApiModel):
@@ -172,6 +173,7 @@ class ChatSummary(ApiModel):
     title: str
     updated: datetime
     message_count: int
+    pinned: bool = False
 
 
 def clean_base_url(url: str) -> str:
@@ -221,6 +223,10 @@ class Profile(IllustrationSettings, VideoSettings):
                 defaults = {"vision": True, "image_model": XAI_IMAGE_MODEL}
                 return {**{k: v for k, v in defaults.items() if k not in data}, **data}
         return data
+
+
+class Transcript(ApiModel):
+    text: str
 
 
 class ProfileStore(ApiModel):
@@ -343,6 +349,10 @@ class WebStatus(ApiModel):
 
 class RenameChat(ApiModel):
     title: str = Field(min_length=1, max_length=100)
+
+
+class PinChat(ApiModel):
+    pinned: bool
 
 
 class StoryUpdate(ApiModel):

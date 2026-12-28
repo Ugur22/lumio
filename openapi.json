@@ -538,6 +538,11 @@
             ],
             "title": "Model"
           },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
           "profile_id": {
             "anyOf": [
               {
@@ -616,7 +621,8 @@
           "max_tokens",
           "profile_id",
           "model",
-          "context_window"
+          "context_window",
+          "pinned"
         ],
         "title": "Chat",
         "type": "object"
@@ -662,6 +668,11 @@
             "title": "Message Count",
             "type": "integer"
           },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -676,7 +687,8 @@
           "id",
           "title",
           "updated",
-          "message_count"
+          "message_count",
+          "pinned"
         ],
         "title": "ChatSummary",
         "type": "object"
@@ -2283,6 +2295,19 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PinChat": {
+        "properties": {
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned"
+        ],
+        "title": "PinChat",
+        "type": "object"
+      },
       "ProfileList": {
         "properties": {
           "active": {
@@ -3222,6 +3247,19 @@
           "user"
         ],
         "title": "TokenLogin",
+        "type": "object"
+      },
+      "Transcript": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Transcript",
         "type": "object"
       },
       "TrialStatus": {
@@ -4914,6 +4952,56 @@
         "summary": "Update Chat Model"
       }
     },
+    "/api/chats/{chat_id}/pin": {
+      "put": {
+        "operationId": "pin_chat_api_chats__chat_id__pin_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinChat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin Chat"
+      }
+    },
     "/api/chats/{chat_id}/scene": {
       "post": {
         "description": "Adds a priced proposal for a reply already in the chat. Its description comes from the scene writer, not the chat model.",
@@ -5723,6 +5811,25 @@
           }
         },
         "summary": "Activate Profile"
+      }
+    },
+    "/api/transcribe": {
+      "post": {
+        "description": "Takes the recording as the raw request body, with its audio type as Content-Type. Silence gives an empty text.",
+        "operationId": "transcribe_api_transcribe_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Transcribe"
       }
     },
     "/api/trial": {

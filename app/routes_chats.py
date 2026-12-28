@@ -28,6 +28,7 @@ from models import (
     ContextInfo,
     ImageRef,
     NewMessage,
+    PinChat,
     RenameChat,
     StoryUpdate,
     SummaryProposal,
@@ -90,6 +91,14 @@ def get_chat(chat_id: ChatId, user: CurrentUser):
 def rename_chat(chat_id: ChatId, body: RenameChat, user: CurrentUser):
     try:
         return runtime.db.rename(chat_id, body.title, owner=user.id)
+    except storage.ChatNotFound:
+        raise chat_gone()
+
+
+@router.put("/api/chats/{chat_id}/pin", response_model=Chat)
+def pin_chat(chat_id: ChatId, body: PinChat, user: CurrentUser):
+    try:
+        return runtime.db.set_pinned(chat_id, body.pinned, owner=user.id)
     except storage.ChatNotFound:
         raise chat_gone()
 

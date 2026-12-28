@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { MAX_IMAGES, type Attachment } from "../lib/images";
 import { clipLimitsLabel, DEFAULT_CLIP_LIMITS, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, SendIcon, StopIcon, VideoIcon } from "./icons";
-import { BottomSheet, Button, PressButton } from "./ui";
+import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
+import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
   "flex h-8 flex-none items-center justify-center rounded-lg border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -13,12 +13,12 @@ export const toolOff = "border-transparent text-muted hover:bg-bg hover:text-tex
 // Positioned against the (relative) toolbar rather than its own button, so every tip starts at the
 // card's left edge and stays inside a 400px viewport however wide the toggles above have grown.
 // has-[:focus-visible], not focus-within: a mouse click leaves focus on the button and would pin the tip open.
-export function Tip({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Tip({ id, title, align = "left", children }: { id: string; title: string; align?: "left" | "right"; children: ReactNode }) {
   return (
     <div
       id={id}
       role="tooltip"
-      className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 w-[min(16rem,calc(100vw-3.5rem))] rounded-xl border border-border bg-surface px-3 py-2.5 text-[12px] leading-snug text-text opacity-0 shadow-lift transition-opacity duration-150 motion-reduce:transition-none group-has-[:focus-visible]/tip:opacity-100 group-hover/tip:opacity-100"
+      className={`pointer-events-none absolute bottom-full ${align === "right" ? "right-0" : "left-0"} z-20 mb-2 w-[min(16rem,calc(100vw-3.5rem))] rounded-xl border border-border bg-surface px-3 py-2.5 text-[12px] leading-snug text-text opacity-0 shadow-lift transition-opacity duration-150 motion-reduce:transition-none group-has-[:focus-visible]/tip:opacity-100 group-hover/tip:opacity-100`}
     >
       <strong className="block text-[13px] font-semibold">{title}</strong>
       <span className="mt-0.5 block">{children}</span>
@@ -31,30 +31,6 @@ export const chip =
 
 export const phoneCircleBtn =
   "grid size-10 flex-none place-items-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
-const sendClass =
-  "grid flex-none place-items-center text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
-export function SendButton({ disabled, ready, phone, onStop }: { disabled: boolean; ready: boolean; phone: boolean; onStop: () => void }) {
-  const size = phone ? "size-10 rounded-full" : "size-9 rounded-xl";
-  if (disabled) {
-    return (
-      <PressButton type="button" aria-label="Stop" onClick={onStop} className={`${sendClass} ${size} bg-warn-bar shadow-soft`}>
-        <StopIcon />
-      </PressButton>
-    );
-  }
-  return (
-    <PressButton
-      type="submit"
-      aria-label="Send"
-      disabled={!ready}
-      className={`${sendClass} ${size} transition-[background-color,opacity] duration-200 motion-reduce:transition-none ${ready ? "bg-accent shadow-soft" : "bg-muted opacity-40"}`}
-    >
-      <SendIcon />
-    </PressButton>
-  );
-}
 
 export function PhoneChips({
   webOn,

@@ -6,8 +6,9 @@ import { animateKey, useVideoActions, videoSceneKey } from "../hooks/useVideoAct
 import { effectiveProfile } from "../lib/providers";
 import { isVideoEnabled } from "../lib/videos";
 import { sceneKey, useProposals } from "../store/proposals";
-import { ImageIcon, VideoIcon } from "./icons";
+import { ImageIcon, PencilIcon, SparklesIcon, VideoIcon } from "./icons";
 import { Button, fieldClass } from "./ui";
+import { cx, mediaActionChip } from "./ui/styles";
 
 function useImageProfile(chatId: string) {
   const { profile } = effectiveProfile(useProfiles().data, useChat(chatId).data?.profile_id);
@@ -44,15 +45,26 @@ interface RedoProps {
   editOf?: string;
   editSources?: string[];
   label?: string;
-  variant?: "link" | "secondary";
+  variant?: "link" | "secondary" | "none";
   className?: string;
 }
 
-export function RedoPicture({ chatId, seq, prompt, editOf, editSources, label = "Edit and redo", variant = "link", className = "mt-1 text-[13px]" }: RedoProps) {
+export function RedoPicture({ chatId, seq, prompt, editOf, editSources, label = "Edit and redo", variant = "none", className }: RedoProps) {
   const { busy, picture } = useProposalActions(chatId);
   const profile = useImageProfile(chatId);
   if (!profile) return null;
-  return <Button variant={variant} className={className} disabled={busy} onClick={() => void picture(seq, prompt, editOf, editSources)}>{label}</Button>;
+  const chip = variant === "none" && !className;
+  return (
+    <Button
+      variant={variant}
+      className={chip ? mediaActionChip : className}
+      disabled={busy}
+      onClick={() => void picture(seq, prompt, editOf, editSources)}
+    >
+      {chip && <PencilIcon width={13} height={13} />}
+      {label}
+    </Button>
+  );
 }
 
 export function MakeAfterPicture({ chatId, seq, imageId }: { chatId: string; seq: number; imageId: string }) {
@@ -66,7 +78,8 @@ export function MakeAfterPicture({ chatId, seq, imageId }: { chatId: string; seq
   if (!open) {
     return (
       <>
-        <Button variant="link" className="mt-1 text-[13px]" disabled={busy} onClick={() => setOpen(true)}>
+        <Button variant="none" className={mediaActionChip} disabled={busy} onClick={() => setOpen(true)}>
+          <SparklesIcon width={13} height={13} />
           Make an After
         </Button>
         {profile.image_only && error && <p role="alert" className="w-full text-xs text-warn-bar">{error}</p>}
@@ -148,15 +161,16 @@ export function AnimatePicture({ chatId, seq, imageId }: { chatId: string; seq: 
   return (
     <>
       <Button
-        variant="link"
-        className="mt-1 text-[13px]"
+        variant="none"
+        className={cx(mediaActionChip)}
         disabled={busy && !working}
         loading={Boolean(working)}
         onClick={() => void propose(seq, undefined, imageId)}
       >
+        {!working && <VideoIcon width={13} height={13} />}
         {working ? "Preparing animation…" : "Animate"}
       </Button>
-      {error && <p role="alert" className="text-xs text-warn-bar">{error}</p>}
+      {error && <p role="alert" className="w-full text-xs text-warn-bar">{error}</p>}
     </>
   );
 }
@@ -168,10 +182,11 @@ export function RedoVideo({ chatId, seq, prompt, sourceImages, sourceVideos }: {
   if (!profile) return null;
   return (
     <>
-      <Button variant="link" className="mt-1 text-[13px]" disabled={busy} onClick={() => void propose(seq, prompt, undefined, sourceVideos, sourceImages)}>
+      <Button variant="none" className={mediaActionChip} disabled={busy} onClick={() => void propose(seq, prompt, undefined, sourceVideos, sourceImages)}>
+        <PencilIcon width={13} height={13} />
         Edit and redo
       </Button>
-      {error && <p role="alert" className="text-xs text-warn-bar">{error}</p>}
+      {error && <p role="alert" className="w-full text-xs text-warn-bar">{error}</p>}
     </>
   );
 }

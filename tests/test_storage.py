@@ -423,3 +423,24 @@ def test_a_stale_save_does_not_block_other_chats(store):
 
     assert len(store.append_generated(other, [msg("user", "q"), msg("assistant", "a")]).messages) == 2
     other.release()
+
+
+def test_pinning_orders_pinned_chats_first_without_changing_updated(store):
+    older = store.create_chat(None, owner=OWNER)
+    newer = store.create_chat(None, owner=OWNER)
+    older_updated = older.updated
+
+    assert [c.id for c in store.list_chats(owner=OWNER)] == [newer.id, older.id]
+
+    pinned = store.set_pinned(older.id, True, owner=OWNER)
+    assert pinned.pinned is True
+    assert pinned.updated == older_updated
+    listed = store.list_chats(owner=OWNER)
+    assert [(c.id, c.pinned) for c in listed] == [(older.id, True), (newer.id, False)]
+
+    unpinned = store.set_pinned(older.id, False, owner=OWNER)
+    assert unpinned.pinned is False
+    assert [(c.id, c.pinned) for c in store.list_chats(owner=OWNER)] == [(newer.id, False), (older.id, False)]
+
+    with pytest.raises(storage.ChatNotFound):
+        store.set_pinned(older.id, True, owner="someone-else")

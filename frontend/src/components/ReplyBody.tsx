@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { imageUrl } from "../api";
 import { imageMetaText, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
@@ -8,12 +8,14 @@ import { FailedImageCard } from "./FailedImageCard";
 import { FailedVideoCard } from "./FailedVideoCard";
 import { AttachedImage } from "./AttachedImage";
 import { AttachedVideo } from "./AttachedVideo";
+import { ChevronDownIcon, ChevronUpIcon, GalleryIcon } from "./icons";
 import { IllustratingBox } from "./IllustratingBox";
 import { Markup } from "./Markup";
 import { AnimatePicture, MakeAfterPicture, RedoPicture, RedoVideo } from "./PictureScene";
 import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 import { ProposedVideoCard } from "./ProposedVideoCard";
 import { Button } from "./ui";
+import { cx, focusRing, mediaActionChip, mediaActionChipActive } from "./ui/styles";
 
 interface Props {
   content: string;
@@ -81,8 +83,12 @@ export function ReplyBody({
           return (
             <figure key={video.id} data-media-id={video.id} className="my-4 max-w-[62ch]">
               <AttachedVideo video={video} label={`Video ${vn}`} />
-              {video.prompt && <figcaption className="mt-1.5 break-words text-[13px] italic text-muted">{video.prompt}</figcaption>}
-              {video.prompt && chatId && seq !== undefined && <RedoVideo chatId={chatId} seq={seq} prompt={video.prompt} sourceImages={video.sourceImages} sourceVideos={video.sourceVideos} />}
+              {video.prompt && chatId && seq !== undefined && (
+                <div role="group" aria-label={`Video ${vn} actions`} className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
+                  <RedoVideo chatId={chatId} seq={seq} prompt={video.prompt} sourceImages={video.sourceImages} sourceVideos={video.sourceVideos} />
+                </div>
+              )}
+              {video.prompt && <PromptCaption prompt={video.prompt} />}
             </figure>
           );
         }
@@ -151,13 +157,17 @@ function IllustrationItem({
       ) : (
         <AttachedImage url={url} label={label} mediaId={id} />
       )}
-      {meta && <p className="mt-1.5 text-xs text-muted">{meta}</p>}
-      {prompt && <figcaption className="mt-1 break-words text-[13px] italic text-muted">{prompt}</figcaption>}
       {chatId && seq !== undefined && (
-        <div className="flex flex-wrap items-center gap-x-3">
+        <div role="group" aria-label={`${label} actions`} className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
           {prompt && <RedoPicture chatId={chatId} seq={seq} prompt={prompt} editOf={editOf ?? undefined} editSources={editSources} />}
           {canCompare && !defaultCompare && (
-            <Button variant="link" className="mt-1 text-[13px]" onClick={() => setComparing((v) => !v)}>
+            <Button
+              variant="none"
+              aria-pressed={comparing}
+              className={cx(mediaActionChip, comparing && mediaActionChipActive)}
+              onClick={() => setComparing((v) => !v)}
+            >
+              <GalleryIcon width={13} height={13} />
               {comparing ? "Hide comparison" : "Compare before/after"}
             </Button>
           )}
@@ -165,6 +175,72 @@ function IllustrationItem({
           <AnimatePicture chatId={chatId} seq={seq} imageId={id} />
         </div>
       )}
+      {meta && <p className="mt-2 text-xs text-muted">{meta}</p>}
+      {prompt && <PromptCaption prompt={prompt} />}
     </figure>
+  );
+}
+
+const LONG_PROMPT_CHARS = 180;
+
+// Clamps long prompts to 2 lines directly under the action bar so huge prompts never bury media controls or flood the thread.
+function PromptCaption({ prompt }: { prompt: string }) {
+  const promptId = useId();
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clamped, setClamped] = useState(
+    () => prompt.length > LONG_PROMPT_CHARS || prompt.split("\n").length > 2,
+  );
+
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+    const measure = () => {
+      if (el.clientHeight > 0) {
+        setClamped(el.scrollHeight > el.clientHeight + 1);
+      } else {
+        setClamped(prompt.length > LONG_PROMPT_CHARS || prompt.split("\n").length > 2);
+      }
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [prompt, expanded]);
+
+  return (
+    <figcaption className="mt-1.5">
+      <p
+        id={promptId}
+        ref={textRef}
+        className={cx(
+          "break-words text-[13px] leading-relaxed italic text-muted",
+          expanded ? "whitespace-pre-wrap" : "line-clamp-2",
+        )}
+      >
+        {prompt}
+      </p>
+      {(clamped || expanded) && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={promptId}
+          onClick={() => setExpanded((v) => !v)}
+          className={`mt-1 inline-flex min-h-7 items-center gap-1 rounded px-1 -ml-1 text-xs font-medium text-accent hover:underline ${focusRing}`}
+        >
+          {expanded ? (
+            <>
+              Show less
+              <ChevronUpIcon width={13} height={13} />
+            </>
+          ) : (
+            <>
+              Show full prompt
+              <ChevronDownIcon width={13} height={13} />
+            </>
+          )}
+        </button>
+      )}
+    </figcaption>
   );
 }

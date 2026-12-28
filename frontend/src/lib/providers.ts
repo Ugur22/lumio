@@ -53,6 +53,14 @@ export function effectiveProfile(
   };
 }
 
+// Voice input runs on an OpenAI key whichever provider the chat uses. Mirrors voice_profile in app/routes_voice.py.
+export const canTranscribe = (list: ProfileList | undefined): boolean =>
+  Boolean(
+    list?.profiles.some(
+      (p) => p.configured && p.needs_key && !p.managed && !p.video_only && /^https:\/\/api\.openai\.com(\/|$)/i.test(p.base_url),
+    ),
+  );
+
 // The trial's provider is the server's, so its stored name means nothing to the person using it.
 export const profileLabel = (p: Pick<Profile, "name" | "managed">): string => (p.managed ? "Free trial" : p.name);
 

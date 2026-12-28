@@ -32,7 +32,7 @@ from storage_accounts import (  # noqa: F401  re-exported: callers use storage.<
     SignupThrottled,
     UsernameTaken,
 )
-from storage_common import _ts
+from storage_common import PinsMixin, _ts, upgrade_pins
 from storage_visuals import VisualsMixin, message_visuals, upgrade_visuals
 from storage_invites import INVITES_TABLE, InvitesMixin, upgrade_invites
 from storage_trials import Trial, TrialCall, TrialExhausted, TrialFull, TrialsMixin  # noqa: F401  re-exported like the above
@@ -79,7 +79,8 @@ _SCHEMA = [
         model TEXT,
         context_window INTEGER,
         settings_rev INTEGER NOT NULL DEFAULT 0,
-        owner TEXT
+        owner TEXT,
+        pinned_at TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS messages (
         chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -216,7 +217,7 @@ class Lease:
             log.warning("Could not release the generation lease for chat %s; it expires on its own", self.chat_id)
 
 
-class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin):
+class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin):
     def __init__(self, path: Path, lease_ttl: float = LEASE_TTL, lease_beat: float = LEASE_BEAT, acquire_wait: float = 0.0):
         self.path = Path(path)
         # How long acquire() waits for a held lease before giving up: Stop followed by an instant resend
@@ -275,7 +276,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin):
                 conn.execute("ALTER TABLE chats ADD COLUMN owner TEXT")  # chats from before accounts stay NULL until claimed at startup
             self._upgrade_pools(conn)
             upgrade_invites(conn)
-            upgrade_visuals(conn)
+            upgrade_visuals(conn); upgrade_pins(conn)
             for statement in _INDEXES:
                 conn.execute(statement)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
@@ -341,8 +342,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin):
             frequency_penalty=row["frequency_penalty"],
             max_tokens=row["max_tokens"],
             profile_id=row["profile_id"],
-            model=row["model"],
-            context_window=row["context_window"],
+            model=row["model"], context_window=row["context_window"], pinned=bool(row["pinned_at"]),
         )
         return chat, row["settings_rev"]
 
@@ -357,11 +357,11 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin):
     def list_chats(self, *, owner: str) -> list[ChatSummary]:
         with self._read() as conn:
             rows = conn.execute(
-                "SELECT c.id, c.title, c.updated, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = c.id) AS n "
-                "FROM chats c WHERE c.owner=? ORDER BY c.updated DESC",
+                "SELECT c.id, c.title, c.updated, c.pinned_at, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = c.id) AS n "
+                "FROM chats c WHERE c.owner=? ORDER BY (c.pinned_at IS NOT NULL) DESC, c.pinned_at DESC, c.updated DESC",
                 (owner,),
             ).fetchall()
-        return [ChatSummary(id=r["id"], title=r["title"], updated=r["updated"], message_count=r["n"]) for r in rows]
+        return [ChatSummary(id=r["id"], title=r["title"], updated=r["updated"], message_count=r["n"], pinned=bool(r["pinned_at"])) for r in rows]
 
     # --- unscoped, internal ---------------------------------------------------------------------
     # Never reachable from a route. Callers: chat_migration (import's "already present" check, the read-back

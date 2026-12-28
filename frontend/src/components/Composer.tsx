@@ -15,12 +15,16 @@ import { ACCEPT_ATTR, type Attachment } from "../lib/images";
 import { DEFAULT_CLIP_LIMITS, detectVideoMediaType, VIDEO_ACCEPT_ATTR, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 import { useComposerAttachments } from "../hooks/useComposerAttachments";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useSpokenDraft } from "../hooks/useSpokenDraft";
+import { composerPlaceholder } from "../lib/composerPlaceholder";
 import { trialBanner } from "../lib/trial";
 import { PaperclipIcon, PlusIcon } from "./icons";
-import { AddSheet, ComposerHint, ComposerNotice, DropOverlay, PhoneChips, phoneCircleBtn, SendButton, Thumbs, TrialBannerView, VideoThumbs } from "./ComposerParts";
+import { AddSheet, ComposerHint, ComposerNotice, DropOverlay, PhoneChips, phoneCircleBtn, Thumbs, TrialBannerView, VideoThumbs } from "./ComposerParts";
 import { ComposerTools } from "./ComposerTools";
+import { SendButton } from "./SendButton";
 import type { TrialStatus } from "../types";
 import { PressButton } from "./ui";
+import { VoiceButton } from "./VoiceButton";
 
 export interface ComposerHandle {
   focus: () => void;
@@ -53,6 +57,9 @@ interface Props {
   onAddProvider?: () => void;
   // No provider to send to (the first-run onboarding is showing): nothing can be typed, attached or sent.
   locked?: boolean;
+  // Whether a saved OpenAI key can turn speech into text; the microphone only exists then.
+  voice?: boolean;
+  chatKey?: string;
   onSend: (
     text: string,
     attachments: Attachment[],
@@ -72,7 +79,7 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, voice = false, chatKey, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
@@ -135,7 +142,18 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   // Sending would only bounce off a 402, so the button says no before the request does.
   const ended = banner?.kind === "ended";
   const webOn = web && !plain;
-  const ready = (value.trim() !== "" || (!imageOnly && !videoOnly && attachments.length > 0)) && !disabled && !locked && !blocked && !ended && totalPreparing === 0;
+  const canSend = !disabled && !locked && !blocked && !ended && totalPreparing === 0;
+  const { recorder, speaking, sendQueued, finishAndSend } = useSpokenDraft({
+    chatKey, canSend, send: sendText, onNotice: setNotice,
+    readDraft: () => input.current?.value ?? "",
+    setDraft: (text) => {
+      caret.current = text.length;
+      setValue(text);
+      if (!phone) input.current?.focus(); // on a phone this would pop the keyboard open
+    },
+  });
+  const hasContent = (text: string) => text !== "" || (!imageOnly && !videoOnly && attachments.length > 0);
+  const ready = canSend && !sendQueued && (speaking || hasContent(value.trim()));
   const inList = /^\s*([-*]|\d+\.) +\S/.test(value.slice(value.lastIndexOf("\n") + 1));
   function openPicker() {
     if (locked) return;
@@ -150,8 +168,18 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
 
   function submit(e?: FormEvent) {
     e?.preventDefault();
-    const text = value.trim();
-    if ((!text && (imageOnly || videoOnly || attachments.length === 0)) || disabled || locked || blocked || ended || totalPreparing > 0) return;
+    if (!canSend) return;
+    if (speaking) {
+      finishAndSend();
+      return;
+    }
+    // Still waiting for the microphone: nothing was said yet, so only the draft goes out.
+    recorder.cancel();
+    sendText(value.trim());
+  }
+
+  function sendText(text: string) {
+    if (!hasContent(text)) return;
     const sending = attachments;
     const sendingVideos = videoAttachments;
     setValue("");
@@ -219,37 +247,14 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     void addFiles(files);
   }
 
-  const placeholder = locked
-    ? "Add a provider to start chatting"
-    : imageOnly
-      ? attachments.length > 1
-        ? "Describe what to make with these reference images…"
-        : attachments.length === 1
-          ? "Describe what to make with this reference image…"
-          : "Describe the picture you want…"
-      : videoOnly && (attachments.length > 0 || videoAttachments.length > 0)
-        ? attachments.length > 0 && videoAttachments.length > 0
-          ? "Describe the video to generate from these references…"
-          : videoAttachments.length > 1
-            ? "Describe how to use these reference videos…"
-            : videoAttachments.length === 1
-              ? "Describe how to use this reference video…"
-              : attachments.length > 1
-                ? "Describe the video to generate from these reference images…"
-                : "Describe how to animate or use this image…"
-        : videoAttachments.length > 1
-          ? "Describe how to use these reference videos…"
-          : videoAttachments.length === 1
-            ? "Describe how to use this reference video…"
-            : videoOnly
-              ? "Describe the video you want…"
-              : attachments.length > 0
-                ? "Ask something about the image…"
-                : webOn
-                  ? "Ask anything — Lumio will search the web first…"
-                  : "Write a message…";
+  const placeholder = composerPlaceholder({ locked, imageOnly, videoOnly, webOn, images: attachments.length, videos: videoAttachments.length });
 
-  const sendButton = <SendButton disabled={disabled} ready={ready} phone={phone} onStop={onStop} />;
+  const sendButton = (
+    <div className="flex flex-none items-center gap-1">
+      {voice && !locked && <VoiceButton phone={phone} recorder={recorder} />}
+      <SendButton disabled={disabled} ready={ready} phone={phone} onStop={onStop} />
+    </div>
+  );
 
   return (
     <form
