@@ -159,7 +159,7 @@ function AttachedImages({ urls, live, target }: { urls: string[]; live: boolean;
           <div key={url} className="flex flex-col items-end">
             <AttachedImage url={url} label={`Attached image ${i + 1}`} mediaId={storedId} />
             {target && imageId && (
-              <div className="flex flex-wrap items-center justify-end gap-x-3">
+              <div role="group" aria-label={`Attached image ${i + 1} actions`} className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5 empty:hidden">
                 <MakeAfterPicture chatId={target.chatId} seq={target.seq} imageId={imageId} />
                 <AnimatePicture chatId={target.chatId} seq={target.seq} imageId={imageId} />
               </div>

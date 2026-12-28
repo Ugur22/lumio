@@ -23,4 +23,9 @@ export const buttonVariants = {
   none: "",
 } as const;
 
+// Compact tactile chip for actions anchored directly beneath generated or attached media.
+export const mediaActionChip = `inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text shadow-soft transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50 max-[720px]:min-h-9 max-[720px]:px-3 ${focusRing}`;
+
+export const mediaActionChipActive = `border-accent/60 bg-accent/10 text-accent`;
+
 export type ButtonVariant = keyof typeof buttonVariants;

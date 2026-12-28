@@ -316,3 +316,49 @@ it("displays generation settings (model, aspect ratio, resolution tier, pixels, 
   expect(screen.getByText("Seedream 5.5 · Phone 9:16 · 1.5K · 1152×2048")).toBeTruthy();
   expect(screen.getByText("Seedream 5.5 · Wide 16:9 · HD 2K · 2816×1584 · 1 reference")).toBeTruthy();
 });
+
+it("docks image actions immediately below the image above long collapsible prompts", async () => {
+  const user = userEvent.setup();
+  mockFetch(() => json({ active: "s", profiles: [seedreamProfile] }));
+  const longPrompt =
+    "A richly detailed sunlit coastal lighthouse perched on basalt cliffs above rolling Atlantic waves at golden hour, warm tungsten lantern beam cutting through sea mist, shot on medium-format film with crisp foreground wildflowers and distant fishing boats on the horizon.";
+
+  renderWithClient(
+    <ReplyBody
+      chatId="c"
+      seq={1}
+      content={`[[img:${AFTER_ID}]]`}
+      illustrations={[{ id: AFTER_ID, url: `/api/chats/c/images/${AFTER_ID}`, prompt: longPrompt, editOf: BEFORE_ID }]}
+    />,
+  );
+
+  const img = screen.getByAltText("Illustration 1");
+  const actions = screen.getByRole("group", { name: "Illustration 1 actions" });
+  const promptEl = screen.getByText(longPrompt);
+
+  // Actions come directly after the image and before the prompt in DOM & tab order.
+  expect(img.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(actions.compareDocumentPosition(promptEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Long prompts clamp to 2 lines until expanded via the accessible toggle.
+  expect(promptEl.className).toContain("line-clamp-2");
+  const toggle = screen.getByRole("button", { name: "Show full prompt" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(toggle.getAttribute("aria-controls")).toBe(promptEl.id);
+
+  await user.click(toggle);
+  expect(promptEl.className).not.toContain("line-clamp-2");
+  expect(screen.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");
+
+  // Short prompts do not show an unnecessary expand toggle.
+  cleanup();
+  renderWithClient(
+    <ReplyBody
+      chatId="c"
+      seq={1}
+      content={`[[img:${BEFORE_ID}]]`}
+      illustrations={[{ id: BEFORE_ID, url: `/api/chats/c/images/${BEFORE_ID}`, prompt: "quiet room" }]}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Show full prompt" })).toBeNull();
+});

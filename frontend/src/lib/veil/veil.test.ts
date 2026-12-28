@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { blurLevels, paintCover, thawAt, veilShape } from "./blur";
 import { isBlank, pictureBox, revealSeconds } from "./scene";
+import {
+  isSpringSettled,
+  projectProgress,
+  shouldCommitReveal,
+  SLIDER_SPRING,
+  stepSpring,
+  VelocityTracker,
+} from "./slider";
 
 describe("veil", () => {
   it("is a window: open in the middle and full in the corners", () => {
@@ -38,5 +46,39 @@ describe("veil", () => {
     expect(alphas().every((a) => a === 255)).toBe(true);
     paintCover(levels, out, (x, y) => thawAt(Math.hypot(x, y), 2, 0.2));
     expect(alphas().every((a) => a === 0)).toBe(true);
+  });
+});
+
+describe("veil slider physics", () => {
+  it("projects momentum in the direction of travel", () => {
+    expect(projectProgress(0.5, 0)).toBeCloseTo(0.5);
+    expect(projectProgress(0.5, 2.0)).toBeGreaterThan(0.85);
+    expect(projectProgress(0.5, -2.0)).toBeLessThan(0.15);
+  });
+
+  it("commits past threshold or on a rightward flick, and cancels on pullback", () => {
+    expect(shouldCommitReveal(0.85, 0)).toBe(true);
+    expect(shouldCommitReveal(0.5, 0)).toBe(false);
+    expect(shouldCommitReveal(0.55, 2.0)).toBe(true);
+    expect(shouldCommitReveal(0.85, -1.5)).toBe(false);
+    expect(shouldCommitReveal(0.99, 0)).toBe(true);
+  });
+
+  it("converges critically damped spring to target without overshooting", () => {
+    let state = { value: 0.5, velocity: 0 };
+    for (let i = 0; i < 60; i++) {
+      state = stepSpring(state, 0, 1 / 60, SLIDER_SPRING);
+      expect(state.value).toBeGreaterThanOrEqual(-0.001);
+    }
+    expect(isSpringSettled(state, 0)).toBe(true);
+  });
+
+  it("tracks recent velocity and decays to zero after pausing", () => {
+    const tracker = new VelocityTracker();
+    tracker.reset(0, 0);
+    tracker.push(0.25, 50);
+    tracker.push(0.5, 100);
+    expect(tracker.velocity(110)).toBeCloseTo(5, 1);
+    expect(tracker.velocity(300)).toBe(0);
   });
 });

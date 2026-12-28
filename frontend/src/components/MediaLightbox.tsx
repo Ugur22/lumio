@@ -119,6 +119,11 @@ export function MediaLightbox({
         e.stopPropagation();
         if (expandedCaption) setExpandedCaption(false);
         else close();
+      } else if (
+        e.target instanceof HTMLElement &&
+        e.target.getAttribute("role") === "slider"
+      ) {
+        return;
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         goPrev();
