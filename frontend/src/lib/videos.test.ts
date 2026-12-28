@@ -9,12 +9,21 @@ import {
   SEEDANCE_PRO_MODEL,
   WAN3_MODEL,
   WAN3_PRIME_MODEL,
+  chatVideoBody,
+  durationBoundsFor,
+  effectiveVideoProvider,
+  supportsVideoReferences,
   videoAspectOf,
+  videoBody,
+  videoChanged,
+  videoDurationsFor,
+  videoForm,
   videoModelName,
   videoModelsFor,
   videoPrice,
   videoProviderOf,
 } from "./videos";
+import { beatapiProfile, happywanProfile, ownProfile } from "../test/helpers";
 
 describe("video helpers", () => {
   it("calculates prices matching backend rates", () => {
@@ -32,6 +41,35 @@ describe("video helpers", () => {
     expect(videoPrice(WAN3_MODEL, "1080p", 10)).toBe(2);
     expect(videoPrice(WAN3_MODEL, "720p", 45)).toBeNull();
     expect(videoPrice(WAN3_PRIME_MODEL, "480p", 10)).toBe(0.68);
+  });
+
+  it("prices and bounds the shared HappyWan ids by the provider passed", () => {
+    expect(videoPrice(HAPPYWAN_MODEL, "480p", 5, "beatapi")).toBe(0.1765);
+    expect(videoPrice(HAPPYWAN_MODEL, "720p", 45, "beatapi")).toBe(3.177);
+    expect(videoPrice(HAPPYWAN_PRIME_MODEL, "1080p", 7, "beatapi")).toBe(1.4826);
+    expect(videoPrice(HAPPYWAN_MODEL, "720p", 3, "beatapi")).toBeNull();
+    expect(videoPrice(WAN3_MODEL, "720p", 5, "beatapi")).toBeNull();
+    expect(videoPrice(HAPPYWAN_MODEL, "720p", 5, "alibaba")).toBe(0.5);
+    expect(videoPrice(HAPPYWAN_MODEL, "720p", 3)).toBe(0.3);
+    expect(durationBoundsFor(HAPPYWAN_MODEL, "beatapi")).toEqual({ min: 4, max: 45 });
+    expect(durationBoundsFor(HAPPYWAN_MODEL)).toEqual({ min: 2, max: 45 });
+    expect(videoDurationsFor(HAPPYWAN_MODEL, 20, "beatapi")).toEqual([5, 10, 15, 20, 30]);
+    expect(videoModelsFor("beatapi").map((m) => m.value)).toEqual([HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL]);
+  });
+
+  it("recognises BeatAPI profiles and builds their request bodies", () => {
+    expect(effectiveVideoProvider(beatapiProfile)).toBe("beatapi");
+    expect(supportsVideoReferences(beatapiProfile)).toBe(true);
+    expect(supportsVideoReferences(happywanProfile)).toBe(false);
+
+    const form = { ...videoForm(null, "beatapi"), duration: "2", workspace: "left-over", beatapiKey: " stub " };
+    expect(form.model).toBe(HAPPYWAN_MODEL);
+    expect(videoBody(form)).toMatchObject({ video_provider: "beatapi", video_duration: 4, video_workspace: "" });
+    expect(chatVideoBody(form, false)).toMatchObject({ video_provider: "beatapi", beatapi_key: "stub", video_workspace: "" });
+    expect(chatVideoBody({ ...form, keyFrom: "ba" }, false)).not.toHaveProperty("beatapi_key");
+    expect(videoChanged(videoForm(beatapiProfile), beatapiProfile)).toBe(false);
+    expect(videoChanged({ ...videoForm(beatapiProfile), beatapiKey: "new" }, beatapiProfile)).toBe(true);
+    expect(videoChanged(videoForm(null, "beatapi"), ownProfile)).toBe(true);
   });
 
   it("formats model names, providers, and aspect ratios", () => {
@@ -66,7 +104,7 @@ describe("video helpers", () => {
       null,
       [{ id: vid, url: `/api/chats/x/videos/${vid}`, prompt: "harbor" }],
       [{ id: fid, profile_id: "v", prompt: "blocked", status: 502, detail: "no" }],
-      [{ id: pid, profile_id: "v", prompt: "sunset", model: SEEDANCE_FLASH_MODEL, resolution: "720p", ratio: "16:9", duration: 5, audio: true, price: 0.45, source_image: null, source_images: [], source_videos: [], note: null, max_chars: 5000 }],
+      [{ id: pid, profile_id: "v", prompt: "sunset", provider: null, model: SEEDANCE_FLASH_MODEL, resolution: "720p", ratio: "16:9", duration: 5, audio: true, price: 0.45, source_image: null, source_images: [], source_videos: [], note: null, max_chars: 5000 }],
     );
     expect(segments.map((s) => s.kind)).toEqual(["text", "video", "proposed_video", "failed_video"]);
     expect(copyText(content)).toBe("Intro");

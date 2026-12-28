@@ -66,6 +66,10 @@ def alibaba_account(user: UserView, profile_id: str) -> str:
     return f"{profile_account(user, profile_id)}:alibaba"
 
 
+def beatapi_account(user: UserView, profile_id: str) -> str:
+    return f"{profile_account(user, profile_id)}:beatapi"
+
+
 def tavily_account(user: UserView) -> str:
     if is_local(user):
         return secret_store.TAVILY_ACCOUNT
@@ -168,6 +172,9 @@ def _migrate_global_to_user(settings: Settings, admin: UserView) -> list[str]:
         old_ali = alibaba_account(LOCAL_USER, p.id)
         if ali_key := secret_store.get_key(old_ali):
             secrets[alibaba_account(admin, p.id)] = (ali_key, old_ali)
+        old_beat = beatapi_account(LOCAL_USER, p.id)
+        if beat_key := secret_store.get_key(old_beat):
+            secrets[beatapi_account(admin, p.id)] = (beat_key, old_beat)
     tavily = secret_store.get_key(secret_store.TAVILY_ACCOUNT)
     if tavily:
         secrets[tavily_account(admin)] = (tavily, secret_store.TAVILY_ACCOUNT)

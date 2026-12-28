@@ -778,6 +778,19 @@
             ],
             "title": "Base Url"
           },
+          "beatapi_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beatapi Key"
+          },
           "context_window": {
             "anyOf": [
               {
@@ -991,7 +1004,8 @@
             "enum": [
               "none",
               "modelark",
-              "alibaba"
+              "alibaba",
+              "beatapi"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -1967,6 +1981,19 @@
             "title": "Base Url",
             "type": "string"
           },
+          "beatapi_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beatapi Key"
+          },
           "context_window": {
             "anyOf": [
               {
@@ -2181,7 +2208,8 @@
             "enum": [
               "none",
               "modelark",
-              "alibaba"
+              "alibaba",
+              "beatapi"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -2293,6 +2321,11 @@
           "base_url": {
             "title": "Base Url",
             "type": "string"
+          },
+          "beatapi_configured": {
+            "default": false,
+            "title": "Beatapi Configured",
+            "type": "boolean"
           },
           "configured": {
             "title": "Configured",
@@ -2547,7 +2580,8 @@
             "enum": [
               "none",
               "modelark",
-              "alibaba"
+              "alibaba",
+              "beatapi"
             ],
             "title": "Video Provider",
             "type": "string"
@@ -2618,6 +2652,7 @@
           "video_only",
           "modelark_configured",
           "alibaba_configured",
+          "beatapi_configured",
           "image_warning",
           "configured",
           "last4",
@@ -2744,7 +2779,7 @@
         "type": "object"
       },
       "ProposedVideo": {
-        "description": "A video prompt waiting for the user to confirm parameters and estimated price before calling ModelArk.",
+        "description": "A video prompt waiting for the user to confirm parameters and estimated price before calling the provider.",
         "properties": {
           "audio": {
             "default": true,
@@ -2812,6 +2847,23 @@
             "title": "Prompt",
             "type": "string"
           },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "modelark",
+                  "alibaba",
+                  "beatapi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
           "ratio": {
             "default": "16:9",
             "enum": [
@@ -2866,6 +2918,7 @@
         "required": [
           "id",
           "profile_id",
+          "provider",
           "prompt",
           "model",
           "resolution",

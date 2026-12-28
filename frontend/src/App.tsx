@@ -29,7 +29,8 @@ import { APP_NAME } from "./lib/brand";
 import type { Attachment } from "./lib/images";
 import type { VideoAttachment } from "./lib/videoUploads";
 import { effectiveProfile } from "./lib/providers";
-import { isVideoEnabled, supportsVideoReferences } from "./lib/videos";
+import { effectiveVideoProvider, isVideoEnabled, supportsVideoReferences } from "./lib/videos";
+import { referenceClipLimits } from "./lib/videoUploads";
 import { pinChatToBottom } from "./lib/scrollMemory";
 import { isManaged, sendBlocked } from "./lib/trial";
 import { readyLabelFor, useNotifications } from "./store/notifications";
@@ -114,14 +115,6 @@ export function App() {
   const setChatModel = useSetChatModel();
   const messages = useMemo(() => (currentId ? (chat.data?.messages ?? []) : []), [currentId, chat.data?.messages]);
   const media = useChatMediaViewer(currentId, messages);
-  const { openFromChat, setGalleryOpen } = media;
-  const chatMediaActions = useMemo(
-    () => ({
-      openMedia: openFromChat,
-      openGallery: () => setGalleryOpen(true),
-    }),
-    [openFromChat, setGalleryOpen],
-  );
 
   const select = (id: string | null) => {
     const store = useStream.getState();
@@ -326,7 +319,7 @@ export function App() {
             Failed: {loadError.message}
           </div>
         )}
-        <ChatMediaContext.Provider value={chatMediaActions}>
+        <ChatMediaContext.Provider value={media.chatActions}>
           <CodeActionsContext.Provider value={{ askAboutRun: (text) => onSend(text, [], false, false), busy: sending }}>
             <MessageList
               messages={messages}
@@ -362,6 +355,7 @@ export function App() {
             illustrationToggle={illustrationToggle}
             canVideo={Boolean(!managed && !mediaOnly && isVideoEnabled(activeProfile))}
             canAttachVideo={canAttachVideo}
+            videoLimits={referenceClipLimits(effectiveVideoProvider(activeProfile))}
             videoToggle={videoToggle}
             managed={managed}
             imageOnly={imageOnly}

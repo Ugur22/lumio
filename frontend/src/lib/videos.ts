@@ -9,9 +9,11 @@ export const HAPPYWAN_PRIME_MODEL: VideoModel = "happywan-prime";
 export const WAN3_MODEL: VideoModel = "wan3.0-video";
 export const WAN3_PRIME_MODEL: VideoModel = "wan3.0-video-prime";
 
+export type ActiveVideoProvider = Exclude<VideoProvider, "none">;
+
 export interface VideoModelInfo {
   value: VideoModel;
-  provider: Exclude<VideoProvider, "none">;
+  provider: ActiveVideoProvider;
   label: string;
   shortLabel: string;
   note: string;
@@ -28,6 +30,9 @@ export const VIDEO_MODELS: VideoModelInfo[] = [
   { value: HAPPYWAN_PRIME_MODEL, provider: "alibaba", label: "HappyWan Prime", shortLabel: "HappyWan Prime", note: "Accelerated HappyWan up to 45s (480p–1080p)", minDuration: 2, maxDuration: 45 },
   { value: WAN3_MODEL, provider: "alibaba", label: "Wan 3.0", shortLabel: "Wan 3.0", note: "All-in-one video model up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
   { value: WAN3_PRIME_MODEL, provider: "alibaba", label: "Wan 3.0 Prime", shortLabel: "Wan 3.0 Prime", note: "Accelerated Wan 3.0 up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
+  // BeatAPI sells the same HappyWan ids, so these stay after Alibaba's: a lookup without a provider must find Alibaba first.
+  { value: HAPPYWAN_MODEL, provider: "beatapi", label: "HappyWan", shortLabel: "HappyWan", note: "Multi-shot stories up to 45s (480p–1080p)", minDuration: 4, maxDuration: 45 },
+  { value: HAPPYWAN_PRIME_MODEL, provider: "beatapi", label: "HappyWan Prime", shortLabel: "HappyWan Prime", note: "Faster turnaround up to 45s (480p–1080p)", minDuration: 4, maxDuration: 45 },
 ];
 
 export const RESOLUTIONS_FOR: Record<VideoModel, VideoResolution[]> = {
@@ -80,53 +85,73 @@ const RATES_PER_SEC: Record<string, number> = {
   [`${WAN3_PRIME_MODEL}:1080p`]: 0.28,
 };
 
-export function videoProviderOf(model: string | null | undefined): Exclude<VideoProvider, "none"> {
+const BEATAPI_RATES_PER_SEC: Record<string, number> = {
+  [`${HAPPYWAN_MODEL}:480p`]: 0.0353,
+  [`${HAPPYWAN_MODEL}:720p`]: 0.0706,
+  [`${HAPPYWAN_MODEL}:1080p`]: 0.1412,
+  [`${HAPPYWAN_PRIME_MODEL}:480p`]: 0.0529,
+  [`${HAPPYWAN_PRIME_MODEL}:720p`]: 0.1059,
+  [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.2118,
+};
+
+export function videoProviderOf(model: string | null | undefined): ActiveVideoProvider {
   return VIDEO_MODELS.find((m) => m.value === model)?.provider ?? "modelark";
 }
 
-export function videoModelsFor(provider: Exclude<VideoProvider, "none">): VideoModelInfo[] {
+export function videoModelsFor(provider: ActiveVideoProvider): VideoModelInfo[] {
   return VIDEO_MODELS.filter((m) => m.provider === provider);
 }
 
 export function defaultVideoModel(provider: VideoProvider): VideoModel {
-  return provider === "alibaba" ? HAPPYWAN_MODEL : SEEDANCE_FLASH_MODEL;
+  return provider === "alibaba" || provider === "beatapi" ? HAPPYWAN_MODEL : SEEDANCE_FLASH_MODEL;
 }
 
-export function durationBoundsFor(model: VideoModel): { min: number; max: number } {
-  const info = VIDEO_MODELS.find((m) => m.value === model);
+export function durationBoundsFor(model: VideoModel, provider?: ActiveVideoProvider): { min: number; max: number } {
+  const info = VIDEO_MODELS.find((m) => m.value === model && (!provider || m.provider === provider));
   return info ? { min: info.minDuration, max: info.maxDuration } : { min: MIN_VIDEO_DURATION, max: MAX_VIDEO_DURATION };
 }
 
-export function videoDurationsFor(model: VideoModel, current?: number): number[] {
-  const base = durationBoundsFor(model).max >= 45 ? [5, 10, 15, 30] : [5, 10, 15];
+export function videoDurationsFor(model: VideoModel, current?: number, provider?: ActiveVideoProvider): number[] {
+  const base = durationBoundsFor(model, provider).max >= 45 ? [5, 10, 15, 30] : [5, 10, 15];
   if (current !== undefined && !base.includes(current)) {
     return [...base, current].sort((a, b) => a - b);
   }
   return base;
 }
 
+const isProvider = (value: VideoProvider): value is ActiveVideoProvider => value !== "none";
+
 export function isVideoEnabled(profile: Pick<Profile, "video_only" | "video_provider"> | null | undefined): boolean {
-  return Boolean(profile && (profile.video_only || profile.video_provider === "modelark" || profile.video_provider === "alibaba"));
+  return Boolean(profile && (profile.video_only || isProvider(profile.video_provider)));
 }
 
 export function effectiveVideoProvider(profile: Pick<Profile, "video_only" | "video_provider" | "video_model"> | null | undefined): VideoProvider {
   if (!profile) return "none";
-  if (profile.video_provider === "modelark" || profile.video_provider === "alibaba") return profile.video_provider;
+  if (isProvider(profile.video_provider)) return profile.video_provider;
   if (profile.video_only) return videoProviderOf(profile.video_model);
   return "none";
 }
 
 export function supportsVideoReferences(profile: Profile | null | undefined): boolean {
-  return Boolean(profile && !profile.managed && effectiveVideoProvider(profile) === "modelark");
+  const provider = effectiveVideoProvider(profile);
+  return Boolean(profile && !profile.managed && (provider === "modelark" || provider === "beatapi"));
 }
 
 export function videoProviderLabel(provider: VideoProvider): string {
+  if (provider === "beatapi") return "BeatAPI";
   return provider === "alibaba" ? "Alibaba (Frankfurt)" : "ModelArk";
 }
 
-export function videoPrice(model: VideoModel, resolution: VideoResolution, duration: number): number | null {
-  const rate = RATES_PER_SEC[`${model}:${resolution}`];
-  const { min, max } = durationBoundsFor(model);
+// Whether a chat or video profile can borrow this profile's saved key for the provider.
+export function canShareVideoKey(profile: Profile, provider: ActiveVideoProvider): boolean {
+  if (provider === "modelark" && profile.image_only) return true;
+  return profile.video_only && effectiveVideoProvider(profile) === provider && !profile.video_key_profile;
+}
+
+export function videoPrice(model: VideoModel, resolution: VideoResolution, duration: number, provider?: ActiveVideoProvider): number | null {
+  const rates = provider === "beatapi" ? BEATAPI_RATES_PER_SEC : RATES_PER_SEC;
+  const rate = rates[`${model}:${resolution}`];
+  const { min, max } = durationBoundsFor(model, provider);
   if (rate === undefined || duration < min || duration > max) return null;
   return Math.round(rate * duration * 10000) / 10000;
 }
@@ -140,7 +165,7 @@ export function videoAspectOf(ratio: string | null | undefined): string {
   return match && Number(match[1]) && Number(match[2]) ? `${match[1]} / ${match[2]}` : "16 / 9";
 }
 
-export function videoForm(profile: Profile | null, presetProvider?: Exclude<VideoProvider, "none">) {
+export function videoForm(profile: Profile | null, presetProvider?: ActiveVideoProvider) {
   const provider: VideoProvider = profile ? effectiveVideoProvider(profile) : (presetProvider ?? "none");
   const fallback = defaultVideoModel(provider);
   const valid = provider === "none" ? VIDEO_MODELS : videoModelsFor(provider);
@@ -158,30 +183,34 @@ export function videoForm(profile: Profile | null, presetProvider?: Exclude<Vide
     workspace: profile?.video_workspace ?? "",
     arkKey: "",
     alibabaKey: "",
+    beatapiKey: "",
   };
 }
 
 export type VideoForm = ReturnType<typeof videoForm>;
 
-function clampDuration(model: VideoModel, raw: string): number {
-  const { min, max } = durationBoundsFor(model);
+function clampDuration(model: VideoModel, raw: string, provider: ActiveVideoProvider): number {
+  const { min, max } = durationBoundsFor(model, provider);
   return Math.min(max, Math.max(min, Math.round(Number(raw) || 5)));
 }
 
-export function videoBody(form: VideoForm) {
-  const provider: Exclude<VideoProvider, "none"> = form.provider === "alibaba" ? "alibaba" : "modelark";
-  const model = videoProviderOf(form.model) === provider ? form.model : defaultVideoModel(provider);
-  const duration = clampDuration(model, form.duration);
-  const resolution = RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : "720p";
+function videoParams(form: VideoForm, provider: ActiveVideoProvider) {
+  const model = videoModelsFor(provider).some((m) => m.value === form.model) ? form.model : defaultVideoModel(provider);
   return {
     video_provider: provider,
     video_model: model,
-    video_resolution: resolution,
+    video_resolution: RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : ("720p" as const),
     video_ratio: form.ratio,
-    video_duration: duration,
+    video_duration: clampDuration(model, form.duration, provider),
     video_audio: form.audio,
-    video_key_profile: form.keyFrom,
     video_workspace: provider === "alibaba" ? form.workspace.trim() : "",
+  };
+}
+
+export function videoBody(form: VideoForm) {
+  return {
+    ...videoParams(form, form.provider === "none" ? "modelark" : form.provider),
+    video_key_profile: form.keyFrom,
     image_budget: Number(form.budget) || 0,
     image_confirm: form.confirm,
   } satisfies Partial<NewProfileBody>;
@@ -192,21 +221,13 @@ export function chatVideoBody(form: VideoForm, reuseIllustrateArk: boolean) {
     return { video_provider: "none" as const, video_key_profile: "", video_workspace: "" } satisfies Partial<NewProfileBody>;
   }
   const provider = form.provider;
-  const model = videoProviderOf(form.model) === provider ? form.model : defaultVideoModel(provider);
-  const duration = clampDuration(model, form.duration);
-  const resolution = RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : "720p";
   const keyFrom = provider === "modelark" && reuseIllustrateArk ? "" : form.keyFrom;
   return {
-    video_provider: provider,
-    video_model: model,
-    video_resolution: resolution,
-    video_ratio: form.ratio,
-    video_duration: duration,
-    video_audio: form.audio,
+    ...videoParams(form, provider),
     video_key_profile: keyFrom,
-    video_workspace: provider === "alibaba" ? form.workspace.trim() : "",
     ...(provider === "modelark" && !reuseIllustrateArk && !keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
     ...(provider === "alibaba" && !keyFrom && form.alibabaKey.trim() && { alibaba_key: form.alibabaKey.trim() }),
+    ...(provider === "beatapi" && !keyFrom && form.beatapiKey.trim() && { beatapi_key: form.beatapiKey.trim() }),
   } satisfies Partial<NewProfileBody>;
 }
 
@@ -217,6 +238,7 @@ export function videoChanged(form: VideoForm, profile: Profile): boolean {
   return (
     form.arkKey.trim() !== "" ||
     form.alibabaKey.trim() !== "" ||
+    form.beatapiKey.trim() !== "" ||
     form.workspace.trim() !== (profile.video_workspace ?? "") ||
     form.model !== (profile.video_model ?? defaultVideoModel(form.provider)) ||
     form.resolution !== profile.video_resolution ||

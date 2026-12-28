@@ -6,6 +6,8 @@ import {
   MAX_VIDEO_BYTES,
   prepareVideo,
   rejectVideoReason,
+  clipLimitsLabel,
+  referenceClipLimits,
 } from "./videoUploads";
 
 const makeFile = (type: string, name = "clip.mp4", size?: number) => {
@@ -114,5 +116,12 @@ describe("prepareVideo", () => {
 
     await expect(prepareVideo(makeFile("video/mp4", "too-short.mp4"))).rejects.toThrow("between 2 and 30 seconds");
     expect(revokeObjectURLMock).toHaveBeenCalledWith("blob:short");
+  });
+});
+
+describe("referenceClipLimits", () => {
+  it("allows longer clips with a combined cap on BeatAPI only", () => {
+    expect(clipLimitsLabel(referenceClipLimits("modelark"))).toBe("2–30s");
+    expect(clipLimitsLabel(referenceClipLimits("beatapi"))).toBe("2–45s each, 45s total");
   });
 });

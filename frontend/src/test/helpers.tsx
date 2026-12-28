@@ -77,6 +77,7 @@ export const ownProfile = {
   profile_image_model: null,
   modelark_configured: false,
   alibaba_configured: false,
+  beatapi_configured: false,
   image_size: "1024x1024",
   image_budget: 0,
   image_confirm: true,
@@ -95,6 +96,9 @@ export const seedanceProfile = { ...ownProfile, id: "v", name: "Seedance 2.6", b
   video_only: true, video_provider: "modelark", video_model: SEEDANCE_FLASH_MODEL, modelark_configured: true, last4: "5678" } satisfies Profile;
 export const happywanProfile = { ...ownProfile, id: "hw", name: "HappyWan", base_url: "https://ws-eu1.eu-central-1.maas.aliyuncs.com", model: HAPPYWAN_MODEL,
   video_only: true, video_provider: "alibaba", video_model: HAPPYWAN_MODEL, video_workspace: "ws-eu1", alibaba_configured: true, last4: "4321" } satisfies Profile;
+
+export const beatapiProfile = { ...ownProfile, id: "ba", name: "BeatAPI HappyWan", base_url: "https://api.beatapi.io", model: HAPPYWAN_MODEL,
+  video_only: true, video_provider: "beatapi", video_model: HAPPYWAN_MODEL, beatapi_configured: true, last4: "beat" } satisfies Profile;
 
 export function bodyOf(fn: ReturnType<typeof mockFetch>, path: string): Record<string, unknown> | undefined {
   const call = fn.mock.calls.find(([url]) => String(url) === path);

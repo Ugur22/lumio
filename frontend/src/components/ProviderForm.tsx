@@ -3,7 +3,7 @@ import { DialogTitle, Field, Label } from "@headlessui/react";
 import { shouldAutoFetch } from "../lib/modelOptions";
 import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { detectPreset, hostOf, illustrationBody, illustrationChanged, illustrationForm, keyLabel, PRESETS, presetById, presetName } from "../lib/providers";
-import { chatVideoBody, effectiveVideoProvider, videoBody, videoChanged, videoForm } from "../lib/videos";
+import { canShareVideoKey, chatVideoBody, videoBody, videoChanged, videoForm, videoProviderLabel } from "../lib/videos";
 import type { ModelsResult, Profile } from "../types";
 import { CheckIcon, RefreshIcon, TrashIcon } from "./icons";
 import { IllustrationFields, ImageOnlyFields } from "./IllustrationFields";
@@ -14,6 +14,13 @@ import { Button, CheckboxField, ConfirmDialog, PressButton, Select, TextField, f
 type Notice = { kind: "ok" | "error"; text: string } | null;
 
 const MIN_WINDOW = 1000;
+
+// Label and placeholder of the key field on an images-only or videos-only profile.
+const MEDIA_KEY_FIELDS = {
+  modelark: ["ModelArk API key", "Paste your BytePlus API key"],
+  alibaba: ["Alibaba Cloud API key", "Paste your Frankfurt Model Studio API key"],
+  beatapi: ["BeatAPI API key", "Paste your BeatAPI API key"],
+} as const;
 
 export function ProviderForm({ profile, onDone }: { profile: Profile | null; onDone: () => void }) {
   const actions = useProfileActions();
@@ -169,18 +176,13 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
 
   const profiles = useProfiles().data?.profiles ?? [];
   const sharedKey = profiles.some((p) => p.image_only && p.id === images.keyFrom);
-  const isAlibabaVideo = video.provider === "alibaba";
-  const videoSharedKey = profiles.some(
-    (p) =>
-      p.id !== profile?.id &&
-      p.id === video.keyFrom &&
-      (isAlibabaVideo
-        ? p.video_only && effectiveVideoProvider(p) === "alibaba" && !p.video_key_profile
-        : p.image_only || (p.video_only && effectiveVideoProvider(p) === "modelark" && !p.video_key_profile)),
-  );
+  const videoProvider = video.provider === "none" ? "modelark" : video.provider;
+  const isAlibabaVideo = videoProvider === "alibaba";
+  const videoSharedKey = profiles.some((p) => p.id !== profile?.id && p.id === video.keyFrom && canShareVideoKey(p, videoProvider));
   const borrowers = profiles.filter((p) => profile && ((p.image_provider === "modelark" && p.image_key_profile === profile.id) || p.video_key_profile === profile.id)).map((p) => p.name);
   const ownArkSaved = Boolean(profile?.modelark_configured && !profile.image_key_profile && !profile.video_key_profile);
   const ownAlibabaSaved = Boolean(profile?.alibaba_configured && !profile.video_key_profile);
+  const ownBeatapiSaved = Boolean(profile?.beatapi_configured && !profile.video_key_profile);
   const workspaceReady = !isAlibabaVideo || videoSharedKey || Boolean(video.workspace.trim());
   const imageArkReady = !direct || imageOnly || sharedKey || Boolean(arkKey.trim()) || ownArkSaved;
   const chatVideoReady =
@@ -188,11 +190,14 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
       ? true
       : isAlibabaVideo
         ? workspaceReady && (videoSharedKey || Boolean(video.alibabaKey.trim()) || ownAlibabaSaved)
-        : direct || videoSharedKey || Boolean(video.arkKey.trim()) || ownArkSaved;
+        : videoProvider === "beatapi"
+          ? videoSharedKey || Boolean(video.beatapiKey.trim()) || ownBeatapiSaved
+          : direct || videoSharedKey || Boolean(video.arkKey.trim()) || ownArkSaved;
   const arkReady = videoOnly ? (workspaceReady && (videoSharedKey || Boolean(key.trim()) || Boolean(profile?.configured && !profile.video_key_profile))) : (imageArkReady && chatVideoReady);
   const canSave = arkReady && !busy && changed && windowValid && name.trim() && baseUrl.trim() && model.trim() && (editing || !needsKey || (videoOnly && videoSharedKey) || key.trim());
-  const mediaKeyLabel = videoOnly && isAlibabaVideo ? "Alibaba Cloud API key" : "ModelArk API key";
-  const mediaKeyPlaceholder = videoOnly && isAlibabaVideo ? "Paste your Frankfurt Model Studio API key" : "Paste your BytePlus API key";
+  const [mediaKeyLabel, mediaKeyPlaceholder] = MEDIA_KEY_FIELDS[videoOnly ? videoProvider : "modelark"];
+  // Which key borrowers lose: an Alibaba or BeatAPI video profile only ever lends a video key.
+  const lentKey = videoOnly && videoProvider !== "modelark" ? `${videoProviderLabel(videoProvider)} key to make videos` : "ModelArk key to make pictures";
 
   return (
     <>
@@ -330,7 +335,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
               error={notice?.kind === "error" && notice.text.startsWith("Image model") ? notice.text : undefined} />
 
             <ChatVideoFields form={video} onChange={setVideo} excludeProfileId={profile?.id}
-              illustrateUsesModelArk={direct} configured={ownArkSaved} alibabaConfigured={ownAlibabaSaved} />
+              illustrateUsesModelArk={direct} configured={ownArkSaved} alibabaConfigured={ownAlibabaSaved} beatapiConfigured={ownBeatapiSaved} />
 
             <CheckboxField
               label="Can read images"
@@ -362,7 +367,7 @@ export function ProviderForm({ profile, onDone }: { profile: Profile | null; onD
       <ConfirmDialog
         open={confirmRemove}
         title={`Remove ${profile?.name ?? "provider"}?`}
-        description={`This also deletes its saved API keys from ${profile?.key_store === "file" ? "the server" : "your keychain"}.${borrowers.length ? ` ${borrowers.join(" and ")} will need another ModelArk key to make pictures.` : ""}`}
+        description={`This also deletes its saved API keys from ${profile?.key_store === "file" ? "the server" : "your keychain"}.${borrowers.length ? ` ${borrowers.join(" and ")} will need another ${lentKey}.` : ""}`}
         confirmLabel="Remove"
         danger
         onConfirm={onDelete}

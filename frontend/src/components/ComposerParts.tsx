@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { MAX_IMAGES, type Attachment } from "../lib/images";
-import type { VideoAttachment } from "../lib/videoUploads";
+import { clipLimitsLabel, DEFAULT_CLIP_LIMITS, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
 import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, SendIcon, StopIcon, VideoIcon } from "./icons";
 import { BottomSheet, Button, PressButton } from "./ui";
@@ -115,7 +115,7 @@ export function ComposerNotice({
       : blockedImages
         ? `${name} can't read images. Remove them below or switch to a vision-capable provider.`
         : !canAttachVideo
-          ? `${name} doesn't support reference videos. Remove them below or switch to a ModelArk Seedance provider.`
+          ? `${name} doesn't support reference videos. Remove them below or switch to a ModelArk Seedance or BeatAPI provider.`
           : "Turn Video on to send reference videos, or remove them below.";
   return (
     <p role="status" className="mb-2 rounded-xl bg-warn-bg px-3 py-2 text-[13px] text-warn-bar">
@@ -331,6 +331,7 @@ interface SheetProps {
   video?: boolean;
   canVideo?: boolean;
   canAttachVideo?: boolean;
+  videoLimits?: ReferenceClipLimits;
   // Closes the sheet and opens the picker; only called when the provider reads images.
   onAttach: () => void;
   onAttachVideo?: () => void;
@@ -339,7 +340,7 @@ interface SheetProps {
   onVideo?: () => void;
 }
 
-export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, canAttachVideo = false, onAttach, onAttachVideo, onWeb, onIllustrate, onVideo }: SheetProps) {
+export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, onAttach, onAttachVideo, onWeb, onIllustrate, onVideo }: SheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Add to message" eyebrow>
       <ul className="flex flex-col">
@@ -359,7 +360,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
           <li>
             <button type="button" onClick={onAttachVideo} className={sheetRow}>
               <VideoIcon width={24} height={24} className="flex-none text-muted" />
-              <SheetText title="Attach reference videos" hint="Up to 5 MP4/MOV clips (2–30s) for Seedance." />
+              <SheetText title="Attach reference videos" hint={`Up to 5 MP4/MOV clips (${clipLimitsLabel(videoLimits)}).`} />
             </button>
           </li>
         )}
@@ -383,7 +384,7 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
           <li>
             <button type="button" aria-pressed={video} onClick={onVideo} className={`${sheetRow} group/row`}>
               <VideoIcon width={24} height={24} className="flex-none text-muted" />
-              <SheetText title="Create videos" hint="Writes Seedance prompts when you ask for a video." />
+              <SheetText title="Create videos" hint="Writes video prompts when you ask for a video." />
               <span aria-hidden="true" className={sw} />
             </button>
           </li>

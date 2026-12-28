@@ -121,6 +121,7 @@ it("shows image preview and animation heading on ProposedVideoCard when source_i
   const offer: ProposedVideo = {
     id: offerId,
     profile_id: "abl",
+    provider: null,
     prompt: "Waves crash slowly around the lighthouse",
     model: SEEDANCE_FLASH_MODEL,
     resolution: "720p",

@@ -1049,6 +1049,8 @@ export interface components {
             alibaba_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+            /** Beatapi Key */
+            beatapi_key?: string | null;
             /** Context Window */
             context_window?: number | null;
             /**
@@ -1133,7 +1135,7 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            video_provider?: "none" | "modelark" | "alibaba";
+            video_provider?: "none" | "modelark" | "alibaba" | "beatapi";
             /**
              * Video Ratio
              * @default 16:9
@@ -1518,6 +1520,8 @@ export interface components {
             alibaba_key?: string | null;
             /** Base Url */
             base_url: string;
+            /** Beatapi Key */
+            beatapi_key?: string | null;
             /** Context Window */
             context_window?: number | null;
             /**
@@ -1617,7 +1621,7 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            video_provider?: "none" | "modelark" | "alibaba";
+            video_provider?: "none" | "modelark" | "alibaba" | "beatapi";
             /**
              * Video Ratio
              * @default 16:9
@@ -1670,6 +1674,11 @@ export interface components {
             alibaba_configured: boolean;
             /** Base Url */
             base_url: string;
+            /**
+             * Beatapi Configured
+             * @default false
+             */
+            beatapi_configured: boolean;
             /** Configured */
             configured: boolean;
             /** Context Window */
@@ -1791,7 +1800,7 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            video_provider: "none" | "modelark" | "alibaba";
+            video_provider: "none" | "modelark" | "alibaba" | "beatapi";
             /**
              * Video Ratio
              * @default 16:9
@@ -1869,7 +1878,7 @@ export interface components {
         };
         /**
          * ProposedVideo
-         * @description A video prompt waiting for the user to confirm parameters and estimated price before calling ModelArk.
+         * @description A video prompt waiting for the user to confirm parameters and estimated price before calling the provider.
          */
         ProposedVideo: {
             /**
@@ -1903,6 +1912,8 @@ export interface components {
             profile_id: string;
             /** Prompt */
             prompt: string;
+            /** Provider */
+            provider: ("none" | "modelark" | "alibaba" | "beatapi") | null;
             /**
              * Ratio
              * @default 16:9

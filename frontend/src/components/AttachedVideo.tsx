@@ -10,6 +10,9 @@ interface Props {
 
 export function AttachedVideo({ video, label }: Props) {
   const [expired, setExpired] = useState(false);
+  // The file's own shape wins once it is known; the requested ratio can differ from what the provider made.
+  const [fileAspect, setFileAspect] = useState<string | null>(null);
+  const aspect = fileAspect ?? videoAspectOf(video.ratio);
 
   if (expired) {
     return (
@@ -31,18 +34,25 @@ export function AttachedVideo({ video, label }: Props) {
 
   return (
     <div className="space-y-1.5">
-      <SpoilerVeil mediaId={video.id} kind="video" className="block w-full">
-        <video
-          controls
-          playsInline
-          preload="metadata"
-          aria-label={label}
-          src={video.url}
-          onError={() => setExpired(true)}
-          style={{ aspectRatio: videoAspectOf(video.ratio) }}
-          className="max-h-96 w-full max-w-full rounded-xl border border-border bg-black shadow-soft"
-        />
-      </SpoilerVeil>
+      {/* As wide as the picture at its full height (24rem), so no black bars show beside a tall or square video. */}
+      <div style={{ width: `min(100%, calc(24rem * ${aspect}))` }}>
+        <SpoilerVeil mediaId={video.id} kind="video" className="block w-full">
+          <video
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={label}
+            src={video.url}
+            onError={() => setExpired(true)}
+            onLoadedMetadata={(e) => {
+              const { videoWidth, videoHeight } = e.currentTarget;
+              if (videoWidth && videoHeight) setFileAspect(`${videoWidth} / ${videoHeight}`);
+            }}
+            style={{ aspectRatio: aspect }}
+            className="block w-full rounded-xl border border-border bg-black shadow-soft"
+          />
+        </SpoilerVeil>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>{meta}</span>
         <a
