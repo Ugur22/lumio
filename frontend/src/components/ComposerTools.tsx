@@ -1,4 +1,5 @@
 import { MAX_IMAGES } from "../lib/images";
+import { clipLimitsLabel, DEFAULT_CLIP_LIMITS, type ReferenceClipLimits } from "../lib/videoUploads";
 import { Tip, toolBase, toolOff, toolOn } from "./ComposerParts";
 import { GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
 import { PressButton } from "./ui";
@@ -13,6 +14,7 @@ interface Props {
   onVideo?: () => void;
   canVideo?: boolean;
   canAttachVideo?: boolean;
+  videoLimits?: ReferenceClipLimits;
   vision: boolean;
   imageOnly?: boolean;
   videoOnly?: boolean;
@@ -32,6 +34,7 @@ export function ComposerTools({
   onVideo,
   canVideo = false,
   canAttachVideo = false,
+  videoLimits = DEFAULT_CLIP_LIMITS,
   vision,
   imageOnly = false,
   videoOnly = false,
@@ -107,8 +110,8 @@ export function ComposerTools({
           </PressButton>
           <Tip id="video-tip" title={video ? "Videos are on" : "Create videos from replies"}>
             {video
-              ? "When you ask for a video, the chat model writes the prompt and drops a confirmation card for Seedance."
-              : "Lets the chat model write video prompts for Seedance 2.6 when you ask for a video, showing a confirmation card first."}
+              ? "When you ask for a video, the chat model writes the prompt and drops a confirmation card for your video provider."
+              : "Lets the chat model write video prompts when you ask for a video, showing a confirmation card first."}
           </Tip>
         </div>
       )}
@@ -131,7 +134,7 @@ export function ComposerTools({
           <Tip id="image-tip" title={vision ? "Attach images" : "Images not available"}>
             {vision
               ? videoOnly
-                ? `Choose up to ${MAX_IMAGES} reference images (or a first frame to animate), or paste or drop them here for Seedance.`
+                ? `Choose up to ${MAX_IMAGES} reference images (or a first frame to animate), or paste or drop them here for your video.`
                 : imageOnly
                   ? `Choose up to ${MAX_IMAGES} reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each).`
                   : `Choose up to ${MAX_IMAGES} images, or paste or drop them here. The model can look at them and answer questions about them.`
@@ -154,7 +157,7 @@ export function ComposerTools({
             <VideoIcon />
           </PressButton>
           <Tip id="video-attach-tip" title="Attach reference videos">
-            Choose up to 5 MP4 or MOV clips (2–30s, max 100 MB each), or paste or drop them here for Seedance to reference.
+            Choose up to 5 MP4 or MOV clips ({clipLimitsLabel(videoLimits)}; max 100 MB per file), or paste or drop them here as references.
           </Tip>
         </div>
       )}

@@ -58,7 +58,7 @@ async def upload_video(chat_id: ChatId, request: Request, user: CurrentUser) -> 
     chat = await run_in_threadpool(load_chat, chat_id, user)
     profile = await run_in_threadpool(providers.profile_for, chat, user)
     if providers.is_trial(profile) or not video.supports_video_references(profile):
-        raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance.")
+        raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance or BeatAPI HappyWan.")
     content_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
     if content_type not in VIDEO_EXTENSIONS:
         raise HTTPException(422, "Upload an MP4 or MOV video.")
@@ -96,10 +96,10 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
         duration = body.duration if body.duration is not None else offer.duration
         audio = body.audio if body.audio is not None else offer.audio
         video.validate_params(model, resolution, ratio, duration, provider=vp)
-        expected = video.price(model, resolution, duration)
+        expected = video.price(model, resolution, duration, provider=vp)
         if body.price != expected:
             updated = offer.model_copy(
-                update={"model": model, "resolution": resolution, "ratio": ratio, "duration": duration, "audio": audio, "price": expected}
+                update={"provider": vp, "model": model, "resolution": resolution, "ratio": ratio, "duration": duration, "audio": audio, "price": expected}
             )
             runtime.db.replace_video_placeholder(lease, seq, video_id, updated)
             raise HTTPException(409, "The video price changed. Check the card and generate again.")
@@ -107,8 +107,8 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
         img_ids = list(dict.fromkeys([*([offer.source_image] if offer.source_image else []), *offer.source_images]))
         source_image_urls: list[str] = []
         if img_ids:
-            if len(img_ids) > 1 and vp != "modelark":
-                raise HTTPException(409, "Multiple reference images are only supported with ModelArk Seedance.")
+            if len(img_ids) > 1 and not video.supports_video_references(profile):
+                raise HTTPException(409, "Multiple reference images are only supported with ModelArk Seedance or BeatAPI HappyWan.")
             for img_id in img_ids:
                 src_ref = runtime.db.find_image(chat_id, img_id, owner=user.id)
                 url = images.data_url(runtime.settings, chat_id, src_ref) if src_ref else None
@@ -117,8 +117,8 @@ def generate_video(chat_id: ChatId, video_id: VideoId, body: AcceptVideo, user: 
                 source_image_urls.append(url)
         source_videos: list[tuple[bytes, VideoMediaType, str | None]] = []
         if offer.source_videos:
-            if vp != "modelark":
-                raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance.")
+            if not video.supports_video_references(profile):
+                raise HTTPException(409, "Reference videos are only supported with ModelArk Seedance or BeatAPI HappyWan.")
             for vid_id in offer.source_videos:
                 vref = runtime.db.find_video(chat_id, vid_id, owner=user.id) or images.find_uploaded_video(runtime.settings, chat_id, vid_id)
                 raw_vid = images.read_video(runtime.settings, chat_id, vref) if vref else None
@@ -196,7 +196,7 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
         illustration.session(chat_id, session).require_room(profile.image_budget)
         img_ids = list(dict.fromkeys([*([body.source_image] if body.source_image else []), *body.source_images]))
         if (body.source_videos or len(img_ids) > 1) and not video.supports_video_references(profile):
-            raise HTTPException(409, "Reference videos and multiple reference images are only supported with ModelArk Seedance.")
+            raise HTTPException(409, "Reference videos and multiple reference images are only supported with ModelArk Seedance or BeatAPI HappyWan.")
         source_ref = None
         if img_ids:
             by_id = {ref.id: ref for ref in story.pictures(chat)}

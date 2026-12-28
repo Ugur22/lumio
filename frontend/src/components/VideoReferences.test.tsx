@@ -24,6 +24,7 @@ function makeOffer(id: string, sourceVideos: string[], sourceImages: string[] = 
   return {
     id,
     profile_id: "v",
+    provider: null,
     prompt: "Camera tracks the dancer from @Video1 under neon rain",
     model: SEEDANCE_FLASH_MODEL,
     resolution: "720p",

@@ -11,7 +11,7 @@ VIDEO_EXTENSIONS: dict[str, str] = {"video/mp4": "mp4", "video/quicktime": "mov"
 MAX_REFERENCE_VIDEOS = 5
 MAX_UPLOADED_VIDEO_BYTES = 100 * 1024 * 1024
 VideoIdStr = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
-VideoProvider = Literal["none", "modelark", "alibaba"]
+VideoProvider = Literal["none", "modelark", "alibaba", "beatapi"]
 VideoModel = Literal[
     "dreamina-seedance-2-6-flash-261215",
     "dreamina-seedance-2-6-261215",
@@ -62,10 +62,11 @@ class FailedVideo(ApiModel):
 
 
 class ProposedVideo(ApiModel):
-    """A video prompt waiting for the user to confirm parameters and estimated price before calling ModelArk."""
+    """A video prompt waiting for the user to confirm parameters and estimated price before calling the provider."""
 
     id: str
     profile_id: str
+    provider: VideoProvider | None = None
     prompt: str
     model: VideoModel = SEEDANCE_FLASH_MODEL
     resolution: VideoResolution = "720p"

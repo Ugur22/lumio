@@ -17,25 +17,11 @@ from models_videos import (  # noqa: F401
     AcceptVideo, FailedVideo, ProposedVideo, RedoVideoRequest, UploadedVideo, VideoIdStr, VideoMediaType, VideoModel,
     VideoProvider, VideoRatio, VideoRef, VideoResolution, VideoSettings,
 )
-from models_visuals import MAX_EDIT_SOURCES as MAX_EDIT_SOURCES
-from models_visuals import MAX_PICTURE_CHARS as MAX_PICTURE_CHARS
-from models_visuals import AcceptImage as AcceptImage
-from models_visuals import Appearance as Appearance
-from models_visuals import Brainstorm as Brainstorm
-from models_visuals import BrainstormAnswer as BrainstormAnswer
-from models_visuals import CastName as CastName
-from models_visuals import CastUpdate as CastUpdate
-from models_visuals import FailedImage as FailedImage
-from models_visuals import IllustrationSettings as IllustrationSettings
-from models_visuals import ImageBudget as ImageBudget
-from models_visuals import ImageModeration as ImageModeration
-from models_visuals import ImageProvider as ImageProvider
-from models_visuals import ImageSize as ImageSize
-from models_visuals import ProposedImage as ProposedImage
-from models_visuals import SceneRequest as SceneRequest
-from models_visuals import SizeOffer as SizeOffer
-from models_visuals import VisualBrief as VisualBrief
-from models_visuals import Visuals as Visuals
+from models_visuals import (  # noqa: F401
+    MAX_EDIT_SOURCES, MAX_PICTURE_CHARS, AcceptImage, Appearance, Brainstorm, BrainstormAnswer, CastName, CastUpdate,
+    FailedImage, IllustrationSettings, ImageBudget, ImageModeration, ImageProvider, ImageSize, ProposedImage,
+    SceneRequest, SizeOffer, VisualBrief, Visuals,
+)
 from settings import BASE_DIR as BASE_DIR
 from settings import Settings as Settings
 
@@ -245,6 +231,7 @@ class ProfileStore(ApiModel):
 class ProfileView(Profile):
     modelark_configured: bool = False
     alibaba_configured: bool = False
+    beatapi_configured: bool = False
     image_warning: str | None = None
     configured: bool
     last4: str | None = None
@@ -264,6 +251,7 @@ class ProfileList(ApiModel):
 class NewProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
     alibaba_key: SecretStr | None = None
+    beatapi_key: SecretStr | None = None
     name: str = Field(min_length=1, max_length=60)
     base_url: str
     model: str = Field(min_length=1, max_length=120)
@@ -282,6 +270,7 @@ class NewProfile(IllustrationSettings, VideoSettings):
 class EditProfile(IllustrationSettings, VideoSettings):
     modelark_key: SecretStr | None = None
     alibaba_key: SecretStr | None = None
+    beatapi_key: SecretStr | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     base_url: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=120)

@@ -74,7 +74,11 @@ export function useChatMediaViewer(chatId: string | null, messages: Message[]) {
     setLightbox((prev) => (prev ? { ...prev, index } : null));
   }, []);
 
+  // Stable, so providing it as context doesn't re-render every turn.
+  const chatActions = useMemo(() => ({ openMedia: openFromChat, openGallery: () => setGalleryOpen(true) }), [openFromChat]);
+
   return {
+    chatActions,
     items,
     galleryOpen,
     setGalleryOpen,

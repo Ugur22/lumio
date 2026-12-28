@@ -1,3 +1,5 @@
+import type { VideoProvider } from "../types";
+
 export const MAX_REFERENCE_VIDEOS = 5;
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 export const MIN_VIDEO_DURATION = 2;
@@ -5,6 +7,22 @@ export const MAX_VIDEO_DURATION = 30;
 export const VIDEO_ACCEPT_ATTR = "video/mp4,video/quicktime,.mp4,.mov";
 
 export type VideoMediaType = "video/mp4" | "video/quicktime";
+
+export interface ReferenceClipLimits {
+  maxSeconds: number;
+  totalSeconds?: number;
+}
+
+export const DEFAULT_CLIP_LIMITS: ReferenceClipLimits = { maxSeconds: MAX_VIDEO_DURATION };
+
+export function referenceClipLimits(provider: VideoProvider): ReferenceClipLimits {
+  return provider === "beatapi" ? { maxSeconds: 45, totalSeconds: 45 } : DEFAULT_CLIP_LIMITS;
+}
+
+export function clipLimitsLabel({ maxSeconds, totalSeconds }: ReferenceClipLimits): string {
+  const range = `${MIN_VIDEO_DURATION}–${maxSeconds}s`;
+  return totalSeconds === undefined ? range : `${range} each, ${totalSeconds}s total`;
+}
 
 export interface VideoAttachment {
   id: string;
@@ -81,7 +99,7 @@ function probeDuration(url: string): Promise<number | undefined> {
   });
 }
 
-export async function prepareVideo(file: File): Promise<VideoAttachment> {
+export async function prepareVideo(file: File, maxSeconds = MAX_VIDEO_DURATION): Promise<VideoAttachment> {
   const mediaType = detectVideoMediaType(file);
   if (!mediaType) throw new Error(`${file.name || "That file"} isn't an MP4 or MOV video.`);
   if (file.size <= 0) throw new Error(`${file.name || "That file"} is empty.`);
@@ -89,10 +107,10 @@ export async function prepareVideo(file: File): Promise<VideoAttachment> {
 
   const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "";
   const duration = preview ? await probeDuration(preview) : undefined;
-  if (duration !== undefined && (duration < MIN_VIDEO_DURATION || duration > MAX_VIDEO_DURATION)) {
+  if (duration !== undefined && (duration < MIN_VIDEO_DURATION || duration > maxSeconds)) {
     if (preview && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(preview);
     throw new Error(
-      `${file.name || "That video"} is ${Math.round(duration)}s long. Reference videos must be between ${MIN_VIDEO_DURATION} and ${MAX_VIDEO_DURATION} seconds.`,
+      `${file.name || "That video"} is ${Math.round(duration)}s long. Reference videos must be between ${MIN_VIDEO_DURATION} and ${maxSeconds} seconds.`,
     );
   }
 

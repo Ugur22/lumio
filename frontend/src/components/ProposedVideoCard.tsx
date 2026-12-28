@@ -32,17 +32,18 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   const [duration, setDuration] = useState<number>(offer.duration);
   const [audio, setAudio] = useState<boolean>(offer.audio);
 
-  const provider = videoProviderOf(offer.model);
+  // Offers stored before `provider` existed only have a model id to go on.
+  const provider = offer.provider && offer.provider !== "none" ? offer.provider : videoProviderOf(offer.model);
   const models = videoModelsFor(provider);
   const resolutions = RESOLUTIONS_FOR[model];
   const effectiveResolution: VideoResolution = resolutions.includes(resolution) ? resolution : "720p";
-  const durations = videoDurationsFor(model, duration);
-  const estPrice = videoPrice(model, effectiveResolution, duration);
+  const durations = videoDurationsFor(model, duration, provider);
+  const estPrice = videoPrice(model, effectiveResolution, duration, provider);
 
   function selectModel(next: VideoModel) {
     setModel(next);
     if (!RESOLUTIONS_FOR[next].includes(resolution)) setResolution("720p");
-    const { min, max } = durationBoundsFor(next);
+    const { min, max } = durationBoundsFor(next, provider);
     if (duration < min || duration > max) setDuration(Math.min(max, Math.max(min, duration)));
   }
 
@@ -157,6 +158,10 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       <p className="text-xs text-muted">
         {videoModelName(model)} · {effectiveResolution} · {firstFrameOnly ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
       </p>
+
+      {provider === "beatapi" && sourceVideos.length > 0 && (
+        <p className="text-xs text-muted">BeatAPI also bills the reference footage per second; that is not in the price shown.</p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button

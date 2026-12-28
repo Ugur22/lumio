@@ -147,6 +147,7 @@ it("updates price and parameters on ProposedVideoCard and posts to generate endp
   const offer: ProposedVideo = {
     id: offerId,
     profile_id: "v",
+    provider: null,
     prompt: "Mist drifting over a harbor",
     model: SEEDANCE_FLASH_MODEL,
     resolution: "480p",

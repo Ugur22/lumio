@@ -18,7 +18,7 @@ import profile_store
 import secret_store
 import storage
 import web
-from app import auth, brainstorm, illustration, jobs, providers, runtime, story, streaming, video, video_chat, video_stream
+from app import auth, brainstorm, illustration, jobs, providers, runtime, story, streaming, video, video_chat, video_prepare
 from models import (
     MAX_SUMMARY_CHARS,
     BehaviorUpdate,
@@ -33,7 +33,6 @@ from models import (
     SummaryProposal,
     SummaryUpdate,
     UserView,
-    VideoRef,
 )
 
 # These models get the system prompt whole, so the provider can cache it, and only the newest messages after it.
@@ -251,16 +250,6 @@ async def cancel_reply(chat_id: ChatId, user: CurrentUser):
         job.cancel()
 
 
-def _resolve_uploaded_videos(chat_id: str, video_ids: list[str], user: UserView) -> list[VideoRef]:
-    refs: list[VideoRef] = []
-    for vid_id in dict.fromkeys(video_ids):
-        ref = runtime.db.find_video(chat_id, vid_id, owner=user.id) or images.find_uploaded_video(runtime.settings, chat_id, vid_id)
-        if ref is None or not images.video_path(runtime.settings, chat_id, ref).is_file():
-            raise HTTPException(404, "An attached reference video is no longer available. Upload it again.")
-        refs.append(ref)
-    return refs
-
-
 def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: streaming.StopReport | None = None, session: str = "local"):
     """Everything up to the first byte of the model's answer. Returns the reply's frame generator, which owns the lease and the trial call from here on."""
     # Taken before the chat is read, so the history sent is the one the previous reply left behind.
@@ -274,36 +263,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if trial:
             system, history = providers.trial_prompt(chat, body)
         if profile.video_only and not trial:
-            if (body.images or body.videos) and not video.supports_video_references(profile):
-                raise HTTPException(422, f"{profile.name} makes videos from text only.")
-            vp = video.video_provider(profile)
-            key = video.video_key(profile, user)
-            if not key:
-                raise HTTPException(409, f"Add your {video.provider_name(vp)} API key in Providers.")
-            base_url = video.video_base_url(profile, user)
-            prompt = video.clean_prompt(body.content)
-            uploaded_videos = _resolve_uploaded_videos(chat_id, body.videos, user) if body.videos else []
-            upload_image_refs = [ImageRef(id=uuid.uuid4().hex, media_type=i.media_type) for i in body.images]
-            pending_image_urls = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
-            usage = illustration.session(chat_id, session)
-            usage.require_room(profile.image_budget)
-            reply = video_stream.stream_reply(
-                chat,
-                body.content,
-                prompt,
-                profile,
-                key,
-                usage,
-                confirm=body.confirm_images and profile.image_confirm,
-                lease=lease,
-                rev=rev,
-                report=report,
-                base_url=base_url,
-                uploaded_videos=uploaded_videos,
-                uploads=body.images,
-                upload_refs=upload_image_refs,
-                pending_image_urls=pending_image_urls,
-            )
+            reply = video_prepare.video_only_reply(chat, body, user, profile, report, session, lease=lease, rev=rev)
             weakref.finalize(reply, jobs.clear_preparing, chat_id, cancelled)
             weakref.finalize(reply, lease.release)
             return reply
@@ -316,8 +276,8 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if want_video and not video.enabled(profile):
             raise HTTPException(422, f"{profile.name} has no video provider. Enable video generation in Providers.")
         if body.videos and not (want_video and video.supports_video_references(profile)):
-            raise HTTPException(422, "Reference videos require ModelArk Seedance with Video enabled.")
-        uploaded_videos = _resolve_uploaded_videos(chat_id, body.videos, user) if body.videos else []
+            raise HTTPException(422, "Reference videos require ModelArk Seedance or BeatAPI HappyWan with Video enabled.")
+        uploaded_videos = video_prepare.resolve_uploaded_videos(chat_id, body.videos, user) if body.videos else []
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
         edits = illustrate and illustration.can_edit(profile)

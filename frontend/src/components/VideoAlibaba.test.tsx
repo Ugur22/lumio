@@ -102,6 +102,7 @@ it("filters ProposedVideoCard models and durations for Alibaba HappyWan / Wan 3.
   const offer = {
     id: offerId,
     profile_id: "hw",
+    provider: null,
     prompt: "Lanterns floating above a quiet canal",
     model: HAPPYWAN_MODEL,
     resolution: "720p",

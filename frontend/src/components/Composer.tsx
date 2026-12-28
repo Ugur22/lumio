@@ -11,8 +11,9 @@ import {
   type Ref,
 } from "react";
 import { continueList, shiftList, type Edit } from "../lib/lists";
-import { ACCEPT_ATTR, prepareImage, rejectReason, type Attachment } from "../lib/images";
-import { detectVideoMediaType, prepareVideo, rejectVideoReason, VIDEO_ACCEPT_ATTR, type VideoAttachment } from "../lib/videoUploads";
+import { ACCEPT_ATTR, type Attachment } from "../lib/images";
+import { DEFAULT_CLIP_LIMITS, detectVideoMediaType, VIDEO_ACCEPT_ATTR, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
+import { useComposerAttachments } from "../hooks/useComposerAttachments";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { trialBanner } from "../lib/trial";
 import { PaperclipIcon, PlusIcon } from "./icons";
@@ -40,6 +41,8 @@ interface Props {
   illustrationToggle?: [boolean, (on: boolean) => void];
   canVideo?: boolean;
   canAttachVideo?: boolean;
+  // How long reference clips may be; it differs per video provider.
+  videoLimits?: ReferenceClipLimits;
   videoToggle?: [boolean, (on: boolean) => void];
   // The active provider is the free trial's: no images, web search or illustrations, and the count shows above the card.
   managed?: boolean;
@@ -67,44 +70,22 @@ function fit(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-
-function revokeUrl(url: string) {
-  if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
-}
-
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
   const [illustrate, setIllustrate] = illustrationToggle ?? localToggle;
   const localVideoToggle = useState(false);
   const [videoOn, setVideoOn] = videoToggle ?? localVideoToggle;
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [videoAttachments, setVideoAttachments] = useState<VideoAttachment[]>([]);
-  const [preparing, setPreparing] = useState(0);
-  const [preparingVideos, setPreparingVideos] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const phone = useMediaQuery("(max-width: 720px)");
   const input = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<number | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const videoPicker = useRef<HTMLInputElement>(null);
-  // Mirrors state so addFiles/addVideoFiles can count items added earlier in the same batch.
-  const count = useRef(0);
-  const videoCount = useRef(0);
-  const mounted = useRef(true);
-  const latest = useRef<Attachment[]>([]);
-  const latestVideos = useRef<VideoAttachment[]>([]);
-
-  latest.current = attachments;
-  latestVideos.current = videoAttachments;
-  count.current = attachments.length + preparing;
-  videoCount.current = videoAttachments.length + preparingVideos;
-
   useEffect(() => {
     input.current?.focus();
   }, [disabled]);
@@ -116,16 +97,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     if (el && caret.current !== null) el.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   }, [value]);
-
-  // Thumbnails still waiting in the composer are ours to free; sent ones belong to the stream store.
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      latest.current.forEach((a) => revokeUrl(a.preview));
-      latestVideos.current.forEach((v) => revokeUrl(v.preview));
-    };
-  }, []);
 
   useImperativeHandle(ref, () => ({
     focus: () => input.current?.focus(),
@@ -142,6 +113,19 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   const plain = managed || imageOnly || videoOnly;
   const canAttach = vision || imageOnly || (videoOnly && canAttachVideo);
   const canAttachVideoNow = canAttachVideo && (videoOnly || (!plain && canVideo && videoOn));
+  const unsupported = managed
+    ? "Images are not part of the free trial. Add your own provider to use them."
+    : videoOnly
+    ? `${providerName ?? "This provider"} creates videos from text only, so images can't be attached.`
+    : `${providerName ?? "This provider"} can't read images. Switch to a vision-capable provider, or turn on "Can read images" for it in Providers.`;
+  const { attachments, videoAttachments, preparing, preparingVideos, notice, setNotice, addFiles, addVideoFiles, remove, removeVideo, clear } = useComposerAttachments({
+    locked,
+    canAttach,
+    canAttachVideoNow,
+    unsupported,
+    unsupportedVideo: canAttachVideo ? "Turn on Video first to attach reference videos." : `${providerName ?? "This provider"} doesn't support reference videos.`,
+    videoLimits,
+  });
   const blockedImages = !canAttach && attachments.length > 0;
   const blockedVideos = !canAttachVideoNow && videoAttachments.length > 0;
   // Attachments left behind by a provider switch or toggling Video off can't be sent.
@@ -153,12 +137,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   const webOn = web && !plain;
   const ready = (value.trim() !== "" || (!imageOnly && !videoOnly && attachments.length > 0)) && !disabled && !locked && !blocked && !ended && totalPreparing === 0;
   const inList = /^\s*([-*]|\d+\.) +\S/.test(value.slice(value.lastIndexOf("\n") + 1));
-  const unsupported = managed
-    ? "Images are not part of the free trial. Add your own provider to use them."
-    : videoOnly
-    ? `${providerName ?? "This provider"} creates videos from text only, so images can't be attached.`
-    : `${providerName ?? "This provider"} can't read images. Switch to a vision-capable provider, or turn on "Can read images" for it in Providers.`;
-
   function openPicker() {
     if (locked) return;
     if (canAttach) picker.current?.click();
@@ -170,77 +148,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     videoPicker.current?.click();
   }
 
-  async function queueFiles<T extends { preview: string }>(
-    files: File[],
-    allowed: boolean,
-    deniedMessage: string,
-    counter: { current: number },
-    reject: (file: File, current: number) => string | null,
-    prepare: (file: File) => Promise<T>,
-    setPrep: (fn: (n: number) => number) => void,
-    append: (item: T) => void,
-  ) {
-    if (files.length === 0 || locked) return;
-    if (!allowed) {
-      setNotice(deniedMessage);
-      return;
-    }
-    setNotice(null);
-    for (const file of files) {
-      const reason = reject(file, counter.current);
-      if (reason) {
-        setNotice(reason);
-        continue;
-      }
-      counter.current += 1;
-      setPrep((n) => n + 1);
-      try {
-        const prepared = await prepare(file);
-        if (!mounted.current) {
-          revokeUrl(prepared.preview);
-          return;
-        }
-        append(prepared);
-      } catch (err) {
-        counter.current -= 1;
-        setNotice((err as Error).message);
-      } finally {
-        setPrep((n) => n - 1);
-      }
-    }
-  }
-
-  const addFiles = (files: File[]) =>
-    queueFiles(files, canAttach, unsupported, count, rejectReason, prepareImage, setPreparing, (item) =>
-      setAttachments((list) => [...list, item]),
-    );
-
-  const addVideoFiles = (files: File[]) =>
-    queueFiles(
-      files,
-      canAttachVideoNow,
-      canAttachVideo ? "Turn on Video first to attach reference videos." : `${providerName ?? "This provider"} doesn't support reference videos.`,
-      videoCount,
-      rejectVideoReason,
-      prepareVideo,
-      setPreparingVideos,
-      (item) => setVideoAttachments((list) => [...list, item]),
-    );
-
-  function remove(id: string) {
-    const gone = attachments.find((a) => a.id === id);
-    if (gone) revokeUrl(gone.preview);
-    setAttachments((list) => list.filter((a) => a.id !== id));
-    setNotice(null);
-  }
-
-  function removeVideo(id: string) {
-    const gone = videoAttachments.find((v) => v.id === id);
-    if (gone) revokeUrl(gone.preview);
-    setVideoAttachments((list) => list.filter((v) => v.id !== id));
-    setNotice(null);
-  }
-
   function submit(e?: FormEvent) {
     e?.preventDefault();
     const text = value.trim();
@@ -248,9 +155,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     const sending = attachments;
     const sendingVideos = videoAttachments;
     setValue("");
-    setAttachments([]);
-    setVideoAttachments([]);
-    setNotice(null);
+    clear();
     // A leftover "on" from a provider without an image model must not reach the server (it answers 422).
     const wantIllustrate = imageOnly || (canIllustrate && !managed && illustrate);
     const wantVideo = !plain && canVideo && videoOn;
@@ -429,7 +334,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
               {(!plain || imageOnly || (videoOnly && canAttachVideo)) && (
                 <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
                   canIllustrate={canIllustrate} video={videoOn} onVideo={() => setVideoOn(!videoOn)} canVideo={canVideo}
-                  canAttachVideo={canAttachVideoNow} vision={canAttach} imageOnly={imageOnly} videoOnly={videoOnly}
+                  canAttachVideo={canAttachVideoNow} videoLimits={videoLimits} vision={canAttach} imageOnly={imageOnly} videoOnly={videoOnly}
                   unsupported={unsupported} locked={locked} onAttach={openPicker} onAttachVideo={openVideoPicker} />
               )}
             </div>
@@ -464,6 +369,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         video={videoOn}
         canVideo={canVideo}
         canAttachVideo={canAttachVideoNow}
+        videoLimits={videoLimits}
         onWeb={() => setWeb((on) => !on)}
         onIllustrate={() => setIllustrate(!illustrate)}
         onVideo={() => setVideoOn(!videoOn)}
