@@ -4,6 +4,7 @@ import { api } from "../api";
 import { authErrorMessage, normalizeUsername, passwordHint, usernameHint } from "../lib/auth";
 import { useSession } from "../store/session";
 import { useInviteLink } from "../store/invite";
+import { LocalBadge } from "./LocalBadge";
 import { LumioMark } from "./icons";
 import { InviteCard } from "./InviteCard";
 import { OAuthButtons } from "./OAuthButtons";
@@ -34,6 +35,7 @@ export function AuthScreen() {
         <div className="flex items-center gap-2.5">
           <LumioMark size={30} />
           <h1 className="font-display text-lg font-semibold">{APP_NAME}</h1>
+          <LocalBadge />
         </div>
         {notice && (
           <p role="status" className="rounded-lg bg-note-bg px-3 py-2 text-[13px]">

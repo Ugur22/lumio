@@ -8,4 +8,6 @@
   <rect width="32" height="32" rx="9" fill="url(#g)"/>
   <path d="M11 8v12.5a2.5 2.5 0 0 0 2.5 2.5H20" fill="none" stroke="#fdfbf6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
   <circle cx="21.5" cy="11" r="2.6" fill="#fdfbf6"/>
+  <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="none" stroke="#7a1712" stroke-width="3"/>
+  <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="none" stroke="#ffd84d" stroke-width="3" stroke-dasharray="5.156 3.437"/>
 </svg>
