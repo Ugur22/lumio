@@ -28,7 +28,7 @@ import { useVisualViewport } from "./hooks/useVisualViewport";
 import { pageTitle } from "./lib/brand";
 import type { Attachment } from "./lib/images";
 import type { VideoAttachment } from "./lib/videoUploads";
-import { effectiveProfile } from "./lib/providers";
+import { canTranscribe, effectiveProfile } from "./lib/providers";
 import { effectiveVideoProvider, isVideoEnabled, supportsVideoReferences } from "./lib/videos";
 import { referenceClipLimits } from "./lib/videoUploads";
 import { pinChatToBottom } from "./lib/scrollMemory";
@@ -361,6 +361,8 @@ export function App() {
             imageOnly={imageOnly}
             videoOnly={videoOnly}
             locked={locked}
+            voice={canTranscribe(profiles)}
+            chatKey={streamKey}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
             providerName={activeProfile?.name ?? null}

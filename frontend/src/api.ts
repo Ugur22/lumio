@@ -28,6 +28,7 @@ import type {
   BehaviorBody,
   StoryBody,
   SummaryBody,
+  Transcript,
   TrialStatus,
   UploadedVideo,
   WebStatus,
@@ -185,6 +186,12 @@ async function uploadVideo(chatId: string, file: File, mediaType?: string, signa
   return (await res.json()) as UploadedVideo;
 }
 
+async function transcribe(audio: Blob, signal?: AbortSignal): Promise<string> {
+  const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": audio.type }, body: audio, signal });
+  if (!res.ok) throw await apiFailure(res, true);
+  return ((await res.json()) as Transcript).text;
+}
+
 export const api = {
   me: () => request<UserView>("/auth/me", {}, false),
   login: (body: LoginBody) => request<UserView>("/auth/login", { method: "POST", body: JSON.stringify(body) }, false),
@@ -229,6 +236,7 @@ export const api = {
     request<Chat>(`/chats/${id}/brainstorm`, { method: "POST", body: JSON.stringify(body) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),
   uploadVideo,
+  transcribe,
   generateVideo: (id: string, videoId: string, body: AcceptVideoBody) =>
     request<Chat>(`/chats/${id}/videos/${videoId}/generate`, { method: "POST", body: JSON.stringify(body) }),
   skipVideo: (id: string, videoId: string) => request<Chat>(`/chats/${id}/videos/${videoId}/proposal`, { method: "DELETE" }),

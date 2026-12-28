@@ -24,6 +24,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Mic,
   MoonStar,
   Paperclip,
   Pencil,
@@ -72,6 +73,7 @@ const lucide = (Glyph: LucideIcon, defaults: LucideProps = {}) =>
 export const PlusIcon = lucide(Plus);
 export const ChevronDownIcon = lucide(ChevronDown);
 export const SendIcon = lucide(ArrowUp);
+export const MicIcon = lucide(Mic);
 export const GlobeIcon = lucide(Globe);
 export const ImageIcon = lucide(ImageGlyph);
 export const VideoIcon = lucide(Film);

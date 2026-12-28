@@ -108,11 +108,11 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onRename
       <PressButton
         type="button"
         onClick={onNew}
-        hover={1.02}
-        press={0.97}
-        className={`flex items-center justify-center gap-2 rounded-xl bg-accent px-3.5 py-2.5 font-semibold text-on-accent max-[720px]:min-h-12 max-[720px]:rounded-[14px] hover:brightness-90 ${focusRing} focus-visible:outline-offset-2`}
+        hover={1}
+        press={0.985}
+        className={`flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-2.5 py-2 font-semibold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] motion-reduce:transition-none max-[720px]:min-h-12 ${focusRing} focus-visible:outline-offset-2`}
       >
-        <PlusIcon /> New chat
+        <PlusIcon strokeWidth={2.2} /> New chat
       </PressButton>
 
       {onVisuals && (

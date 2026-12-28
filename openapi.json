@@ -3224,6 +3224,19 @@
         "title": "TokenLogin",
         "type": "object"
       },
+      "Transcript": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Transcript",
+        "type": "object"
+      },
       "TrialStatus": {
         "properties": {
           "ended": {
@@ -5723,6 +5736,25 @@
           }
         },
         "summary": "Activate Profile"
+      }
+    },
+    "/api/transcribe": {
+      "post": {
+        "description": "Takes the recording as the raw request body, with its audio type as Content-Type. Silence gives an empty text.",
+        "operationId": "transcribe_api_transcribe_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Transcribe"
       }
     },
     "/api/trial": {

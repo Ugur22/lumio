@@ -223,6 +223,10 @@ class Profile(IllustrationSettings, VideoSettings):
         return data
 
 
+class Transcript(ApiModel):
+    text: str
+
+
 class ProfileStore(ApiModel):
     active: str | None = None
     profiles: list[Profile] = []
