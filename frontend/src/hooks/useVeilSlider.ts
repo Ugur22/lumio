@@ -7,7 +7,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import type { VeilScene, WipeDirection } from "../lib/veil/scene";
+import type { VeilScene } from "../lib/veil/scene";
 import {
   clamp01,
   COMPLETE_THRESHOLD,
@@ -17,6 +17,7 @@ import {
   SLIDER_SPRING,
   stepSpring,
   VelocityTracker,
+  type SlideDirection,
   type SpringConfig,
 } from "../lib/veil/slider";
 
@@ -33,7 +34,7 @@ interface SliderDrag {
   pointerId: number;
   startX: number;
   moved: boolean;
-  direction: WipeDirection | "pending";
+  direction: SlideDirection | "pending";
   anchorX: number;
   travel: number;
   leftOriginX: number;
@@ -46,7 +47,7 @@ export interface VeilPress {
   x: number;
   y: number;
   sliding: boolean;
-  direction: WipeDirection;
+  direction: SlideDirection;
   startProgress: number;
   width: number;
 }
@@ -75,7 +76,7 @@ export function useVeilSlider({
   onComplete,
 }: Options) {
   const [dragging, setDragging] = useState(false);
-  const [direction, setDirection] = useState<WipeDirection>("ltr");
+  const [direction, setDirection] = useState<SlideDirection>("ltr");
 
   const fallbackRef = useRef<HTMLDivElement>(null);
   const fallbackSeamRef = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export function useVeilSlider({
 
   const springRafRef = useRef<number>(0);
   const progressRef = useRef(0);
-  const directionRef = useRef<WipeDirection>("ltr");
+  const directionRef = useRef<SlideDirection>("ltr");
   const velocityRef = useRef(new VelocityTracker());
   const sliderDragRef = useRef<SliderDrag | null>(null);
   const pressRef = useRef<VeilPress | null>(null);
@@ -100,7 +101,7 @@ export function useVeilSlider({
     }
   }, []);
 
-  const updateDirection = useCallback((next: WipeDirection) => {
+  const updateDirection = useCallback((next: SlideDirection) => {
     if (directionRef.current === next) return;
     directionRef.current = next;
     setDirection(next);
@@ -119,21 +120,20 @@ export function useVeilSlider({
   }, []);
 
   const syncVisuals = useCallback(
-    (raw: number, dir: WipeDirection = directionRef.current) => {
+    (raw: number, dir: SlideDirection = directionRef.current) => {
       const p = clamp01(raw);
       progressRef.current = p;
       directionRef.current = dir;
-      sceneRef.current?.setWipe(p, dir);
+      sceneRef.current?.setWipe(p);
 
       const fallback = fallbackRef.current;
       if (fallback) {
-        fallback.style.clipPath =
-          p <= 0 ? "" : dir === "ltr" ? `inset(0 0 0 ${p * 100}%)` : `inset(0 ${p * 100}% 0 0)`;
+        fallback.style.clipPath = p <= 0 ? "" : `inset(${p * 100}% 0 0 0)`;
       }
       const seam = fallbackSeamRef.current;
       if (seam) {
         const seamAlpha = p > 0 && p < 1 ? Math.min(1, Math.min(p, 1 - p) * 20) : 0;
-        seam.style.left = `${(dir === "ltr" ? p : 1 - p) * 100}%`;
+        seam.style.top = `${p * 100}%`;
         seam.style.opacity = String(seamAlpha);
       }
 
@@ -341,7 +341,7 @@ export function useVeilSlider({
     const rightOriginX = leftOriginX + fullTravel;
     const edgeHit = thumbWidth / 2 + 8;
 
-    let dragDir: WipeDirection | "pending";
+    let dragDir: SlideDirection | "pending";
     let anchorX: number;
     let travel = fullTravel;
 
@@ -405,7 +405,7 @@ export function useVeilSlider({
 
     if (drag.direction === "pending") {
       if (Math.abs(dxFromStart) < DIRECTION_LOCK_PX) return;
-      const chosen: WipeDirection = dxFromStart >= 0 ? "ltr" : "rtl";
+      const chosen: SlideDirection = dxFromStart >= 0 ? "ltr" : "rtl";
       drag.direction = chosen;
       drag.travel = Math.max(
         MIN_DYNAMIC_TRAVEL_PX,
@@ -436,7 +436,7 @@ export function useVeilSlider({
 
     const velocity = velocityRef.current.velocity(performance.now());
     if (!drag.moved && progressRef.current < 0.08) {
-      const nudgeDir: WipeDirection = drag.direction === "rtl" ? "rtl" : "ltr";
+      const nudgeDir: SlideDirection = drag.direction === "rtl" ? "rtl" : "ltr";
       updateDirection(nudgeDir);
       animateTo(0, 2.6, false, NUDGE_SPRING);
       return;

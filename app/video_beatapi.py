@@ -1,4 +1,4 @@
-"""BeatAPI (api.beatapi.io) HappyWan video generation: file uploads and async tasks.
+"""BeatAPI (api.beatapi.io) video generation: file uploads and async tasks.
 
 The key is only ever sent to BEATAPI_URL: task URLs are built from it, and redirects are not followed."""
 
@@ -10,12 +10,34 @@ import uuid
 from urllib.parse import quote
 
 import httpx2
+from fastapi import HTTPException
 
 from app import providers, video_files
 from app.logs import log
-from models import VideoMediaType, VideoModel, VideoRatio, VideoResolution
+from app.video_catalog import BEATAPI_WAN_MODELS
+from models import (
+    SEEDANCE_25_FLASH_MODEL,
+    SEEDANCE_25_MODEL,
+    SEEDANCE_FLASH_MODEL,
+    SEEDANCE_PRO_MODEL,
+    WAN3_MODEL,
+    WAN3_PRIME_MODEL,
+    VideoMediaType,
+    VideoModel,
+    VideoRatio,
+    VideoResolution,
+)
 
 BEATAPI_URL = "https://api.beatapi.io"
+# Lumio's ids are ModelArk's and Alibaba's; HappyWan's are the same everywhere.
+BEATAPI_IDS: dict[str, str] = {
+    WAN3_MODEL: "wan-3.0",
+    WAN3_PRIME_MODEL: "wan-3.0-prime",
+    SEEDANCE_FLASH_MODEL: "seedance-2.6-flash",
+    SEEDANCE_PRO_MODEL: "seedance-2.6",
+    SEEDANCE_25_FLASH_MODEL: "seedance-2.5-flash",
+    SEEDANCE_25_MODEL: "seedance-2.5",
+}
 # The declared Content-Type must agree with the filename's extension, or the upload is refused.
 UPLOAD_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov"}
 MAX_IMAGE_BYTES = 50 * 1024 * 1024
@@ -131,10 +153,20 @@ def create_task(
 ) -> str:
     url = f"{BEATAPI_URL}/v1/videos/tasks"
     providers.ensure_public_url(url)
-    payload: dict = {"model": model, "prompt": prompt, "resolution": resolution, "duration": duration, "generate_audio": audio}
+    payload: dict = {"model": BEATAPI_IDS.get(model, model), "prompt": prompt, "resolution": resolution, "duration": duration}
+    wan = model in BEATAPI_WAN_MODELS
+    if not wan:
+        payload["generate_audio"] = audio
     # A first frame (`images`) and `reference_*` are mutually exclusive. With a first frame BeatAPI picks the ratio
     # nearest the picture and refuses the request if one is sent.
-    if source_video_urls or len(source_image_urls) > 1:
+    if wan:
+        # Wan never follows the picture's shape: without a ratio, even an upright picture becomes a 16:9 video.
+        payload["aspect_ratio"] = ratio
+        if source_image_urls:
+            payload["images"] = list(source_image_urls)
+        if source_video_urls:
+            payload["reference_videos"] = list(source_video_urls)
+    elif source_video_urls or len(source_image_urls) > 1:
         payload["aspect_ratio"] = ratio
         if source_image_urls:
             payload["reference_images"] = list(source_image_urls)
@@ -165,8 +197,8 @@ def create_task(
 
     resp = post(payload)
     # Editing or extending a clip does not take a ratio. Only a refused creation is repeated: once a task exists, a
-    # second one would be billed too.
-    if resp.status_code == 400 and source_video_urls and _ratio_refused(resp.text or ""):
+    # second one would be billed too. Wan always takes a ratio, and would silently make a 16:9 video without one.
+    if resp.status_code == 400 and source_video_urls and not wan and _ratio_refused(resp.text or ""):
         log.info("BeatAPI refused the aspect ratio for a reference video task; retrying without it")
         resp = post({k: v for k, v in payload.items() if k != "aspect_ratio"})
     if resp.status_code >= 300:
@@ -214,10 +246,11 @@ def _failure(task: dict, key: str) -> str:
 
 def _read_task(url: str, key: str, label: str, error_cls: Error) -> dict:
     """The task, or {} after a passing failure: the task is already paid for, so one bad status check must not lose it."""
-    providers.ensure_public_url(url)
     try:
+        # Also refuses a name that briefly does not resolve, so it gets the same second chance.
+        providers.ensure_public_url(url)
         resp = httpx2.get(url, headers=_auth(key), timeout=20, follow_redirects=False)
-    except httpx2.TransportError as e:
+    except (httpx2.TransportError, HTTPException) as e:
         log.warning("BeatAPI status check failed (%s); trying again", type(e).__name__)
         return {}
     if resp.status_code == 429 or resp.status_code >= 500:
@@ -293,6 +326,8 @@ def generate(
     poll_timeout: float = 360.0,
 ) -> str | None:
     """Uploads the inputs, creates one task and waits for it; returns the video's URL, or None when cancelled."""
+    if model in BEATAPI_WAN_MODELS and source_image_urls and source_videos:
+        raise error_cls(f"{model_label} on BeatAPI takes pictures or clips, not both. Choose HappyWan or Seedance instead.", status=409)
     images: list[str] = []
     for source in source_image_urls:
         hosted = upload_data_url(key, source, error_cls=error_cls, cancelled=cancelled)

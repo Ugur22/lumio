@@ -106,13 +106,13 @@ export function SpoilerVeil({
     });
     sceneRef.current = scene;
     if (slider.progressRef.current > 0)
-      scene?.setWipe(slider.progressRef.current, slider.directionRef.current);
+      scene?.setWipe(slider.progressRef.current);
     return () => {
       scene?.destroy();
       sceneRef.current = null;
       setCovered(false);
     };
-  }, [active, compact, mediaId, slider.directionRef, slider.progressRef]);
+  }, [active, compact, mediaId, slider.progressRef]);
 
   if (!mediaId || (!active && wrappedId !== mediaId)) {
     return <>{children}</>;
@@ -201,7 +201,7 @@ export function SpoilerVeil({
               <div
                 ref={slider.fallbackSeamRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 z-[2] w-[2px] -translate-x-1/2 bg-[#fffcf5]/90 opacity-0 shadow-[0_0_8px_rgba(0,0,0,0.55)]"
+                className="pointer-events-none absolute inset-x-0 z-[2] h-[2px] -translate-y-1/2 bg-[#fffcf5]/90 opacity-0 shadow-[0_0_8px_rgba(0,0,0,0.55)]"
               />
             </>
           )}

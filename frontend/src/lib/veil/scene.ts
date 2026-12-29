@@ -200,13 +200,11 @@ interface Options {
   onCover: (covered: boolean) => void;
 }
 
-export type WipeDirection = "ltr" | "rtl";
-
 export interface VeilScene {
   /** Starts the reveal at a point in the viewport, or from the middle, and returns how many seconds it takes. */
   reveal(clientX?: number, clientY?: number): number;
-  /** Sets a horizontal reveal wipe in [0, 1] from the left ("ltr") or right ("rtl"). */
-  setWipe(progress: number, direction?: WipeDirection): void;
+  /** Sets how much of the picture is uncovered, in [0, 1], from the top down. */
+  setWipe(progress: number): void;
   destroy(): void;
 }
 
@@ -232,7 +230,6 @@ export function createVeilScene({ container, canvas, compact, still, onCover }: 
   let dust: DustField | null = null;
   let start: { x: number; y: number; at: number; duration: number } | null = null;
   let wipe = 0;
-  let wipeDir: WipeDirection = "ltr";
   let frameId = 0;
   let last = 0;
   let visible = true;
@@ -465,34 +462,20 @@ export function createVeilScene({ container, canvas, compact, still, onCover }: 
       ctx.globalAlpha = 1;
 
       if (wipe > 0 && !start) {
-        const splitX = (wipeDir === "ltr" ? wipe : 1 - wipe) * baked.width;
-        const feather = Math.min(8 * dpr, splitX, baked.width - splitX);
+        const splitY = wipe * baked.height;
+        const feather = Math.min(8 * dpr, splitY, baked.height - splitY);
         ctx.save();
         ctx.globalCompositeOperation = "destination-out";
-        if (wipeDir === "ltr") {
-          if (splitX - feather > 0) {
-            ctx.fillStyle = "#000";
-            ctx.fillRect(0, 0, splitX - feather, baked.height);
-          }
-          if (feather > 0) {
-            const grad = ctx.createLinearGradient(splitX - feather, 0, splitX + feather, 0);
-            grad.addColorStop(0, "rgba(0,0,0,1)");
-            grad.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = grad;
-            ctx.fillRect(splitX - feather, 0, feather * 2, baked.height);
-          }
-        } else {
-          if (splitX + feather < baked.width) {
-            ctx.fillStyle = "#000";
-            ctx.fillRect(splitX + feather, 0, baked.width - (splitX + feather), baked.height);
-          }
-          if (feather > 0) {
-            const grad = ctx.createLinearGradient(splitX - feather, 0, splitX + feather, 0);
-            grad.addColorStop(0, "rgba(0,0,0,0)");
-            grad.addColorStop(1, "rgba(0,0,0,1)");
-            ctx.fillStyle = grad;
-            ctx.fillRect(splitX - feather, 0, feather * 2, baked.height);
-          }
+        if (splitY - feather > 0) {
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, baked.width, splitY - feather);
+        }
+        if (feather > 0) {
+          const grad = ctx.createLinearGradient(0, splitY - feather, 0, splitY + feather);
+          grad.addColorStop(0, "rgba(0,0,0,1)");
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, splitY - feather, baked.width, feather * 2);
         }
         ctx.restore();
 
@@ -505,7 +488,7 @@ export function createVeilScene({ container, canvas, compact, still, onCover }: 
           ctx.shadowBlur = 6 * dpr;
           ctx.fillStyle = "rgba(255, 252, 245, 0.92)";
           const lineW = Math.max(1.5, 1.5 * dpr);
-          ctx.fillRect(splitX - lineW / 2, 0, lineW, baked.height);
+          ctx.fillRect(0, splitY - lineW / 2, baked.width, lineW);
           ctx.restore();
         }
       }
@@ -515,11 +498,7 @@ export function createVeilScene({ container, canvas, compact, still, onCover }: 
       if (wipe > 0 && !start) {
         ctx.save();
         ctx.beginPath();
-        if (wipeDir === "ltr") {
-          ctx.rect(wipe * box.width, 0, box.width * (1 - wipe), box.height);
-        } else {
-          ctx.rect(0, 0, box.width * (1 - wipe), box.height);
-        }
+        ctx.rect(0, wipe * box.height, box.width, box.height * (1 - wipe));
         ctx.clip();
         dust.draw(ctx, dt, clock, reveal);
         ctx.restore();
@@ -572,12 +551,11 @@ export function createVeilScene({ container, canvas, compact, still, onCover }: 
       start = { x, y, at: performance.now(), duration };
       return duration + AFTERGLOW;
     },
-    setWipe(progress, direction = "ltr") {
+    setWipe(progress) {
       if (start) return;
       const next = Math.min(1, Math.max(0, progress));
-      if (next === wipe && direction === wipeDir) return;
+      if (next === wipe) return;
       wipe = next;
-      wipeDir = direction;
       draw(0, performance.now() / 1000);
     },
     destroy() {

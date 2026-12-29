@@ -5,12 +5,15 @@ import { beatapiReceipt, videoPriceLabel } from "../lib/receipts";
 import {
   RESOLUTIONS_FOR,
   durationBoundsFor,
+  isBeatapiWan,
+  supportedRatio,
   videoAspectOf,
   videoDurationsFor,
   videoModelName,
   videoModelsFor,
   videoPrice,
   videoProviderOf,
+  videoRatiosFor,
 } from "../lib/videos";
 import { useProposals } from "../store/proposals";
 import type { ProposedVideo, VideoModel, VideoRatio, VideoResolution } from "../types";
@@ -37,8 +40,11 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   // Offers stored before `provider` existed only have a model id to go on.
   const provider = offer.provider && offer.provider !== "none" ? offer.provider : videoProviderOf(offer.model);
   const models = videoModelsFor(provider);
+  const activeModel = models.find((m) => m.value === model);
   const resolutions = RESOLUTIONS_FOR[model];
   const effectiveResolution: VideoResolution = resolutions.includes(resolution) ? resolution : "720p";
+  const effectiveRatio = supportedRatio(model, ratio, provider);
+  const beatapiWan = isBeatapiWan(model, provider);
   const durations = videoDurationsFor(model, duration, provider);
   const sourceVideos = sourceVideosOf(offer);
   const footage = sourceVideos.length === 0 ? 0 : (offer.reference_seconds ?? null);
@@ -53,13 +59,15 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   }
 
   if (working === "generating") {
-    return <IllustratingBox label="Generating video" ratio={videoAspectOf(ratio)} />;
+    return <IllustratingBox label="Generating video" ratio={videoAspectOf(effectiveRatio)} />;
   }
 
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
   const sourceImages = sourceImagesOf(offer);
   const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
+  const matchesImage = firstFrameOnly && !beatapiWan;
+  const mixedInputs = beatapiWan && sourceImages.length > 0 && sourceVideos.length > 0;
   const heading =
     sourceImages.length > 0 && sourceVideos.length > 0
       ? "Video from references ready to generate"
@@ -111,6 +119,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
               </button>
             ))}
           </div>
+          {activeModel?.note && <p className="text-xs text-muted">{activeModel.note}</p>}
         </div>
 
         <div role="group" aria-label="Resolution" className="space-y-1">
@@ -133,7 +142,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
 
         <div role="group" aria-label="Duration" className="space-y-1">
           <p className="text-[13px] font-medium">Duration</p>
-          <div className="inline-flex rounded-lg border border-border bg-bg p-0.5">
+          <div className="inline-flex flex-wrap rounded-lg border border-border bg-bg p-0.5">
             {durations.map((sec) => (
               <button
                 key={sec}
@@ -150,32 +159,45 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
         </div>
       </div>
 
-      {!firstFrameOnly && <VideoRatioPicker value={ratio} disabled={busy} onChange={setRatio} />}
+      {!matchesImage && (
+        <VideoRatioPicker
+          value={effectiveRatio}
+          allowed={videoRatiosFor(model, provider).map((r) => r.value)}
+          disabled={busy}
+          onChange={setRatio}
+        />
+      )}
 
-      <CheckboxField
-        label="Generate synchronized audio"
-        checked={audio}
-        disabled={busy}
-        onChange={setAudio}
-      />
+      {!beatapiWan && (
+        <CheckboxField
+          label="Generate synchronized audio"
+          checked={audio}
+          disabled={busy}
+          onChange={setAudio}
+        />
+      )}
 
       <p className="text-xs text-muted">
-        {videoModelName(model)} · {effectiveResolution} · {firstFrameOnly ? "Matches image" : ratio} · {duration}s · {audio ? "Audio" : "Silent"}
+        {videoModelName(model)} · {effectiveResolution} · {matchesImage ? "Matches image" : effectiveRatio} · {duration}s{!beatapiWan && (audio ? " · Audio" : " · Silent")}
       </p>
+
+      {mixedInputs && (
+        <p className="text-warn-bar">{videoModelName(model)} on BeatAPI takes pictures or clips, not both. Choose HappyWan or Seedance.</p>
+      )}
 
       {receipt && <PriceReceipt {...receipt} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
-          disabled={busy || !prompt.trim()}
+          disabled={busy || !prompt.trim() || mixedInputs}
           onClick={() =>
             void generate(offer.id, {
               price: estPrice,
               prompt,
               model,
               resolution: effectiveResolution,
-              ratio,
+              ratio: effectiveRatio,
               duration,
               audio,
             })

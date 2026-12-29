@@ -7,13 +7,14 @@ from contextlib import contextmanager
 
 import httpx2
 import pytest
+from fastapi import HTTPException
 from test_generation import WAIT, leases
 from test_illustrate import FakeStream, events, post
 from test_jobs import asgi
 from test_video import FAKE_MP4
 
 import images
-from app import providers, routes_visuals, runtime, video, video_alibaba
+from app import providers, routes_visuals, runtime, video, video_alibaba, video_beatapi
 from models import (
     HAPPYWAN_MODEL,
     HAPPYWAN_PRIME_MODEL,
@@ -266,3 +267,71 @@ def test_cancel_while_polling_cancels_alibaba_task(api, ali, monkeypatch):
     assert "Stopped before the video was ready" in body
     assert ali.cancelled == ["ali-task-1"]
     assert not leases()
+
+
+def test_a_long_alibaba_clip_is_waited_for_up_to_an_hour(ali, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(video, "POLL_INTERVAL", 60.0)
+    monkeypatch.setattr(video_alibaba.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(video_alibaba.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    ali.statuses = [{"output": {"task_id": "ali-task-1", "task_status": "RUNNING"}}]
+    with pytest.raises(video.VideoError) as exc:
+        video.generate_video(
+            "test-key", HAPPYWAN_MODEL, "A pier", "720p", "16:9", 45, True, provider="alibaba", base_url=BASE_URL,
+        )
+    assert exc.value.status == 504 and clock[0] == 3600.0
+
+
+def test_a_passing_status_check_failure_does_not_lose_a_paid_alibaba_clip(ali, monkeypatch):
+    real_get, failures = httpx2.get, ["network", 503, 429]
+
+    def flaky_get(url, **kw):
+        if "/api/v1/tasks/" in url and failures:
+            failure = failures.pop(0)
+            if failure == "network":
+                raise httpx2.ConnectError("connection reset")
+            return httpx2.Response(failure, request=httpx2.Request("GET", url))
+        return real_get(url, **kw)
+
+    monkeypatch.setattr(httpx2, "get", flaky_get)
+    clip = video.generate_video("test-key", HAPPYWAN_MODEL, "A pier", "720p", "16:9", 5, True, provider="alibaba", base_url=BASE_URL)
+    assert clip == FAKE_MP4 and not failures and len(ali.created) == 1
+
+
+@pytest.mark.parametrize("provider", ["alibaba", "beatapi"])
+def test_a_name_that_briefly_does_not_resolve_is_checked_again(monkeypatch, provider):
+    module = {"alibaba": video_alibaba, "beatapi": video_beatapi}[provider]
+    answers = [HTTPException(422, "private"), None]
+
+    def check(url):
+        if (answer := answers.pop(0)) is not None:
+            raise answer
+
+    done = {"output": {"task_status": "SUCCEEDED", "video_url": VIDEO_URL}, "data": {"status": "succeeded", "output": {"url": VIDEO_URL}}}
+    gets = []
+
+    def fake_get(url, **kw):
+        gets.append(url)
+        body = {"output": done["output"]} if provider == "alibaba" else {"data": done["data"]}
+        return httpx2.Response(200, json=body, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(providers, "ensure_public_url", check)
+    monkeypatch.setattr(httpx2, "get", fake_get)
+    args = ("test-key", "task-1", "HappyWan", video.VideoError)
+    args = (BASE_URL, *args) if provider == "alibaba" else args
+    assert module.poll_task(*args, poll_interval=0) == VIDEO_URL
+    assert len(gets) == 1  # nothing is fetched while the address is refused
+
+
+def test_a_paid_alibaba_download_is_retried_and_finally_names_the_link(ali, monkeypatch):
+    calls = []
+
+    def broken(url, key=None):
+        calls.append(url)
+        raise httpx2.ConnectError("reset")
+
+    monkeypatch.setattr(video, "download_video", broken)
+    with pytest.raises(video.VideoError) as exc:
+        video.generate_video("test-key", HAPPYWAN_MODEL, "A pier", "720p", "16:9", 5, True, provider="alibaba", base_url=BASE_URL)
+    assert len(calls) == 3 and len(ali.created) == 1
+    assert VIDEO_URL in exc.value.detail and "Alibaba Cloud" in exc.value.detail

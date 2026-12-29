@@ -181,8 +181,7 @@ def test_prices_and_duration_bounds_depend_on_the_provider():
     assert video.price(HAPPYWAN_PRIME_MODEL, "1080p", 45, "beatapi") == 9.531
     assert video.price(HAPPYWAN_MODEL, "720p", 5, "alibaba") == video.price(HAPPYWAN_MODEL, "720p", 5) == 0.5
     assert video.price(HAPPYWAN_MODEL, "720p", 3, "beatapi") is None and video.price(HAPPYWAN_MODEL, "720p", 3, "alibaba") == 0.3
-    assert video.price(WAN3_MODEL, "720p", 5, "beatapi") is None
-    for model, duration in ((HAPPYWAN_MODEL, 3), (HAPPYWAN_MODEL, 46), (WAN3_MODEL, 5)):
+    for model, duration in ((HAPPYWAN_MODEL, 3), (HAPPYWAN_MODEL, 46), (WAN3_MODEL, 31)):
         with pytest.raises(Exception) as exc:
             video.validate_params(model, "720p", "16:9", duration, provider="beatapi")
         assert exc.value.status_code == 422

@@ -48,13 +48,22 @@ describe("video helpers", () => {
     expect(videoPrice(HAPPYWAN_MODEL, "720p", 45, "beatapi")).toBe(3.177);
     expect(videoPrice(HAPPYWAN_PRIME_MODEL, "1080p", 7, "beatapi")).toBe(1.4826);
     expect(videoPrice(HAPPYWAN_MODEL, "720p", 3, "beatapi")).toBeNull();
-    expect(videoPrice(WAN3_MODEL, "720p", 5, "beatapi")).toBeNull();
+    expect(videoPrice(WAN3_MODEL, "720p", 5, "beatapi")).toBe(0.365);
+    expect(videoPrice(WAN3_PRIME_MODEL, "720p", 30, "beatapi", 2)).toBe(5.04);
+    expect(videoPrice(SEEDANCE_PRO_MODEL, "720p", 8, "beatapi")).toBe(1.5704);
+    expect(videoPrice(SEEDANCE_PRO_MODEL, "720p", 8, "beatapi", 8)).toBe(1.8864);
     expect(videoPrice(HAPPYWAN_MODEL, "720p", 5, "alibaba")).toBe(0.5);
     expect(videoPrice(HAPPYWAN_MODEL, "720p", 3)).toBe(0.3);
     expect(durationBoundsFor(HAPPYWAN_MODEL, "beatapi")).toEqual({ min: 4, max: 45 });
     expect(durationBoundsFor(HAPPYWAN_MODEL)).toEqual({ min: 2, max: 45 });
-    expect(videoDurationsFor(HAPPYWAN_MODEL, 20, "beatapi")).toEqual([5, 10, 15, 20, 30]);
-    expect(videoModelsFor("beatapi").map((m) => m.value)).toEqual([HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL]);
+    expect(videoDurationsFor(HAPPYWAN_MODEL, 20, "beatapi")).toEqual([5, 10, 15, 20, 30, 45]);
+    expect(videoDurationsFor(SEEDANCE_FLASH_MODEL)).toEqual([5, 10, 15]);
+    expect(videoModelsFor("beatapi").map((m) => m.value)).toEqual([
+      HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, WAN3_MODEL, WAN3_PRIME_MODEL,
+      SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL,
+    ]);
+    expect(videoBody({ ...videoForm(null, "beatapi"), model: WAN3_MODEL, ratio: "21:9" })).toMatchObject({ video_ratio: "16:9" });
+    expect(videoBody({ ...videoForm(null, "alibaba"), model: WAN3_MODEL, ratio: "21:9" })).toMatchObject({ video_ratio: "21:9" });
   });
 
   it("recognises BeatAPI profiles and builds their request bodies", () => {

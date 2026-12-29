@@ -30,9 +30,15 @@ export const VIDEO_MODELS: VideoModelInfo[] = [
   { value: HAPPYWAN_PRIME_MODEL, provider: "alibaba", label: "HappyWan Prime", shortLabel: "HappyWan Prime", note: "Accelerated HappyWan up to 45s (480p–1080p)", minDuration: 2, maxDuration: 45 },
   { value: WAN3_MODEL, provider: "alibaba", label: "Wan 3.0", shortLabel: "Wan 3.0", note: "All-in-one video model up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
   { value: WAN3_PRIME_MODEL, provider: "alibaba", label: "Wan 3.0 Prime", shortLabel: "Wan 3.0 Prime", note: "Accelerated Wan 3.0 up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
-  // BeatAPI sells the same HappyWan ids, so these stay after Alibaba's: a lookup without a provider must find Alibaba first.
+  // BeatAPI sells the same models, so these stay last: a lookup without a provider must find ModelArk or Alibaba first.
   { value: HAPPYWAN_MODEL, provider: "beatapi", label: "HappyWan", shortLabel: "HappyWan", note: "Multi-shot stories up to 45s (480p–1080p)", minDuration: 4, maxDuration: 45 },
   { value: HAPPYWAN_PRIME_MODEL, provider: "beatapi", label: "HappyWan Prime", shortLabel: "HappyWan Prime", note: "Faster turnaround up to 45s (480p–1080p)", minDuration: 4, maxDuration: 45 },
+  { value: WAN3_MODEL, provider: "beatapi", label: "Wan 3.0", shortLabel: "Wan 3.0", note: "All-in-one video model up to 30s (480p–1080p)", minDuration: 2, maxDuration: 30 },
+  { value: WAN3_PRIME_MODEL, provider: "beatapi", label: "Wan 3.0 Prime", shortLabel: "Wan 3.0 Prime", note: "Prime variant of Wan 3.0 up to 30s (480p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_FLASH_MODEL, provider: "beatapi", label: "Seedance 2.6 Flash", shortLabel: "Seedance 2.6 Flash", note: "Faster and lower cost up to 30s (480p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_PRO_MODEL, provider: "beatapi", label: "Seedance 2.6", shortLabel: "Seedance 2.6", note: "Newest Seedance up to 30s (720p–1080p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_25_FLASH_MODEL, provider: "beatapi", label: "Seedance 2.5 Flash", shortLabel: "Seedance 2.5 Flash", note: "Faster 2.5 tier up to 30s (480p–720p)", minDuration: 4, maxDuration: 30 },
+  { value: SEEDANCE_25_MODEL, provider: "beatapi", label: "Seedance 2.5", shortLabel: "Seedance 2.5", note: "Previous Seedance up to 30s (480p–1080p)", minDuration: 4, maxDuration: 30 },
 ];
 
 export const RESOLUTIONS_FOR: Record<VideoModel, VideoResolution[]> = {
@@ -85,6 +91,7 @@ const RATES_PER_SEC: Record<string, number> = {
   [`${WAN3_PRIME_MODEL}:1080p`]: 0.28,
 };
 
+// Mirrors the BeatAPI rates in app/video_catalog.py, which explains them.
 const BEATAPI_RATES_PER_SEC: Record<string, number> = {
   [`${HAPPYWAN_MODEL}:480p`]: 0.0353,
   [`${HAPPYWAN_MODEL}:720p`]: 0.0706,
@@ -92,20 +99,67 @@ const BEATAPI_RATES_PER_SEC: Record<string, number> = {
   [`${HAPPYWAN_PRIME_MODEL}:480p`]: 0.0529,
   [`${HAPPYWAN_PRIME_MODEL}:720p`]: 0.1059,
   [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.2118,
+  [`${WAN3_MODEL}:480p`]: 0.0365,
+  [`${WAN3_MODEL}:720p`]: 0.073,
+  [`${WAN3_MODEL}:1080p`]: 0.146,
+  [`${WAN3_PRIME_MODEL}:480p`]: 0.0544,
+  [`${WAN3_PRIME_MODEL}:720p`]: 0.112,
+  [`${WAN3_PRIME_MODEL}:1080p`]: 0.224,
+  [`${SEEDANCE_FLASH_MODEL}:480p`]: 0.0394,
+  [`${SEEDANCE_FLASH_MODEL}:720p`]: 0.0817,
+  [`${SEEDANCE_FLASH_MODEL}:1080p`]: 0.1642,
+  [`${SEEDANCE_PRO_MODEL}:720p`]: 0.1963,
+  [`${SEEDANCE_PRO_MODEL}:1080p`]: 0.4847,
+  [`${SEEDANCE_25_FLASH_MODEL}:480p`]: 0.0598,
+  [`${SEEDANCE_25_FLASH_MODEL}:720p`]: 0.1285,
+  [`${SEEDANCE_25_MODEL}:480p`]: 0.0969,
+  [`${SEEDANCE_25_MODEL}:720p`]: 0.1955,
+  [`${SEEDANCE_25_MODEL}:1080p`]: 0.4837,
 };
 
-// Reference footage is billed on top, for its full length. HappyWan charges its output rate, Prime a lower one.
-const BEATAPI_REFERENCE_RATES_PER_SEC: Record<string, number> = {
+// With reference footage, Seedance moves the whole request to a lower rate.
+const BEATAPI_CLIP_OUTPUT_RATES: Record<string, number> = {
   ...BEATAPI_RATES_PER_SEC,
+  [`${SEEDANCE_FLASH_MODEL}:480p`]: 0.0242,
+  [`${SEEDANCE_FLASH_MODEL}:720p`]: 0.0486,
+  [`${SEEDANCE_FLASH_MODEL}:1080p`]: 0.0975,
+  [`${SEEDANCE_PRO_MODEL}:720p`]: 0.1179,
+  [`${SEEDANCE_PRO_MODEL}:1080p`]: 0.2885,
+  [`${SEEDANCE_25_FLASH_MODEL}:480p`]: 0.0363,
+  [`${SEEDANCE_25_FLASH_MODEL}:720p`]: 0.078,
+  [`${SEEDANCE_25_MODEL}:480p`]: 0.058,
+  [`${SEEDANCE_25_MODEL}:720p`]: 0.117,
+  [`${SEEDANCE_25_MODEL}:1080p`]: 0.2882,
+};
+
+// Reference footage is billed on top, for its full length, at the output rate; only HappyWan Prime has a lower one.
+const BEATAPI_REFERENCE_RATES_PER_SEC: Record<string, number> = {
+  ...BEATAPI_CLIP_OUTPUT_RATES,
   [`${HAPPYWAN_PRIME_MODEL}:480p`]: 0.0357,
   [`${HAPPYWAN_PRIME_MODEL}:720p`]: 0.0715,
   [`${HAPPYWAN_PRIME_MODEL}:1080p`]: 0.1429,
 };
 
-export function beatapiRates(model: VideoModel, resolution: VideoResolution): { output: number; reference: number } | null {
-  const output = BEATAPI_RATES_PER_SEC[`${model}:${resolution}`];
+// BeatAPI's price list and docs disagree about Wan 3.0 Prime footage, so it costs at least this share of the output.
+const BEATAPI_REFERENCE_MIN_SHARE: Partial<Record<VideoModel, number>> = { [WAN3_PRIME_MODEL]: 0.5 };
+
+export function beatapiRates(model: VideoModel, resolution: VideoResolution, withClips: boolean): { output: number; reference: number } | null {
+  const output = (withClips ? BEATAPI_CLIP_OUTPUT_RATES : BEATAPI_RATES_PER_SEC)[`${model}:${resolution}`];
   const reference = BEATAPI_REFERENCE_RATES_PER_SEC[`${model}:${resolution}`];
   return output === undefined || reference === undefined ? null : { output, reference };
+}
+
+// BeatAPI's Wan 3.0 has no 21:9 and no sound switch, and never takes its shape from the picture.
+export function isBeatapiWan(model: VideoModel, provider?: VideoProvider): boolean {
+  return provider === "beatapi" && (model === WAN3_MODEL || model === WAN3_PRIME_MODEL);
+}
+
+export function videoRatiosFor(model: VideoModel, provider?: VideoProvider) {
+  return isBeatapiWan(model, provider) ? VIDEO_RATIOS.filter((r) => r.value !== "21:9") : VIDEO_RATIOS;
+}
+
+export function supportedRatio(model: VideoModel, ratio: VideoRatio, provider?: VideoProvider): VideoRatio {
+  return videoRatiosFor(model, provider).some((r) => r.value === ratio) ? ratio : "16:9";
 }
 
 export function videoProviderOf(model: string | null | undefined): ActiveVideoProvider {
@@ -126,7 +180,7 @@ export function durationBoundsFor(model: VideoModel, provider?: ActiveVideoProvi
 }
 
 export function videoDurationsFor(model: VideoModel, current?: number, provider?: ActiveVideoProvider): number[] {
-  const base = durationBoundsFor(model, provider).max >= 45 ? [5, 10, 15, 30] : [5, 10, 15];
+  const base = durationBoundsFor(model, provider).max >= 45 ? [5, 10, 15, 30, 45] : [5, 10, 15];
   if (current !== undefined && !base.includes(current)) {
     return [...base, current].sort((a, b) => a - b);
   }
@@ -166,13 +220,16 @@ export function canShareVideoKey(profile: Profile, provider: ActiveVideoProvider
 export function videoPrice(
   model: VideoModel, resolution: VideoResolution, duration: number, provider?: ActiveVideoProvider, referenceSeconds: number | null = 0,
 ): number | null {
-  const beatapi = provider === "beatapi" ? beatapiRates(model, resolution) : null;
+  const beatapi = provider === "beatapi" ? beatapiRates(model, resolution, referenceSeconds !== 0) : null;
   const rate = provider === "beatapi" ? beatapi?.output : RATES_PER_SEC[`${model}:${resolution}`];
   const { min, max } = durationBoundsFor(model, provider);
   if (rate === undefined || duration < min || duration > max) return null;
   if (beatapi && referenceSeconds === null) return null;
-  const footage = beatapi ? beatapi.reference * (referenceSeconds ?? 0) : 0;
-  return Math.round((rate * duration + footage) * 10000) / 10000;
+  const output = rate * duration;
+  const footage = beatapi && referenceSeconds
+    ? Math.max(beatapi.reference * referenceSeconds, output * (BEATAPI_REFERENCE_MIN_SHARE[model] ?? 0))
+    : 0;
+  return Math.round((output + footage) * 10000) / 10000;
 }
 
 export function videoModelName(model: string | null | undefined): string {
@@ -219,7 +276,7 @@ function videoParams(form: VideoForm, provider: ActiveVideoProvider) {
     video_provider: provider,
     video_model: model,
     video_resolution: RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : ("720p" as const),
-    video_ratio: form.ratio,
+    video_ratio: supportedRatio(model, form.ratio, provider),
     video_duration: clampDuration(model, form.duration, provider),
     video_audio: form.audio,
     video_workspace: provider === "alibaba" ? form.workspace.trim() : "",

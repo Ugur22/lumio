@@ -115,6 +115,23 @@ def cancel_task(base_url: str, key: str, task_id: str) -> None:
         log.debug("Best-effort cancel of Alibaba video task %s failed", task_id)
 
 
+def _read_task(url: str, key: str, label: str, error_cls: type[Exception]) -> object | None:
+    """The reply, or None after a passing failure: the task is already paid for, so one bad status check must not lose it."""
+    try:
+        # Also refuses a name that briefly does not resolve, so it gets the same second chance.
+        providers.ensure_public_url(url)
+        resp = httpx2.get(url, headers={"Authorization": f"Bearer {key}"}, timeout=20, follow_redirects=False)
+    except (httpx2.TransportError, HTTPException) as e:
+        log.warning("Alibaba status check failed (%s); trying again", type(e).__name__)
+        return None
+    if resp.status_code == 429 or resp.status_code >= 500:
+        log.warning("Alibaba status check returned HTTP %s; trying again", resp.status_code)
+        return None
+    if resp.status_code >= 400:
+        raise error_cls(_status_reason(resp.status_code, resp.text or "", label, key), status=resp.status_code)
+    return resp.json()
+
+
 def poll_task(
     base_url: str,
     key: str,
@@ -132,14 +149,11 @@ def poll_task(
         if cancelled and cancelled.is_set():
             cancel_task(base_url, key, task_id)
             return None
-        providers.ensure_public_url(url)
-        resp = httpx2.get(url, headers={"Authorization": f"Bearer {key}"}, timeout=20, follow_redirects=False)
-        if resp.status_code >= 400:
-            raise error_cls(_status_reason(resp.status_code, resp.text or "", model_label, key), status=resp.status_code)
-        body = resp.json()
+        body = _read_task(url, key, model_label, error_cls)
         output = body.get("output") if isinstance(body, dict) else None
-        if not isinstance(output, dict):
+        if body is not None and not isinstance(output, dict):
             raise error_cls("Alibaba Cloud Model Studio returned an unexpected task status.", status=502)
+        output = output or {}
         status = str(output.get("task_status") or "").upper()
         if status == "SUCCEEDED":
             video_url = output.get("video_url")
@@ -147,7 +161,7 @@ def poll_task(
                 raise error_cls("Alibaba Cloud Model Studio finished the video task without a video URL.", status=502)
             return video_url.strip()
         if status == "FAILED":
-            msg = output.get("message") or body.get("message")
+            msg = output.get("message") or (body or {}).get("message")
             detail = providers.redact(" ".join(str(msg).split()), key)[:200] if msg else "Video generation failed."
             raise error_cls(detail, status=502)
         if status in ("CANCELED", "CANCELLED", "UNKNOWN"):

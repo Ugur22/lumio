@@ -33,6 +33,7 @@ def apply_settings(profile: Profile, user: UserView, mine: list[Profile], new_ke
         profile.video_model = video.DEFAULT_MODEL_FOR[vp]
     if profile.video_resolution not in video.RESOLUTIONS_FOR[profile.video_model]:
         profile.video_resolution = "720p"
+    profile.video_ratio = video.supported_ratio(profile.video_model, profile.video_ratio, vp)
     lo, hi = video.duration_bounds(profile.video_model, vp)
     profile.video_duration = min(hi, max(lo, profile.video_duration))
     new_key = new_keys.get(vp)

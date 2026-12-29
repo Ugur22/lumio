@@ -261,6 +261,17 @@ describe("SpoilerVeil", () => {
     expect(slider.getAttribute("aria-valuenow")).toBe("0");
   });
 
+  it.each(["ArrowRight", "ArrowLeft"])("uncovers the picture from the top down with %s", (key) => {
+    useSpoilers.getState().veilIds([NEW_IMG]);
+    const { container } = render(
+      <AttachedImage url={`/api/chats/c1/images/${NEW_IMG}`} label="Illustration 1" mediaId={NEW_IMG} />,
+    );
+
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Slide to reveal hidden image" }), { key });
+    const cover = container.querySelector<HTMLElement>(".backdrop-blur-2xl");
+    expect(cover?.style.clipPath).toMatch(/^inset\(10% 0/);
+  });
+
   it("omits the horizontal slider in compact gallery tiles", () => {
     useSpoilers.getState().veilIds([NEW_IMG]);
 

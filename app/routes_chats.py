@@ -285,7 +285,7 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         if want_video and not video.enabled(profile):
             raise HTTPException(422, f"{profile.name} has no video provider. Enable video generation in Providers.")
         if body.videos and not (want_video and video.supports_video_references(profile)):
-            raise HTTPException(422, "Reference videos require ModelArk Seedance or BeatAPI HappyWan with Video enabled.")
+            raise HTTPException(422, "Reference videos require ModelArk Seedance or BeatAPI with Video enabled.")
         uploaded_videos = video_prepare.resolve_uploaded_videos(chat_id, body.videos, user) if body.videos else []
         client = providers.get_client(profile, user)
         key = providers.profile_key(profile, user)
