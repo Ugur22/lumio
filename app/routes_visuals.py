@@ -11,11 +11,16 @@ import images
 import storage
 from app import auth, illustration, jobs, providers, runtime, scene, story
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
-from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow
+from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaStats, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow
 
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 
 ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
+
+
+@router.get("/api/media/stats")
+def media_stats(user: CurrentUser) -> MediaStats:
+    return runtime.db.media_stats(owner=user.id)
 
 
 @router.get("/api/chats/{chat_id}/visuals")

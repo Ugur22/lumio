@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSpoilers } from "../store/spoilers";
-import { stubMatchMedia, stubResizeObserver } from "../test/helpers";
+import { json, mockFetch, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
 import { AttachedImage } from "./AttachedImage";
 import { AttachedVideo } from "./AttachedVideo";
 import { ChatMediaContext } from "./ChatMediaContext";
@@ -87,7 +87,8 @@ describe("SpoilerVeil", () => {
     const user = userEvent.setup();
     useSpoilers.getState().veilIds([NEW_IMG]);
 
-    render(
+    mockFetch(() => json({ images: 0, videos: 0 }));
+    renderWithClient(
       <>
         <Sidebar
           chats={[]}

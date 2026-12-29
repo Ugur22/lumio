@@ -7,6 +7,7 @@ import type { Theme } from "../hooks/useTheme";
 import { useSpoilers } from "../store/spoilers";
 import type { ChatSummary } from "../types";
 import { LocalBadge } from "./LocalBadge";
+import { MediaTotals } from "./MediaTotals";
 import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
@@ -179,6 +180,7 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
         <div className="max-[720px]:[&_button]:min-h-11">
           <UserMenu />
         </div>
+        <MediaTotals />
       </div>
     </animated.aside>
     <BottomSheet open={menuFor !== null} onClose={() => setMenuFor(null)} title={menuFor?.title ?? "Chat"}>

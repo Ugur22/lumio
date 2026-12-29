@@ -140,3 +140,10 @@ class IllustrationSettings(ApiModel):
     image_key_profile: str = Field(default="", max_length=32)
     scene_writer: str = Field(default="", max_length=64)
     scene_writer_model: str = Field(default="", max_length=120)
+
+
+class MediaStats(ApiModel):
+    """How many pictures and videos the caller's chats hold a record of, including files that have since expired."""
+
+    images: int
+    videos: int

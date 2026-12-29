@@ -685,6 +685,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Stats */
+        get: operations["media_stats_api_media_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profiles": {
         parameters: {
             query?: never;
@@ -1425,6 +1442,16 @@ export interface components {
             keys: string[];
             /** Name */
             name: string;
+        };
+        /**
+         * MediaStats
+         * @description How many pictures and videos the caller's chats hold a record of, including files that have since expired.
+         */
+        MediaStats: {
+            /** Images */
+            images: number;
+            /** Videos */
+            videos: number;
         };
         /** Message */
         Message: {
@@ -3589,6 +3616,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_stats_api_media_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaStats"];
                 };
             };
         };
