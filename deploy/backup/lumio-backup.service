@@ -1,0 +1,20 @@
+[Unit]
+Description=Back up Lumio's database, keys and profiles
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The app's own user: root could leave root-owned lumio.db-wal/-shm files that the app cannot open.
+User=lumio
+EnvironmentFile=/etc/lumio/backup.env
+ExecStart=/usr/local/bin/lumio-backup
+TimeoutStartSec=10min
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# SQLite needs to write its -shm file next to the live database, even for a backup.
+ReadWritePaths=/var/lib/lumio /var/backups/lumio
+InaccessiblePaths=/etc/lumio/secret.key

@@ -33,3 +33,8 @@ variable "vpc_id" {
   type    = string
   default = "vpc-06c472eb96c6cc59e"
 }
+
+variable "alert_email" {
+  type        = string
+  description = "Gets an email when the daily disk snapshot is missing."
+}

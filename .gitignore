@@ -20,3 +20,5 @@ terraform.tfstate*
 .terraform/
 *.tfvars
 !*.tfvars.example
+# A saved plan embeds the state.
+*.tfplan
