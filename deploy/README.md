@@ -257,20 +257,131 @@ The app exits at startup, with a message in `journalctl -u lumio`, if the secret
 
 ## Backups and the master key
 
-**What to back up** (all in `/var/lib/lumio` unless noted): `lumio.db` (chats and accounts), `secrets.json` (keys), `profiles/` (each account's providers), optionally `chats/images/` (kept only 30 days), and `/etc/lumio/secret.key`. A database backup alone does not restore providers or keys.
+Two layers, both daily:
 
-Daily file-level backup on the instance (run after the first provider is saved, so `secrets.json` and `profiles/` exist):
+| Layer | What | Kept | Protects against |
+| --- | --- | --- | --- |
+| Backup job, 03:15 UTC | `lumio.db`, `secrets.json`, `profiles/` (and `profiles.json` if present) in `/var/backups/lumio/<date>` | 14 days | A damaged database, a mistake |
+| Disk snapshot, about 04:00 UTC | The whole disk, including `chats/` (images and other media) and the master key | 7 snapshots | Losing the server |
+
+The job (`deploy/backup/backup.sh`) checks each copy: SQLite's integrity check, that it has chats, and that the newest one is there. It prunes only after a good backup, and only folders named `YYYY-MM-DD` in `/var/backups/lumio`. It never touches the manual backups in `/var/lib/lumio/backup`. With no chats at all it fails on purpose.
+
+### Setting up the backups
+
+1. On [healthchecks.io](https://healthchecks.io), create a check with a period of 1 day and a grace time of 3 hours. It emails you when the job reports a failure or stays silent. On the server, save its ping URL:
+
+   ```sh
+   echo 'PING_URL=https://hc-ping.com/<id>' | sudo tee /etc/lumio/backup.env > /dev/null && sudo chmod 600 /etc/lumio/backup.env
+   ```
+
+2. From your laptop, on `main`: `make install-backup`. Run it again whenever `deploy/backup/` changes.
+3. Run the first backup on the server:
+
+   ```sh
+   sudo systemctl start lumio-backup; sudo journalctl -u lumio-backup -n 5 --no-pager; sudo ls -la /var/backups/lumio
+   ```
+
+4. For the snapshots, add `alert_email = "<your address>"` to `terraform/terraform.tfvars`, then:
+
+   ```sh
+   cd terraform && terraform init && terraform plan -out backups.tfplan
+   ```
+
+   The first time, apply only if the plan says exactly `7 to add, 0 to change, 0 to destroy`: `terraform apply backups.tfplan`. More to add means the existing server is not in your local state: run the imports at the top of `terraform/main.tf` first. Click the confirmation link that AWS emails you. The alarm starts in the failed state, because there is no snapshot yet, and sends an OK email after the first one. From then on it emails you when no snapshot has completed for 36 hours.
+
+### Manual backup
+
+Before a risky change, on the server:
 
 ```sh
-d=/var/lib/lumio/backup/$(date +%F)
+d=/var/lib/lumio/backup/$(date +%F-%H%M)
 sudo -u lumio mkdir -p "$d"
 sudo -u lumio sqlite3 /var/lib/lumio/lumio.db ".backup '$d/lumio.db'"
 sudo -u lumio cp -a /var/lib/lumio/secrets.json /var/lib/lumio/profiles "$d"/
 ```
 
-`.backup` is safe while the app runs; never copy `lumio.db-wal` or `-shm` by themselves. Nothing prunes `backup/`, and it sits on the same disk, so it does not protect against losing the volume.
+`.backup` is safe while the app runs; never copy `lumio.db`, `lumio.db-wal` or `lumio.db-shm` by themselves.
 
-**EBS snapshots.** Snapshot the volume daily (Data Lifecycle Manager or AWS Backup); that is the copy that survives losing the instance. `/etc/lumio` and `/var/lib/lumio` are on the same volume, so **a snapshot contains both `secrets.json` and the master key, and anyone who can restore or share the snapshot can decrypt the provider keys.** Treat snapshots as sensitive: restrict who may create volumes from or share them, and consider EBS encryption (not configured by anything in this repository). Putting the key on a separate volume would be needed to keep it out of snapshots; this setup doesn't.
+### Restoring a daily backup
+
+This moves the current files aside and deletes nothing. With a wrong date it stops before touching anything; if a later step fails, the app stays stopped. Chats newer than the backup are not in it.
+
+```sh
+d=/var/backups/lumio/<YYYY-MM-DD>
+old=/var/lib/lumio/backup/before-restore-$(date +%F-%H%M%S)
+sudo test -f "$d/lumio.db" && {
+  cd /opt/lumio-compose && sudo docker compose stop app &&
+  sudo -u lumio mkdir -p "$old" &&
+  sudo sh -c "mv /var/lib/lumio/lumio.db* /var/lib/lumio/secrets.json /var/lib/lumio/profiles '$old'/" &&
+  sudo sh -c "cp -a '$d'/lumio.db* '$d/secrets.json' '$d/profiles' /var/lib/lumio/" &&
+  sudo docker compose start app && echo restored
+} || echo "NOT restored: check the date, and what is in $old"
+```
+
+If only the database is damaged, move and copy only `lumio.db*`, so newer provider keys are kept. To undo a restore, do the same with `$old` as the source.
+
+### Testing a restore
+
+Now and every three months. It works on a copy while the app keeps running:
+
+```sh
+t=$(sudo -u lumio mktemp -d /tmp/lumio-drill.XXXXXX)
+sudo cp -a /var/backups/lumio/<YYYY-MM-DD>/. "$t"/
+sudo sqlite3 "$t/lumio.db" 'pragma integrity_check; select count(*), max(updated) from chats'
+cd /opt/lumio-compose && sudo docker compose run --rm -T --no-deps -v "$t":/restore \
+  -e DOLPHINLLM_SECRETS_FILE=/restore/secrets.json app python -m secret_store rotate < /dev/null
+sudo rm -rf "$t"
+```
+
+It passes with `ok`, the chat count and date you expect, and `Re-encrypted N entries` with N above 0: the master key decrypts every key in the backup.
+
+### Disk snapshots
+
+**Testing one** (once, after the first snapshot). On your laptop, make a temporary disk from the newest snapshot and attach it:
+
+```sh
+export AWS_REGION=eu-north-1
+i=i-000cc65622436296c
+snap=$(aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Name,Values=lumio-daily Name=status,Values=completed --query 'sort_by(Snapshots,&StartTime)[-1].SnapshotId' --output text)
+az=$(aws ec2 describe-instances --instance-ids $i --query 'Reservations[0].Instances[0].Placement.AvailabilityZone' --output text)
+vol=$(aws ec2 create-volume --snapshot-id $snap --availability-zone $az --volume-type gp3 --query VolumeId --output text)
+aws ec2 wait volume-available --volume-ids $vol
+aws ec2 attach-volume --volume-id $vol --instance-id $i --device /dev/sdf
+```
+
+On the server, find the new 20 GB disk with `lsblk` (normally `nvme1n1`, not the one mounted at `/`), and read the checked backup inside it:
+
+```sh
+sudo mkdir -p /mnt/drill && sudo mount -o ro,noload /dev/nvme1n1p1 /mnt/drill
+sudo sh -c 'ls /mnt/drill/var/backups/lumio; du -sh /mnt/drill/var/lib/lumio/chats'
+t=$(sudo mktemp -d) && sudo cp -a /mnt/drill/var/backups/lumio/<YYYY-MM-DD>/lumio.db "$t"/
+sudo sqlite3 "$t/lumio.db" 'pragma integrity_check; select count(*), max(updated) from chats'
+sudo rm -rf "$t"; sudo umount /mnt/drill
+```
+
+Back on the laptop, in the same shell, remove the disk. Do this before the server next reboots: both disks carry the same label, so it could start from the wrong one.
+
+```sh
+aws ec2 detach-volume --volume-id $vol && aws ec2 wait volume-available --volume-ids $vol && aws ec2 delete-volume --volume-id $vol
+```
+
+**Replacing a lost server.** Set `AWS_REGION` and `snap` as above, then start a new server from the snapshot and move the address to it (not tested):
+
+```sh
+ami=$(aws ec2 register-image --name lumio-restore-$(date +%F-%H%M) --architecture x86_64 --virtualization-type hvm --ena-support --boot-mode uefi-preferred \
+  --root-device-name /dev/sda1 --block-device-mappings "DeviceName=/dev/sda1,Ebs={SnapshotId=$snap,VolumeType=gp3}" --query ImageId --output text)
+new=$(aws ec2 run-instances --image-id $ami --instance-type t3.micro --key-name lumio-keypair --subnet-id subnet-005deda3c35034d67 \
+  --security-group-ids sg-0a176b7962d3e3206 --metadata-options HttpTokens=required,HttpPutResponseHopLimit=1 \
+  --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=Lumio}]' --query 'Instances[0].InstanceId' --output text)
+aws ec2 wait instance-running --instance-ids $new
+aws ec2 associate-address --instance-id $new --allocation-id eipalloc-07607fd866757c60c --allow-reassociation
+```
+
+Docker starts the app on boot. Terraform still points at the old server afterwards, so re-import the instance and address association before the next `terraform apply`.
+
+**Who can read a snapshot.** `/etc/lumio` and `/var/lib/lumio` are on the same unencrypted disk, so **a snapshot contains the chats, `secrets.json` and the master key: anyone who can restore or share it can read them all.** Terraform blocks public sharing for the whole region; sharing with a specific AWS account stays possible, so protect the AWS login with MFA. Keeping the key out of snapshots would need a separate volume or a key service.
+
+### Master key
 
 **What the encryption does protect:** copies of `secrets.json` or of `/var/lib/lumio` taken without `/etc/lumio` (for example an off-box file backup), and plaintext keys at rest in a file. It does not protect chats, which are plain text in the database.
 

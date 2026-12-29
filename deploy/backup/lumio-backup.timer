@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Lumio backup
+
+[Timer]
+# Before the 04:00 UTC disk snapshot, so each snapshot also holds a fresh, checked copy.
+OnCalendar=*-*-* 03:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

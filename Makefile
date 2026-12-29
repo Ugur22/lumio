@@ -2,7 +2,7 @@
 
 PY ?= .venv/bin/python
 
-.PHONY: check check-related check-fast lint-backend lint-frontend test-backend test-frontend typecheck-frontend test-count check-size types check-types build deploy rollback deploy-systemd dev e2e-server e2e
+.PHONY: check check-related check-fast lint-backend lint-frontend test-backend test-frontend typecheck-frontend test-count check-size types check-types build deploy rollback install-backup deploy-systemd dev e2e-server e2e
 
 check-fast: lint-backend lint-frontend
 
@@ -74,6 +74,14 @@ deploy: check
 rollback:
 	@test -f "$(DEPLOY_KEY)" || { echo "key not found: $(DEPLOY_KEY)"; exit 1; }
 	ssh -i "$(DEPLOY_KEY)" $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && sudo ./release.sh $(or $(TAG),previous)'
+
+# Installs or updates the daily backup job on the server (see Backups in deploy/README.md). Separate from `deploy`, as it rarely changes.
+install-backup:
+	@test "$$(git branch --show-current)" = main || { echo "install only from main"; exit 1; }
+	@test -z "$$(git status --porcelain -- deploy/backup)" || { echo "uncommitted changes in deploy/backup: commit them through a PR first"; exit 1; }
+	@test -f "$(DEPLOY_KEY)" || { echo "key not found: $(DEPLOY_KEY)"; exit 1; }
+	scp -i "$(DEPLOY_KEY)" -r deploy/backup $(DEPLOY_HOST):$(DEPLOY_DIR)/
+	ssh -i "$(DEPLOY_KEY)" $(DEPLOY_HOST) 'sudo sh $(DEPLOY_DIR)/backup/install.sh'
 
 # The pre-Docker deploy (rsync + systemd). Kept only as the way back until the Docker setup has proven itself.
 deploy-systemd: check build
