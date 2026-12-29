@@ -4,16 +4,14 @@ import { useDrawerSwipe } from "../hooks/useDrawerSwipe";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { Theme } from "../hooks/useTheme";
-import { useNotifications } from "../store/notifications";
-import { useProposals } from "../store/proposals";
 import { useSpoilers } from "../store/spoilers";
-import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
 import { LocalBadge } from "./LocalBadge";
 import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
+import { SidebarRow } from "./SidebarRow";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { UserMenu } from "./UserMenu";
 
@@ -142,7 +140,7 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
                 {row.label}
               </div>
             ) : (
-              <ChatRow
+              <SidebarRow
                 chat={row.chat}
                 active={row.chat.id === currentId}
                 onOpen={onOpen}
@@ -261,17 +259,6 @@ function SpoilerToggle() {
   );
 }
 
-interface RowProps {
-  chat: ChatSummary;
-  active: boolean;
-  onOpen: (id: string) => void;
-  onPin?: (chat: ChatSummary) => void;
-  onRename: (chat: ChatSummary) => void;
-  onDelete: (chat: ChatSummary) => void;
-  touch: boolean;
-  onMore: (chat: ChatSummary) => void;
-}
-
 function SheetAction({ danger, onClick, children }: { danger?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <Button
@@ -282,99 +269,5 @@ function SheetAction({ danger, onClick, children }: { danger?: boolean; onClick:
     >
       {children}
     </Button>
-  );
-}
-
-const iconBtn = `rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-bubble ${focusRing}`;
-
-function ChatRow({ chat, active, onOpen, onPin, onRename, onDelete, touch, onMore }: RowProps) {
-  const streaming = useStream((s) => isActiveStream(s.streams[chat.id]));
-  const proposing = useProposals((s) => Boolean(s.busy[chat.id]));
-  const ready = useNotifications((s) => Boolean(s.unread[chat.id]));
-  const busy = streaming || proposing;
-  const pinned = Boolean(chat.pinned);
-  return (
-    <div
-      className={`group relative mx-1 my-0.5 flex h-9 items-center gap-0.5 rounded-lg pl-1.5 max-[720px]:my-0 max-[720px]:h-11 max-[720px]:rounded-xl max-[720px]:pl-2 pr-1.5 transition-colors ${
-        active ? "bg-border" : "hover:bg-bubble"
-      }`}
-    >
-      <span aria-hidden="true" className={`h-5 w-[3px] flex-none rounded-full ${active ? "bg-accent" : "bg-transparent"}`} />
-      {pinned ? (
-        <PinIcon size={15} className="mx-1.5 flex-none text-accent" />
-      ) : (
-        <ChatIcon size={16} className={`mx-1.5 flex-none ${active || ready ? "text-accent" : "text-muted"}`} />
-      )}
-      <Button variant="bare"
-        type="button"
-        onClick={() => onOpen(chat.id)}
-        title={chat.title}
-        aria-current={active ? "page" : undefined}
-        aria-busy={busy || undefined}
-        className={`flex-1 truncate rounded text-left ${ready && !active ? "font-semibold text-text" : active ? "font-medium" : ""} ${focusRing}`}
-      >
-        {chat.title}
-      </Button>
-      {busy ? (
-        <span
-          aria-label="Generating"
-          title="Generating…"
-          className="mr-1.5 size-3 flex-none rounded-full border-2 border-accent/30 border-t-accent animate-spin motion-reduce:animate-none"
-        />
-      ) : ready ? (
-        <span
-          aria-label="Unread"
-          title="Ready — not opened yet"
-          className="unread-dot mr-1.5 size-2 flex-none rounded-full bg-accent"
-        />
-      ) : null}
-      {touch ? (
-        <PressButton
-          type="button"
-          aria-label={`Actions for ${chat.title}`}
-          aria-haspopup="dialog"
-          onClick={() => onMore(chat)}
-          className={`grid size-11 flex-none place-items-center rounded-lg text-lg leading-none text-muted hover:bg-bubble ${focusRing}`}
-        >
-          <span aria-hidden="true">⋯</span>
-        </PressButton>
-      ) : (
-      <div
-        className={`flex items-center gap-0.5 transition-opacity duration-200 ease-out min-[721px]:absolute min-[721px]:inset-y-0 min-[721px]:right-0 min-[721px]:rounded-r-lg min-[721px]:bg-gradient-to-l min-[721px]:to-transparent min-[721px]:pl-10 min-[721px]:pr-1.5 min-[721px]:opacity-0 min-[721px]:group-hover:opacity-100 min-[721px]:group-focus-within:opacity-100 ${
-          active ? "min-[721px]:from-border min-[721px]:from-55%" : "min-[721px]:from-bubble min-[721px]:from-55%"
-        }`}
-      >
-        {onPin && (
-          <PressButton
-            type="button"
-            aria-label={pinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
-            title={pinned ? "Unpin" : "Pin"}
-            onClick={() => onPin(chat)}
-            className={`${iconBtn} ${pinned ? "text-accent hover:text-text" : "hover:text-accent"}`}
-          >
-            {pinned ? <PinOffIcon width={15} height={15} /> : <PinIcon width={15} height={15} />}
-          </PressButton>
-        )}
-        <PressButton
-          type="button"
-          aria-label={`Rename ${chat.title}`}
-          title="Rename"
-          onClick={() => onRename(chat)}
-          className={`${iconBtn} hover:text-text`}
-        >
-          <PencilIcon width={15} height={15} />
-        </PressButton>
-        <PressButton
-          type="button"
-          aria-label={`Delete ${chat.title}`}
-          title="Delete"
-          onClick={() => onDelete(chat)}
-          className={`${iconBtn} hover:text-warn-bar`}
-        >
-          <TrashIcon width={15} height={15} />
-        </PressButton>
-      </div>
-      )}
-    </div>
   );
 }

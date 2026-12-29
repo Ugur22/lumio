@@ -84,7 +84,8 @@ it("hides chat tools and shows video placeholder in Composer, ProviderSwitcher a
       <SummaryTab chat={chat} draft={{ text: "", upto: 0, proposed: false }} onChange={() => undefined} />
     </>,
   );
-  expect(await screen.findByText("Videos only")).toBeTruthy();
+  const trigger = await screen.findByRole("button", { name: /Seedance 2\.6, Videos only/ });
+  expect(trigger.textContent).toBe("Seedance 2.6");
   expect(screen.getByText(/only makes videos, so it can't write a summary/)).toBeTruthy();
   for (const tool of ["Search the web", "Illustrate the reply", "Attach images"]) expect(screen.queryByRole("button", { name: tool })).toBeNull();
   const box = screen.getByPlaceholderText("Describe the video you want…");

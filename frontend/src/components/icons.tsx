@@ -27,6 +27,7 @@ import {
   MessageSquare,
   Mic,
   MoonStar,
+  MoreHorizontal,
   Paperclip,
   Pencil,
   Pin,
@@ -74,6 +75,7 @@ const lucide = (Glyph: LucideIcon, defaults: LucideProps = {}) =>
   };
 
 export const PlusIcon = lucide(Plus);
+export const MoreIcon = lucide(MoreHorizontal);
 export const ChevronDownIcon = lucide(ChevronDown);
 export const SendIcon = lucide(ArrowUp);
 export const MicIcon = lucide(Mic);

@@ -11,7 +11,8 @@ type Choice = { kind: "model"; model: string } | { kind: "default" } | { kind: "
 const sameChoice = (a: Choice | null, b: Choice | null) =>
   a?.kind === b?.kind && (a?.kind !== "model" || a.model === (b as { model: string }).model);
 
-const optionClass = "cursor-pointer truncate px-3 py-1.5 max-[720px]:py-3 max-[720px]:text-base text-text data-[focus]:bg-bg data-[selected]:font-medium";
+const optionClass =
+  "mx-1.5 cursor-pointer truncate rounded-lg px-2.5 py-1.5 max-[720px]:py-3 max-[720px]:text-base text-text data-[focus]:bg-bg data-[selected]:bg-accent/10 data-[selected]:font-medium data-[selected]:text-accent";
 
 interface ChoicesProps extends ModelCatalog {
   heading: string;
@@ -55,7 +56,7 @@ export function ModelChoices({ heading, current, defaultModel, showDefault, mode
         />
       </div>
       {/* Rendered inline and always open: the panel itself is the popup, and no portal keeps focus handling simple. */}
-      <ComboboxOptions key={filter} static className="max-h-60 overflow-y-auto border-t border-border py-1 text-[13px]">
+      <ComboboxOptions key={filter} static className="max-h-60 overflow-y-auto border-t border-border/70 py-1.5 text-[13px]">
         {showDefault && filter !== "free" && (
           <ComboboxOption value={{ kind: "default" } as Choice} className={optionClass}>
             Use provider default ({defaultModel})
@@ -69,9 +70,11 @@ export function ModelChoices({ heading, current, defaultModel, showDefault, mode
         )}
         <ModelOptions models={models} prices={prices} query={query} filter={filter} valueFor={(model): Choice => ({ kind: "model", model })}
           empty={loading || error ? undefined : "No models listed. Type a model ID."} />
-        <ComboboxOption value={{ kind: "settings" } as Choice} className={`${optionClass} mt-1 border-t border-border text-muted`}>
-          Provider settings…
-        </ComboboxOption>
+        <div className="mt-1 border-t border-border/70 pt-1">
+          <ComboboxOption value={{ kind: "settings" } as Choice} className={`${optionClass} text-muted`}>
+            Provider settings…
+          </ComboboxOption>
+        </div>
       </ComboboxOptions>
     </Combobox>
   );
