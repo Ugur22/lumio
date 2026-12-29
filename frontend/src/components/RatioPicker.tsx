@@ -161,10 +161,12 @@ const VIDEO_SHAPE_ORDER: VideoRatio[] = ["21:9", "16:9", "4:3", "1:1", "3:4", "9
 
 export function VideoRatioPicker({
   value,
+  allowed,
   disabled,
   onChange,
 }: {
   value: VideoRatio;
+  allowed: VideoRatio[];
   disabled: boolean;
   onChange: (ratio: VideoRatio) => void;
 }) {
@@ -173,7 +175,7 @@ export function VideoRatioPicker({
     <div className="space-y-1.5">
       <p aria-hidden="true" className="text-[13px] font-medium">Aspect ratio</p>
       <RadioGroup aria-label="Aspect ratio" value={value} disabled={disabled} className="flex flex-wrap gap-1.5" onChange={onChange}>
-        {VIDEO_SHAPE_ORDER.map((r) => {
+        {VIDEO_SHAPE_ORDER.filter((r) => allowed.includes(r)).map((r) => {
           const { name, ratio } = VIDEO_SHAPES[r];
           return (
             <Radio key={r} value={r} aria-label={`${name} ${ratio}`} className={TILE_CLASS}>

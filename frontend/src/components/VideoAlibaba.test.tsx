@@ -147,3 +147,18 @@ it("filters ProposedVideoCard models and durations for Alibaba HappyWan / Wan 3.
   // Switching to Wan 3.0 works too.
   expect(WAN3_MODEL).toBe("wan3.0-video");
 });
+
+it("shortens a 45s offer to Wan 3.0's 30s limit when switching model", async () => {
+  mockFetch(() => json({}, 404));
+  const id = "a".repeat(32);
+  const offer = {
+    id, profile_id: "hw", provider: "alibaba", prompt: "A pier", model: HAPPYWAN_MODEL, resolution: "720p", ratio: "16:9", duration: 45,
+    audio: true, price: 4.5, source_image: null, source_images: [], source_videos: [], note: null, reference_seconds: 0, max_chars: 5000,
+  } satisfies ProposedVideo;
+  renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${id}]]`} proposedVideos={[offer]} />);
+
+  expect(screen.getByRole("button", { name: "45s" }).getAttribute("aria-pressed")).toBe("true");
+  await userEvent.click(screen.getByRole("button", { name: "Wan 3.0" }));
+  expect(screen.queryByRole("button", { name: "45s" })).toBeNull();
+  expect(screen.getByRole("button", { name: "30s" }).getAttribute("aria-pressed")).toBe("true");
+});

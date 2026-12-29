@@ -1,4 +1,4 @@
-"""Video generation for ModelArk (Seedance), Alibaba Cloud Model Studio (HappyWan / Wan 3.0) and BeatAPI (HappyWan)."""
+"""Video generation for ModelArk (Seedance), Alibaba Cloud Model Studio (HappyWan / Wan 3.0) and BeatAPI (all of them)."""
 
 import threading
 import time
@@ -20,6 +20,7 @@ from app.video_catalog import (
     duration_bounds,
     model_name,
     price,
+    supported_ratio,
 )
 from app.video_catalog import ALIBABA_MODELS as ALIBABA_MODELS
 from app.video_catalog import provider_name as provider_name
@@ -47,6 +48,8 @@ POLL_TIMEOUT = 360.0
 # Clips run up to 45 s here, and a started task is billed even if nobody waits for it. 15 minutes was too short for a
 # real clip; BeatAPI's own example waits 30, and long clips can need more.
 BEATAPI_POLL_TIMEOUT = 3600.0
+# Alibaba makes the same 45 s HappyWan clips, so it needs the same wait.
+ALIBABA_POLL_TIMEOUT = 3600.0
 MAX_GENERATED_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 3
 
@@ -118,6 +121,7 @@ def pin_video_only(profile: Profile, user: UserView | None = None, mine: list[Pr
         profile.base_url = video_beatapi.BEATAPI_URL if vp == "beatapi" else illustration.MODELARK_URL
     if profile.video_resolution not in RESOLUTIONS_FOR[model]:
         profile.video_resolution = "720p"
+    profile.video_ratio = supported_ratio(model, profile.video_ratio, vp)
     lo, hi = duration_bounds(model, vp)
     profile.video_duration = min(hi, max(lo, profile.video_duration))
     profile.image_only = False
@@ -181,7 +185,7 @@ def proposal(
         prompt=prompt[:MAX_PICTURE_CHARS],
         model=model,
         resolution=resolution,
-        ratio=profile.video_ratio,
+        ratio=supported_ratio(model, profile.video_ratio, vp),
         duration=duration,
         audio=profile.video_audio,
         price=price(model, resolution, duration, provider=vp, reference_seconds=footage),
@@ -231,17 +235,18 @@ def download_video(video_url: str, key: str | None = None) -> bytes:
     raise VideoError("Too many redirects while downloading the generated video.", status=502)
 
 
-def _download_paid(video_url: str, key: str) -> bytes:
+def _download_paid(video_url: str, key: str, provider: VideoProvider) -> bytes:
     """Retries a download that failed in passing; the last error keeps the link, because the video is already billed."""
     for attempt in range(3):
         try:
             return download_video(video_url, key=key)
-        except (httpx2.TransportError, VideoError) as e:
-            detail = e.detail if isinstance(e, VideoError) else "The connection to BeatAPI's file server failed."
-            log.warning("BeatAPI video download failed (attempt %s): %s", attempt + 1, type(e).__name__)
+        except (httpx2.TransportError, HTTPException, VideoError) as e:
+            detail = e.detail if isinstance(e, VideoError) else f"The connection to {provider_name(provider)}'s file server failed."
+            log.warning("%s video download failed (attempt %s): %s", provider_name(provider), attempt + 1, type(e).__name__)
         if attempt < 2:
             time.sleep(POLL_INTERVAL)
-    raise VideoError(f"{detail} The video is finished and billed; download it within 72 hours: {providers.redact(video_url, key)}", status=502)
+    limit = "within 72 hours" if provider == "beatapi" else "soon, before the link expires"
+    raise VideoError(f"{detail} The video is finished and billed; download it {limit}: {providers.redact(video_url, key)}", status=502)
 
 
 def generate_video(
@@ -264,7 +269,7 @@ def generate_video(
         img_urls = list(source_image_urls) or ([source_image_url] if source_image_url else [])
         if provider == "alibaba":
             if source_videos or len(img_urls) > 1:
-                raise VideoError("Reference videos and multiple reference images are only supported with ModelArk Seedance or BeatAPI HappyWan.", status=409)
+                raise VideoError("Reference videos and multiple reference images are only supported with ModelArk Seedance or BeatAPI.", status=409)
             if not base_url:
                 raise VideoError("Alibaba Cloud Frankfurt workspace ID is not configured.", status=409)
             label = model_name(model)
@@ -273,7 +278,7 @@ def generate_video(
                 source_image_url=img_urls[0] if img_urls else None,
             )
             video_url = video_alibaba.poll_task(
-                base_url, key, task_id, label, VideoError, cancelled=cancelled, poll_interval=POLL_INTERVAL, poll_timeout=POLL_TIMEOUT,
+                base_url, key, task_id, label, VideoError, cancelled=cancelled, poll_interval=POLL_INTERVAL, poll_timeout=ALIBABA_POLL_TIMEOUT,
             )
         elif provider == "beatapi":
             video_url = video_beatapi.generate(
@@ -306,7 +311,7 @@ def generate_video(
                     raise
         if video_url is None or (cancelled and cancelled.is_set()):
             return None
-        return _download_paid(video_url, key) if provider == "beatapi" else download_video(video_url, key=key)
+        return _download_paid(video_url, key, provider) if provider in ("alibaba", "beatapi") else download_video(video_url, key=key)
     except HTTPException as e:
         raise VideoError(str(e.detail), status=e.status_code) from None
     except VideoError:

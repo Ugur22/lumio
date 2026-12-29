@@ -2,7 +2,7 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL } from "../lib/videos";
+import { HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, WAN3_MODEL } from "../lib/videos";
 import { useProposals } from "../store/proposals";
 import { beatapiProfile, bodyOf, json, mockFetch, ownProfile, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
 import type { ProposedVideo } from "../types";
@@ -25,7 +25,7 @@ it("adds a BeatAPI video-only provider with only an API key", async () => {
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: /Add provider/ }));
   await user.click(screen.getByRole("button", { name: "Provider" }));
-  await user.click(await screen.findByRole("option", { name: "BeatAPI HappyWan (videos only)" }));
+  await user.click(await screen.findByRole("option", { name: "BeatAPI (videos only)" }));
 
   const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
@@ -37,7 +37,7 @@ it("adds a BeatAPI video-only provider with only an API key", async () => {
   const posted = () => fetch.mock.calls.find(([url, init]) => url === "/api/profiles" && init?.method === "POST");
   await waitFor(() => expect(posted()).toBeTruthy());
   expect(JSON.parse(String(posted()?.[1]?.body))).toMatchObject({
-    name: "BeatAPI HappyWan",
+    name: "BeatAPI",
     base_url: "https://api.beatapi.io",
     model: HAPPYWAN_MODEL,
     video_only: true,
@@ -53,7 +53,7 @@ it("enables BeatAPI video generation on a chat provider with its own key", async
   const fetch = mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", profiles: [ownProfile] }) : json({}, 404)));
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
-  await user.click(screen.getByRole("button", { name: "BeatAPI (HappyWan)" }));
+  await user.click(screen.getByRole("button", { name: "BeatAPI" }));
   expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
   await user.type(screen.getByLabelText("BeatAPI API key"), "stub-beat-chat");
   await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -76,7 +76,7 @@ it("lets a chat provider reuse an existing BeatAPI video-only profile key", asyn
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   const [editOwn] = await screen.findAllByRole("button", { name: "Edit" });
   await user.click(editOwn!);
-  await user.click(screen.getByRole("button", { name: "BeatAPI (HappyWan)" }));
+  await user.click(screen.getByRole("button", { name: "BeatAPI" }));
   expect(screen.queryByLabelText("BeatAPI API key")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -105,12 +105,14 @@ const offer = {
   max_chars: 5000,
 } satisfies ProposedVideo;
 
-it("prices a BeatAPI offer at BeatAPI rates and offers only its models", async () => {
+it("prices a BeatAPI offer at BeatAPI rates and offers all its models", async () => {
   const user = userEvent.setup();
   const fetch = mockFetch(() => json({ id: "c", messages: [] }));
   renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[offer]} />);
 
-  expect(screen.queryByRole("button", { name: "Wan 3.0" })).toBeNull();
+  for (const name of ["Wan 3.0", "Wan 3.0 Prime", "Seedance 2.6 Flash", "Seedance 2.6", "Seedance 2.5 Flash", "Seedance 2.5"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
   expect(screen.queryByLabelText("Price breakdown")).toBeNull();
   await user.click(screen.getByRole("button", { name: "HappyWan Prime" }));
   await user.click(screen.getByRole("button", { name: "30s" }));
@@ -122,6 +124,23 @@ it("prices a BeatAPI offer at BeatAPI rates and offers only its models", async (
       model: HAPPYWAN_PRIME_MODEL,
       duration: 30,
     }),
+  );
+});
+
+it("offers 45s on HappyWan and describes the chosen model", async () => {
+  const user = userEvent.setup();
+  const fetch = mockFetch(() => json({ id: "c", messages: [] }));
+  renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[offer]} />);
+
+  expect(screen.getByText(/^Multi-shot stories up to 45s/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "HappyWan Prime" }));
+  expect(screen.getByText(/^Faster turnaround up to 45s/)).toBeTruthy();
+  expect(screen.queryByText(/^Multi-shot stories/)).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "45s" }));
+  await user.click(screen.getByRole("button", { name: /^Generate/ }));
+  await waitFor(() =>
+    expect(bodyOf(fetch, `/api/chats/c/videos/${offerId}/generate`)).toMatchObject({ price: 4.7655, model: HAPPYWAN_PRIME_MODEL, duration: 45 }),
   );
 });
 
@@ -155,4 +174,43 @@ it("never shows a low price when a clip could not be measured", () => {
   showClips(null);
   expect(receiptText()).toContain("length unknown");
   expect(screen.getByRole("button", { name: "Generate · price unavailable" })).toBeTruthy();
+});
+
+it("adapts the card to what Wan 3.0 accepts on BeatAPI", async () => {
+  const user = userEvent.setup();
+  const fetch = mockFetch(() => json({ id: "c", messages: [] }));
+  const image = "1".repeat(32);
+  const cinema = { ...offer, ratio: "21:9", source_image: image, source_images: [image] } satisfies ProposedVideo;
+  renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[cinema]} />);
+  expect(screen.queryByRole("radiogroup", { name: "Aspect ratio" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Wan 3.0" }));
+  expect(screen.queryByRole("radio", { name: "Cinema 21:9" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /synchronized audio/ })).toBeNull();
+  await user.click(screen.getByRole("radio", { name: "Phone 9:16" }));
+  await user.click(screen.getByRole("button", { name: /^Generate/ }));
+  await waitFor(() =>
+    expect(bodyOf(fetch, `/api/chats/c/videos/${offerId}/generate`)).toMatchObject({ price: 0.365, model: WAN3_MODEL, ratio: "9:16" }),
+  );
+});
+
+it("blocks Wan 3.0 when an offer mixes pictures and clips", async () => {
+  mockFetch(() => json({}, 404));
+  const mixed = { ...offer, source_images: ["1".repeat(32)], source_videos: ["f".repeat(32)], reference_seconds: 5 } satisfies ProposedVideo;
+  renderWithClient(<ReplyBody chatId="c" seq={1} content={`[[vid:${offerId}]]`} proposedVideos={[mixed]} />);
+  const button = () => screen.getByRole("button", { name: /^Generate ·/ }) as HTMLButtonElement;
+  expect(button().disabled).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Wan 3.0" }));
+  expect(button().disabled).toBe(true);
+  expect(screen.getByText(/takes pictures or clips, not both/)).toBeTruthy();
+});
+
+it("explains Seedance and Wan Prime clip charges", async () => {
+  mockFetch(() => json({}, 404));
+  showClips(2);
+  await userEvent.click(screen.getByRole("button", { name: "Seedance 2.6" }));
+  expect(receiptText()).toContain("New video 5s × $0.1179");
+  expect(screen.getByText(/a few percent more or less/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Wan 3.0 Prime" }));
+  expect(receiptText()).toContain("Reference clip 2s, minimum charge$0.28Estimated total$0.84");
 });

@@ -1,12 +1,14 @@
-import { Field, Label } from "@headlessui/react";
+import { Description, Field, Label } from "@headlessui/react";
 import { useProfiles } from "../hooks/useProfiles";
 import {
   RESOLUTIONS_FOR,
-  VIDEO_RATIOS,
   canShareVideoKey,
   defaultVideoModel,
   durationBoundsFor,
+  isBeatapiWan,
+  supportedRatio,
   videoModelsFor,
+  videoRatiosFor,
   type ActiveVideoProvider,
   type VideoForm,
 } from "../lib/videos";
@@ -34,8 +36,8 @@ const PROVIDER_COPY: Record<ActiveVideoProvider, { sharedLabel: string; videoOnl
   },
   beatapi: {
     sharedLabel: "BeatAPI key",
-    videoOnly: "Your message goes straight to HappyWan at BeatAPI. Describe the scene, motion, and sound you want each time, and optionally attach reference images or up to 5 MP4/MOV reference clips (2–45s each, 45s total).",
-    audio: "HappyWan creates matching ambient sound, effects, and speech alongside the video.",
+    videoOnly: "Your message goes straight to the video model you pick at BeatAPI. Describe the scene, motion, and sound you want each time, and optionally attach reference images or up to 5 MP4/MOV reference clips (2–45s each, 45s total).",
+    audio: "The model creates matching ambient sound, effects, and speech alongside the video.",
   },
 };
 
@@ -51,7 +53,7 @@ const OWN_KEY_FIELDS = {
     field: "beatapiKey",
     label: "BeatAPI API key",
     placeholder: "Paste your BeatAPI API key",
-    note: "BeatAPI · HappyWan generates clips from your chat's video prompts or animates generated pictures. Chat stays with your chat provider.",
+    note: "BeatAPI · HappyWan, Wan 3.0 and Seedance generate clips from your chat's video prompts or animate generated pictures. Chat stays with your chat provider.",
   },
 } as const;
 
@@ -70,6 +72,7 @@ export function VideoOnlyFields({ form, onChange, excludeProfileId }: Props) {
   const sharing = sharedKeys.some((k) => k.value === form.keyFrom);
   const models = videoModelsFor(provider);
   const activeModel = models.some((m) => m.value === form.model) ? form.model : defaultVideoModel(provider);
+  const activeModelInfo = models.find((m) => m.value === activeModel);
   const resolutions = RESOLUTIONS_FOR[activeModel];
   const { min, max } = durationBoundsFor(activeModel, provider);
 
@@ -115,6 +118,7 @@ export function VideoOnlyFields({ form, onChange, excludeProfileId }: Props) {
           onChange={(value) => selectModel(value as VideoModel)}
           options={models.map((m) => ({ value: m.value, label: m.label }))}
         />
+        {activeModelInfo?.note && <Description className="text-[12px] text-muted">{activeModelInfo.note}</Description>}
       </Field>
       <Field className="flex flex-col gap-1">
         <Label className="text-[13px] font-medium">Resolution</Label>
@@ -127,9 +131,9 @@ export function VideoOnlyFields({ form, onChange, excludeProfileId }: Props) {
       <Field className="flex flex-col gap-1">
         <Label className="text-[13px] font-medium">Aspect ratio</Label>
         <Select
-          value={form.ratio}
+          value={supportedRatio(activeModel, form.ratio, provider)}
           onChange={(value) => onChange({ ...form, ratio: value as VideoRatio })}
-          options={VIDEO_RATIOS}
+          options={videoRatiosFor(activeModel, provider)}
         />
       </Field>
       <TextField
@@ -154,13 +158,15 @@ export function VideoOnlyFields({ form, onChange, excludeProfileId }: Props) {
         value={form.budget}
         onChange={(e) => onChange({ ...form, budget: e.target.value })}
       />
-      <CheckboxField
-        className="sm:col-span-2"
-        label="Generate synchronized audio"
-        description={copy.audio}
-        checked={form.audio}
-        onChange={(value) => onChange({ ...form, audio: value })}
-      />
+      {!isBeatapiWan(activeModel, provider) && (
+        <CheckboxField
+          className="sm:col-span-2"
+          label="Generate synchronized audio"
+          description={copy.audio}
+          checked={form.audio}
+          onChange={(value) => onChange({ ...form, audio: value })}
+        />
+      )}
       <CheckboxField
         className="sm:col-span-2"
         label="Ask before generating"
@@ -176,7 +182,7 @@ const PROVIDER_TABS: { value: VideoProvider; label: string }[] = [
   { value: "none", label: "Off" },
   { value: "modelark", label: "ModelArk (Seedance)" },
   { value: "alibaba", label: "Alibaba (HappyWan)" },
-  { value: "beatapi", label: "BeatAPI (HappyWan)" },
+  { value: "beatapi", label: "BeatAPI" },
 ];
 
 interface ChatVideoProps extends Props {
@@ -193,6 +199,7 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
   const sharing = sharedKeys.some((k) => k.value === form.keyFrom);
   const models = activeProvider ? videoModelsFor(activeProvider) : [];
   const activeModel = activeProvider && models.some((m) => m.value === form.model) ? form.model : defaultVideoModel(form.provider);
+  const activeModelInfo = models.find((m) => m.value === activeModel);
   const resolutions = RESOLUTIONS_FOR[activeModel];
   const { min, max } = durationBoundsFor(activeModel, activeProvider ?? undefined);
   const ownSaved: Record<ActiveVideoProvider, boolean> = { modelark: configured, alibaba: alibabaConfigured, beatapi: beatapiConfigured };
@@ -205,7 +212,9 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
       return;
     }
     const nextModels = videoModelsFor(next);
-    const model = nextModels.some((m) => m.value === form.model) ? form.model : defaultVideoModel(next);
+    // With video off, the form only holds a placeholder model, which BeatAPI happens to sell too.
+    const unchosen = form.provider === "none" && form.model === defaultVideoModel("none");
+    const model = !unchosen && nextModels.some((m) => m.value === form.model) ? form.model : defaultVideoModel(next);
     const resolution = RESOLUTIONS_FOR[model].includes(form.resolution) ? form.resolution : "720p";
     const bounds = durationBoundsFor(model, next);
     const duration = String(Math.min(bounds.max, Math.max(bounds.min, Number(form.duration) || 5)));
@@ -321,6 +330,7 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
                 onChange={(value) => selectModel(value as VideoModel)}
                 options={models.map((m) => ({ value: m.value, label: m.label }))}
               />
+              {activeModelInfo?.note && <Description className="text-[12px] text-muted">{activeModelInfo.note}</Description>}
             </Field>
             <Field className="flex flex-col gap-1">
               <Label className="text-[13px] font-medium">Resolution</Label>
@@ -333,9 +343,9 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
             <Field className="flex flex-col gap-1">
               <Label className="text-[13px] font-medium">Aspect ratio</Label>
               <Select
-                value={form.ratio}
+                value={supportedRatio(activeModel, form.ratio, form.provider)}
                 onChange={(value) => onChange({ ...form, ratio: value as VideoRatio })}
-                options={VIDEO_RATIOS}
+                options={videoRatiosFor(activeModel, form.provider)}
               />
             </Field>
             <TextField
@@ -348,12 +358,14 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
               value={form.duration}
               onChange={(e) => onChange({ ...form, duration: e.target.value })}
             />
-            <CheckboxField
-              className="sm:col-span-2"
-              label="Generate synchronized audio"
-              checked={form.audio}
-              onChange={(value) => onChange({ ...form, audio: value })}
-            />
+            {!isBeatapiWan(activeModel, form.provider) && (
+              <CheckboxField
+                className="sm:col-span-2"
+                label="Generate synchronized audio"
+                checked={form.audio}
+                onChange={(value) => onChange({ ...form, audio: value })}
+              />
+            )}
           </div>
         </details>
       )}
