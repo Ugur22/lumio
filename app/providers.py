@@ -1,21 +1,27 @@
-"""Everything about talking to an upstream provider: which profile and key to use, the SDK client, requests and error text."""
+"""Everything about talking to an upstream provider: which profile and key to use, the SDK client, and requests (error text: provider_errors.py)."""
 
 import base64
-import json
 import os
 import threading
 from urllib.parse import urlsplit
 
 import web
 from fastapi import HTTPException
-from openai import APIStatusError, DefaultHttpxClient, OpenAI, OpenAIError, Timeout
-from pydantic import ValidationError
+from openai import DefaultHttpxClient, OpenAI, OpenAIError, Timeout
 
 import e2e
 import profile_store
 import storage
 from app import runtime, story
 from app.logs import log
+from app.provider_errors import (  # noqa: F401  (callers reach these as providers.<name>)
+    describe_provider_error,
+    error_text,
+    provider_error_parts,
+    readable_reason,
+    redact,
+)
+from app.safe_stream import SafeStream
 from models import Chat, ImageData, NewMessage, Profile, ProfileStore, UserView
 
 _clients: dict[tuple[str, str], OpenAI] = {}
@@ -240,10 +246,6 @@ def client_for(base_url: str, key: str) -> OpenAI:
         return client
 
 
-def redact(message: str, key: str | None) -> str:
-    return message.replace(key, "…") if key else message
-
-
 def client_error(e: Exception, key: str | None) -> str:
     """error_text for a client: the key of the call and the operator's trial key are both removed, since a provider's
     error body can echo the Authorization it was sent."""
@@ -298,76 +300,6 @@ def generate_image(client: OpenAI, profile: Profile, prompt: str, owner: str, so
     return ImageData.model_construct(media_type=media_type, data=encoded)
 
 
-def provider_error_parts(e: Exception, key: str | None, limit: int = 500) -> tuple[int | None, str]:
-    """HTTP status and whitespace-collapsed, redacted body of a failed provider call: the SDK's own message drops both when the body is not OpenAI-shaped."""
-    status = getattr(e, "status_code", None)
-    if not isinstance(status, int) or isinstance(status, bool):
-        status = None
-    if isinstance(e, ValueError) and not isinstance(e, ValidationError):
-        body = str(e)
-    elif isinstance(e, OpenAIError):
-        body = getattr(getattr(e, "response", None), "text", "") or getattr(e, "message", str(e))
-    else:
-        # Parsing errors can echo the provider payload; give a fixed reason instead.
-        body = "the provider returned an unusable image response"
-    return status, redact(" ".join(str(body).split()), key)[:limit]
-
-
-def error_text(e: Exception) -> str:
-    """The message for a failed chat call, with the upstream reason OpenRouter nests under metadata.raw ("Provider returned error" alone hides it)."""
-    message = getattr(e, "message", str(e))
-    body = getattr(e, "body", None)
-    meta = body.get("metadata") if isinstance(body, dict) else None
-    if not isinstance(meta, dict):
-        return upstream_reason(e, message)
-    raw = meta.get("raw")
-    if not isinstance(raw, str):
-        raw = json.dumps(raw) if raw else ""
-    reason = " ".join(readable_reason(raw.strip()).split())[:500]
-    provider = meta.get("provider_name")
-    inner = body.get("message")
-    head = inner if isinstance(inner, str) and inner else message
-    detail = f"{provider}: {reason}" if provider and reason else reason or (provider or "")
-    return f"{head} ({detail})" if detail else head
-
-
-HINTS = {
-    401: "The provider rejected the API key. Check the key in the Providers dialog.",
-    402: "The provider account is out of credits.",
-    403: "The provider refused the request. This usually means a spending limit or used-up credits, or a key without access to this model.",
-    429: "The provider is rate limiting or the usage limit is reached. Wait a while or switch to another provider.",
-}
-
-
-def upstream_reason(e: Exception, message: str) -> str:
-    """The SDK message is a bare "Error code: 403" when the body is not OpenAI-shaped (xAI sends {"code": ..., "error": "..."}).
-    The response text has the reason, which is clearer than any hint; a hint is only for a status with no reason at all."""
-    if not isinstance(e, APIStatusError) or " - " in message:
-        return message
-    reason = readable_reason(" ".join((e.response.text or "")[:2000].split()))[:500]
-    if reason:
-        return f"{e.status_code}: {reason}"
-    hint = HINTS.get(e.status_code)
-    return f"{hint} ({e.status_code})" if hint else message
-
-
-def describe_provider_error(e: Exception, key: str | None) -> str:
-    status, detail = provider_error_parts(e, key)
-    return f"{status or type(e).__name__}: {detail}"
-
-
-def readable_reason(detail: str) -> str:
-    """The message inside a JSON error body ({"error": "..."} or {"error": {"message": "..."}}), else the text as is."""
-    try:
-        body = json.loads(detail)
-    except ValueError:
-        return detail
-    err = body.get("error") if isinstance(body, dict) else None
-    if isinstance(err, dict):
-        err = err.get("message")
-    return " ".join(err.split()) if isinstance(err, str) and err.strip() else detail
-
-
 def window_for(chat: Chat, profile: Profile) -> int | None:
     # An overridden model has its own window; the profile's belongs to a different model.
     return chat.context_window if override_applies(chat, profile) else profile.context_window
@@ -389,16 +321,16 @@ def sampling_params(chat: Chat) -> dict:
     return {k: v for k in fields if (v := getattr(chat, k)) is not None}
 
 
-def open_stream(client: OpenAI, profile: Profile, messages: list[dict], sampling: dict | None = None):
+def open_stream(client: OpenAI, profile: Profile, messages: list[dict], sampling: dict | None = None) -> SafeStream:
     kwargs = {"model": profile.model, "messages": messages, "stream": True, **(sampling or {})}
     if is_trial(profile):
         # Operator-chosen provider, so a rejection of this field is a configuration error. Both attempts below keep it:
         # dropping it would silently turn thinking back on, and the retry only ever sheds stream_options.
         kwargs["extra_body"] = TRIAL_EXTRA_BODY
     if profile.base_url in _no_stream_options:
-        return client.chat.completions.create(**kwargs)
+        return SafeStream(client.chat.completions.create(**kwargs))
     try:
-        return client.chat.completions.create(**kwargs, stream_options={"include_usage": True})
+        return SafeStream(client.chat.completions.create(**kwargs, stream_options={"include_usage": True}))
     except OpenAIError as e:
         # Only a client error can mean "unknown parameter"; anything else is a real failure.
         if getattr(e, "status_code", None) not in (400, 422):
@@ -406,7 +338,7 @@ def open_stream(client: OpenAI, profile: Profile, messages: list[dict], sampling
     stream = client.chat.completions.create(**kwargs)
     # Remembered only once the retry works, so an unrelated 400 doesn't disable usage reporting.
     _no_stream_options.add(profile.base_url)
-    return stream
+    return SafeStream(stream)
 
 
 def find_profile(store, profile_id: str) -> Profile:

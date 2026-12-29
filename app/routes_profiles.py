@@ -321,9 +321,17 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
     if key is None and needs_key:
         raise HTTPException(409, "Enter an API key first")
     await run_in_threadpool(providers.ensure_public_url, base_url)  # DNS lookup, so off the event loop
-    client = OpenAI(base_url=base_url, api_key=key or providers.NO_KEY, **providers.client_options())
+
+    def fetch_models() -> list:
+        # Opened, read and closed on one thread: closing a client while another thread reads from it can corrupt an unrelated file (see safe_stream.py).
+        client = OpenAI(base_url=base_url, api_key=key or providers.NO_KEY, **providers.client_options())
+        try:
+            return list(client.models.list())
+        finally:
+            client.close()
+
     try:
-        page = list(await run_in_threadpool(client.models.list))
+        page = await run_in_threadpool(fetch_models)
         result: dict = {"models": sorted(m.id for m in page)}
         result["prices"] = {m.id: price for m in page if (price := model_price(m))} or None
         # OpenRouter reports sizes; most providers don't, so the key is only present when known.
@@ -336,8 +344,6 @@ async def list_models(body: ModelsQuery, user: CurrentUser):
         if runtime.settings.deployed and not await run_in_threadpool(providers.is_public_url, base_url):
             raise HTTPException(502, "Could not reach the provider")
         raise HTTPException(502, providers.client_error(e, key))
-    finally:
-        client.close()
 
 
 web_settings = APIRouter(prefix="/api/web", dependencies=[Depends(require_local_origin)])
