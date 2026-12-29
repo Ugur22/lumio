@@ -58,14 +58,27 @@ describe("Sidebar chat actions", () => {
     expect(onDelete).toHaveBeenCalledWith(chat);
   });
 
-  it("keeps the inline pin, rename, and delete buttons on desktop", async () => {
+  it("keeps hover Pin in-flow and moves Rename and Delete into a desktop overflow menu", async () => {
     stubPhone(false);
-    const { onPin } = setup();
+    const { onPin, onRename, onDelete } = setup();
+    const user = userEvent.setup();
+
     const pinBtn = await screen.findByRole("button", { name: "Pin Dragon story" });
-    expect(await screen.findByRole("button", { name: "Rename Dragon story" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Actions for Dragon story" })).toBeNull();
-    await userEvent.click(pinBtn);
+    expect(screen.queryByRole("button", { name: "Rename Dragon story" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete Dragon story" })).toBeNull();
+    expect(pinBtn.parentElement?.className).not.toContain("absolute");
+
+    await user.click(pinBtn);
     expect(onPin).toHaveBeenCalledWith(chat);
+
+    await user.click(screen.getByRole("button", { name: "More actions for Dragon story" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    expect(onRename).toHaveBeenCalledWith(chat);
+
+    // Right-clicking anywhere on the chat row opens the same action menu.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Dragon story" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith(chat);
   });
 
   it("groups pinned chats in a Pinned section above chronological groups and offers unpin on phone", async () => {

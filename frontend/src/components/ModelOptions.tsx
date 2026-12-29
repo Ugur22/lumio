@@ -46,7 +46,8 @@ interface OptionsProps extends ModelCatalog {
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumSignificantDigits: 6 });
-const row = "cursor-pointer px-3 py-1.5 text-text data-[focus]:bg-bg data-[selected]:font-medium max-[720px]:py-3 max-[720px]:text-base";
+const row =
+  "mx-1.5 cursor-pointer rounded-lg px-2.5 py-1.5 text-text data-[focus]:bg-bg data-[selected]:bg-accent/10 data-[selected]:font-medium data-[selected]:text-accent max-[720px]:py-3 max-[720px]:text-base";
 
 export function ModelOptions({ models, prices, query, filter, valueFor, empty }: OptionsProps) {
   const uid = useId();

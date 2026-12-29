@@ -1,46 +1,35 @@
-import type { ChatModelBody } from "../types";
 import { BookIcon, GalleryIcon, MenuIcon } from "./icons";
-import { ProviderSwitcher } from "./ProviderSwitcher";
 import { Button, PressButton, focusRing } from "./ui";
 
 interface Props {
   title: string;
-  currentId: string | null;
   unreadCount: number;
   mediaCount: number;
   galleryOpen: boolean;
   showNoStyleHint: boolean;
   creatingChat: boolean;
-  pendingModel: ChatModelBody | null;
-  onPendingModel: (pick: ChatModelBody | null) => void;
   onOpenMenu: () => void;
   onOpenGallery: () => void;
   onOpenStory: () => void;
   onOpenVisuals: () => void;
-  onManageProviders: () => void;
 }
 
 export function ChatHeader({
   title,
-  currentId,
   unreadCount,
   mediaCount,
   galleryOpen,
   showNoStyleHint,
   creatingChat,
-  pendingModel,
-  onPendingModel,
   onOpenMenu,
   onOpenGallery,
   onOpenStory,
   onOpenVisuals,
-  onManageProviders,
 }: Props) {
   const mediaLabel = mediaCount === 1 ? "Media gallery (1 item)" : `Media gallery (${mediaCount} items)`;
   const badgeText = mediaCount > 99 ? "99+" : String(mediaCount);
 
   return (
-    /* backdrop-blur makes the header its own stacking context; without a z-index the model popover paints under the composer and tiles. Stays below the drawer overlay (z-10). */
     /* On phones the header drops the blur (costly to repaint while the keyboard moves) for a solid bg, and order-first keeps it above the meter, which is later in the DOM. */
     <header
       className={`relative z-[5] flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 px-5 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] backdrop-blur max-[720px]:order-first max-[720px]:grid ${
@@ -51,7 +40,7 @@ export function ChatHeader({
         type="button"
         aria-label={unreadCount > 0 ? `Open chats (${unreadCount} unread)` : "Open chats"}
         onClick={onOpenMenu}
-        className="relative flex items-center justify-center rounded-xl p-2 text-muted hover:bg-bubble focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[720px]:col-start-1 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text min-[721px]:hidden"
+        className="relative flex items-center justify-center rounded-xl p-2 text-muted hover:bg-bubble focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[720px]:col-start-1 max-[720px]:row-start-1 max-[720px]:size-11 max-[720px]:rounded-full max-[720px]:border max-[720px]:border-border max-[720px]:bg-surface max-[720px]:p-0 max-[720px]:text-text min-[721px]:hidden"
       >
         <MenuIcon />
         {unreadCount > 0 && (
@@ -67,12 +56,12 @@ export function ChatHeader({
       </h1>
 
       {showNoStyleHint && (
-        <Button variant="link" onClick={onOpenVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-3">
+        <Button variant="link" onClick={onOpenVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-2">
           No style set
         </Button>
       )}
 
-      <div className="flex flex-none items-center gap-1 max-[720px]:col-start-3 max-[720px]:row-span-2 max-[720px]:row-start-1 max-[720px]:gap-1.5">
+      <div className="flex flex-none items-center gap-1 max-[720px]:col-start-3 max-[720px]:row-start-1 max-[720px]:gap-1.5">
         {mediaCount > 0 && (
           <PressButton
             type="button"
@@ -115,15 +104,6 @@ export function ChatHeader({
           <BookIcon width={16} height={16} className="max-[720px]:size-[22px]" />
           <span className="max-[720px]:hidden">Story</span>
         </Button>
-      </div>
-
-      <div className="min-w-0 max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:justify-self-center">
-        <ProviderSwitcher
-          chatId={currentId}
-          pendingModel={pendingModel}
-          onPendingModel={onPendingModel}
-          onManage={onManageProviders}
-        />
       </div>
     </header>
   );

@@ -7,7 +7,7 @@ const base =
 
 // One round button in one place: it sends, and while a reply is being written it stops that reply.
 export function SendButton({ disabled, ready, phone, onStop }: { disabled: boolean; ready: boolean; phone: boolean; onStop: () => void }) {
-  const size = phone ? "size-10" : "size-9";
+  const size = phone ? "size-10" : "size-8";
   if (disabled) {
     // Stopping is an ordinary choice, not an error, so it is not red. The turning ring says the reply is still coming.
     return (
@@ -26,9 +26,9 @@ export function SendButton({ disabled, ready, phone, onStop }: { disabled: boole
       type="submit"
       aria-label="Send"
       disabled={!ready}
-      className={cx(base, size, ready ? "bg-accent text-on-accent shadow-soft hover:shadow-lift" : "cursor-default bg-bubble text-muted")}
+      className={cx(base, size, ready ? "bg-accent text-on-accent shadow-soft hover:shadow-lift" : "cursor-default bg-bubble text-muted/70")}
     >
-      <SendIcon strokeWidth={2.2} />
+      <SendIcon size={phone ? 18 : 16} strokeWidth={2.2} />
     </PressButton>
   );
 }

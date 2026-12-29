@@ -73,10 +73,15 @@ it("sends the message as a picture request, with reference upload enabled and ch
 });
 
 it("offers no model to pick", async () => {
+  const user = userEvent.setup();
   serve();
   renderWithClient(<ProviderSwitcher chatId={null} pendingModel={null} onPendingModel={() => undefined} onManage={() => undefined} />);
-  expect(await screen.findByText("Images only")).toBeTruthy();
+  const trigger = await screen.findByRole("button", { name: /Seedream 5\.5, Images only/ });
+  expect(trigger.textContent).toBe("Seedream 5.5");
   expect(screen.queryByText(MODELARK_MODEL)).toBeNull();
+  await user.click(trigger);
+  expect(await screen.findByText(/Each message becomes a picture/)).toBeTruthy();
+  expect(screen.queryByLabelText("Search or type a model ID")).toBeNull();
 });
 
 it("does not offer to write a summary or a scene description", async () => {

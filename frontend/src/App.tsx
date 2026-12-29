@@ -8,6 +8,7 @@ import { ContextMeter } from "./components/ContextMeter";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { MessageList, QuickActions, Starters } from "./components/MessageList";
 import { FlashNotice } from "./components/FlashNotice";
+import { ProviderSwitcher } from "./components/ProviderSwitcher";
 import { ReadyToast } from "./components/ReadyToast";
 import { Sidebar } from "./components/Sidebar";
 import type { StoryTab } from "./components/StoryDialog";
@@ -306,19 +307,15 @@ export function App() {
       >
         <ChatHeader
           title={title}
-          currentId={currentId}
           unreadCount={unreadCount}
           mediaCount={media.items.length}
           galleryOpen={media.galleryOpen}
           showNoStyleHint={showHint && (!currentId || Boolean(visuals.data && !visuals.data.style.trim()))}
           creatingChat={create.isPending}
-          pendingModel={pendingModel}
-          onPendingModel={setPendingModel}
           onOpenMenu={() => setMenuOpen(true)}
           onOpenGallery={() => media.setGalleryOpen((v) => !v)}
           onOpenStory={openStory}
           onOpenVisuals={openVisuals}
-          onManageProviders={() => setSettingsOpen(true)}
         />
         <FlashNotice onAddProvider={() => setSettingsOpen(true)} />
         <ReadyToast
@@ -359,7 +356,7 @@ export function App() {
             onAttach={() => composer.current?.openPicker()}
           />
         )}
-        <animated.div ref={dock} style={dockStyle} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onTouchStart={dragStart} onTouchMove={dragScroll}>
+        <animated.div ref={dock} style={dockStyle} className="relative z-[8]" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onTouchStart={dragStart} onTouchMove={dragScroll}>
           <Composer
             ref={composer}
             disabled={sending}
@@ -375,6 +372,15 @@ export function App() {
             videoOnly={videoOnly}
             locked={locked}
             voice={canTranscribe(profiles)}
+            modelSwitcher={
+              <ProviderSwitcher
+                chatId={currentId}
+                pendingModel={pendingModel}
+                onPendingModel={setPendingModel}
+                onManage={() => setSettingsOpen(true)}
+                placement={centered ? "down" : "up"}
+              />
+            }
             chatKey={streamKey}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}

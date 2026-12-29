@@ -8,6 +8,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from "react";
 import { continueList, shiftList, type Edit } from "../lib/lists";
@@ -59,6 +60,8 @@ interface Props {
   locked?: boolean;
   // Whether a saved OpenAI key can turn speech into text; the microphone only exists then.
   voice?: boolean;
+  // Unified provider & model picker placed next to Mic/Send on desktop and above the pill on phones.
+  modelSwitcher?: ReactNode;
   chatKey?: string;
   onSend: (
     text: string,
@@ -79,7 +82,7 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, voice = false, chatKey, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, voice = false, modelSwitcher, chatKey, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
@@ -270,7 +273,13 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
       onDrop={onDrop}
       className="mx-auto w-full max-w-[760px] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] [:root[data-keyboard=open]_&]:pb-2 pt-2 min-[721px]:px-5 min-[721px]:pt-3"
     >
-      {banner && <TrialBannerView banner={banner} onAddProvider={onAddProvider} />}
+      {banner?.kind === "ended" && <TrialBannerView banner={banner} onAddProvider={onAddProvider} />}
+      {((banner && banner.kind !== "ended") || (phone && modelSwitcher)) && (
+        <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+          <div className="min-w-0">{banner && banner.kind !== "ended" && <TrialBannerView banner={banner} onAddProvider={onAddProvider} />}</div>
+          {phone && modelSwitcher && <div className="min-w-0">{modelSwitcher}</div>}
+        </div>
+      )}
       <ComposerNotice
         notice={notice}
         blockedImages={blockedImages}
@@ -282,8 +291,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         className={`relative border bg-surface shadow-soft focus-within:border-accent/60 focus-within:shadow-lift ${
           phone
             ? "min-h-[52px] rounded-[26px] p-1.5" // no border/shadow transition here: it repaints every frame while the keyboard opens
-            : "rounded-2xl p-2 transition-[border-color,box-shadow] duration-200"
-        } ${dragging ? "border-accent ring-2 ring-accent/40" : webOn ? "border-accent/50" : "border-border"}`}
+            : "rounded-[24px] px-3 py-2.5 transition-[border-color,box-shadow] duration-200"
+        } ${dragging ? "border-accent ring-2 ring-accent/40" : webOn ? "border-accent/50" : "border-border/90"}`}
       >
         {dragging && <DropOverlay canAttach={canAttach} canAttachVideoNow={canAttachVideoNow} managed={managed} providerName={providerName} />}
         <Thumbs attachments={attachments} preparing={preparing} onRemove={remove} />
@@ -327,15 +336,15 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
               onPaste={onPaste}
               placeholder={placeholder}
               className={`max-h-[min(40vh,12rem)] resize-none bg-transparent text-[16px] text-text outline-none placeholder:text-muted disabled:cursor-not-allowed ${
-                phone ? "min-w-[6rem] flex-1 px-1 py-0.5 leading-[1.35]" : "block w-full px-2.5 py-2 text-[length:inherit]"
+                phone ? "min-w-[6rem] flex-1 px-1 py-0.5 leading-[1.35]" : "block w-full px-2 py-1.5 text-[15px] leading-[1.5]"
               }`}
             />
           </div>
           {phone && sendButton}
         </div>
         {!phone && (
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <div className="relative flex min-w-0 items-center gap-1">
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="relative flex min-w-0 items-center gap-1.5">
               {(!plain || imageOnly || (videoOnly && canAttachVideo)) && (
                 <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
                   canIllustrate={canIllustrate} video={videoOn} onVideo={() => setVideoOn(!videoOn)} canVideo={canVideo}
@@ -343,7 +352,10 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
                   unsupported={unsupported} locked={locked} onAttach={openPicker} onAttachVideo={openVideoPicker} />
               )}
             </div>
-            {sendButton}
+            <div className="flex min-w-0 flex-none items-center gap-1.5">
+              {modelSwitcher}
+              {sendButton}
+            </div>
           </div>
         )}
         {(!videoOnly || canAttachVideo) && (

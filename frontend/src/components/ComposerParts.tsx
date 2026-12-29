@@ -6,9 +6,10 @@ import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./ico
 import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
-  "flex h-8 flex-none items-center justify-center rounded-lg border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "flex h-8 flex-none items-center justify-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const toolOn = "border-accent/50 bg-accent/15 text-accent";
-export const toolOff = "border-transparent text-muted hover:bg-bg hover:text-text";
+export const toolOff = "border-border/75 bg-bg/40 text-muted hover:border-border hover:bg-bubble hover:text-text";
+export const toolGhost = "border-transparent text-muted hover:bg-bubble hover:text-text";
 
 // Positioned against the (relative) toolbar rather than its own button, so every tip starts at the
 // card's left edge and stays inside a 400px viewport however wide the toggles above have grown.
@@ -191,7 +192,7 @@ export function TrialBannerView({ banner, onAddProvider }: { banner: NonNullable
     );
   }
   return (
-    <div className="mb-1.5 flex">
+    <div className="flex">
       <span
         role="status"
         className={`inline-flex h-6 items-center rounded-full border px-2.5 text-[12px] ${

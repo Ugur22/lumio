@@ -116,11 +116,15 @@ export function VoiceButton({ phone, recorder }: { phone: boolean; recorder: Voi
         className={cx(
           "grid flex-none touch-none select-none place-items-center transition-colors [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none",
           "rounded-full",
-          phone ? "size-10" : "size-9",
-          recording ? "bg-warn-bar text-on-accent" : state.phase === "idle" ? "text-muted hover:bg-bg hover:text-text" : "text-accent",
+          phone ? "size-10" : "size-8",
+          recording ? "bg-warn-bar text-on-accent" : state.phase === "idle" ? "text-muted hover:bg-bubble hover:text-text" : "text-accent",
         )}
       >
-        {writing ? <SpinnerIcon className="animate-spin motion-reduce:animate-none" /> : <MicIcon />}
+        {writing ? (
+          <SpinnerIcon width={phone ? 18 : 16} height={phone ? 18 : 16} className="animate-spin motion-reduce:animate-none" />
+        ) : (
+          <MicIcon size={phone ? 18 : 16} />
+        )}
       </button>
       {tip && (
         <Tip id="voice-tip" title="Talk instead of typing" align="right">

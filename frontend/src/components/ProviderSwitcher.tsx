@@ -1,3 +1,4 @@
+import { Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
 import { useEffect, useState } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useChat, useSetChatModel } from "../hooks/useChats";
@@ -5,11 +6,11 @@ import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { useSwitchChatProfile } from "../hooks/useStory";
 import { modelBody, overrideModel, shownModel, showDefaultItem } from "../lib/chatModel";
 import { effectiveProfile, profileLabel } from "../lib/providers";
-import type { ChatModelBody } from "../types";
-import { InlineModelPicker, ModelPicker } from "./ModelPicker";
-import { ChevronDownIcon } from "./icons";
+import type { ChatModelBody, Profile } from "../types";
+import { InlineModelPicker } from "./ModelPicker";
+import { ChevronDownIcon, ImageIcon, VideoIcon } from "./icons";
 import { BottomSheet } from "./ui/BottomSheet";
-import { Button, Select } from "./ui";
+import { Button } from "./ui";
 import { focusRing } from "./ui/styles";
 
 interface Props {
@@ -19,12 +20,51 @@ interface Props {
   pendingModel: ChatModelBody | null;
   onPendingModel: (pick: ChatModelBody | null) => void;
   onManage: () => void;
+  // "down" opens beneath the centred blank-chat composer; "up" opens above a bottom-docked composer.
+  placement?: "up" | "down";
 }
 
 const IMAGE_ONLY = "Each message becomes a picture. Switch to another provider to chat.";
 const VIDEO_ONLY = "Each message becomes a video. Switch to another provider to chat.";
 
-export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManage }: Props) {
+function ProviderPills({
+  profiles,
+  activeId,
+  ariaLabel,
+  onSelect,
+}: {
+  profiles: readonly Profile[];
+  activeId: string;
+  ariaLabel: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={ariaLabel} className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+      {profiles.map((p) => {
+        const selected = p.id === activeId;
+        return (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => !selected && onSelect(p.id)}
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition-colors max-[720px]:min-h-9 max-[720px]:px-3 max-[720px]:text-[13px] ${
+              selected
+                ? "border-accent/50 bg-accent/15 font-medium text-accent"
+                : "border-border bg-bg/70 text-muted hover:bg-bubble hover:text-text"
+            } ${focusRing}`}
+          >
+            {p.image_only && <ImageIcon size={12} className="flex-none opacity-80" />}
+            {p.video_only && <VideoIcon size={12} className="flex-none opacity-80" />}
+            <span className="truncate">{profileLabel(p)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManage, placement = "up" }: Props) {
   const { data } = useProfiles();
   const chat = useChat(chatId).data;
   const actions = useProfileActions();
@@ -41,7 +81,7 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
 
   if (!active) {
     return (
-      <Button variant="bare" onClick={onManage} className="rounded-lg px-2.5 py-1 text-accent">
+      <Button variant="bare" onClick={onManage} className="inline-flex h-8 items-center rounded-full px-3 text-[13px] font-medium text-accent hover:bg-accent/10">
         Add a provider
       </Button>
     );
@@ -74,98 +114,132 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
     onPickWithWindows: pick,
     onManage,
   };
-  const chipModel = active.image_only ? "Images only" : active.video_only ? "Videos only" : modelProps.current;
-  const providerSelect = (
-    <Select
-      variant="compact"
-      aria-label={chatId ? "Provider for this chat" : "Provider for new chats"}
-      value={active.id}
-      onChange={change}
-      options={data.profiles.map((p) => ({ value: p.id, label: profileLabel(p) }))}
-      className="max-w-[10rem] max-[720px]:max-w-none"
-    />
+  const mediaOnly = active.image_only || active.video_only;
+  const triggerLabel = mediaOnly ? profileLabel(active) : modelProps.current;
+  const ariaDetail = active.image_only ? "Images only" : active.video_only ? "Videos only" : modelProps.current;
+  const providerAria = chatId ? "Provider for this chat" : "Provider for new chats";
+  const multipleProviders = data.profiles.length > 1;
+  const disabled = chatId !== null && !chat;
+  const buttonTitle = active.managed
+    ? "Fixed during the free trial"
+    : active.image_only
+      ? IMAGE_ONLY
+      : active.video_only
+        ? VIDEO_ONLY
+        : "Choose the model for this chat";
+
+  const renderBody = (close: () => void) => (
+    <>
+      <div className="border-b border-border/70 px-3 py-2.5">
+        {fellBack && <p className="mb-2 text-[12px] text-muted">This chat&apos;s provider was removed. Using the default provider.</p>}
+        {chatSwitch.error && (
+          <p role="alert" className="mb-2 text-[12px] text-warn-bar">
+            {chatSwitch.error.message}
+          </p>
+        )}
+        {multipleProviders ? (
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Provider</p>
+            <ProviderPills profiles={data.profiles} activeId={active.id} ariaLabel={providerAria} onSelect={change} />
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+            <span className="truncate font-medium text-text">{profileLabel(active)}</span>
+            {active.managed && <span className="flex-none rounded-full bg-bubble px-2 py-0.5 text-[11px]">Trial</span>}
+          </div>
+        )}
+      </div>
+      {active.managed ? (
+        <div className="space-y-2 p-3 text-[13px] text-muted">
+          <p>The free trial uses {active.model}. You can pick a model once you add your own provider.</p>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onManage();
+            }}
+            className={`text-[13px] font-medium text-accent hover:underline ${focusRing} rounded`}
+          >
+            Provider settings…
+          </button>
+        </div>
+      ) : active.image_only || active.video_only ? (
+        <div className="space-y-2 p-3 text-[13px] text-muted">
+          <p>{active.image_only ? IMAGE_ONLY : VIDEO_ONLY}</p>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onManage();
+            }}
+            className={`text-[13px] font-medium text-accent hover:underline ${focusRing} rounded`}
+          >
+            Provider settings…
+          </button>
+        </div>
+      ) : (
+        <InlineModelPicker
+          key={active.id}
+          {...modelProps}
+          onManage={() => {
+            close();
+            onManage();
+          }}
+          onDone={close}
+        />
+      )}
+    </>
   );
 
-  // One chip on phones keeps the header to a single row; the two controls move into a sheet.
+  // On phones, a compact thumb-zone pill above the composer opens the unified bottom sheet.
   if (phone) {
     return (
       <>
         <button
           type="button"
-          disabled={chatId !== null && !chat}
-          aria-label={`Provider and model: ${profileLabel(active)}, ${chipModel}`}
+          disabled={disabled}
+          aria-label={`Provider and model: ${profileLabel(active)}, ${ariaDetail}`}
           onClick={() => setSheetOpen(true)}
-          // The pill is visually small, so the pseudo-element extends the tap area to 44px.
-          className={`relative inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-muted after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] hover:text-text disabled:opacity-60 ${focusRing}`}
+          // The pill is visually compact, so the pseudo-element extends the tap target to 44px.
+          className={`relative inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/80 bg-surface px-2.5 py-1 text-xs text-muted shadow-soft after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:text-text disabled:opacity-60 ${focusRing}`}
         >
-          <span className="truncate">
-            {profileLabel(active)} · {chipModel}
-          </span>
-          <ChevronDownIcon width={12} height={12} aria-hidden="true" className="flex-none" />
+          {active.image_only && <ImageIcon size={12} className="flex-none opacity-75" />}
+          {active.video_only && <VideoIcon size={12} className="flex-none opacity-75" />}
+          <span className="truncate font-medium text-text">{triggerLabel}</span>
+          <ChevronDownIcon width={12} height={12} aria-hidden="true" className="flex-none opacity-75" />
         </button>
         <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Provider and model">
-          <div className="flex flex-col gap-3 text-muted">
-            {fellBack && <p className="text-[13px]">This chat&apos;s provider was removed. Using the default provider.</p>}
-            {chatSwitch.error && (
-              <p role="alert" className="text-[13px] text-warn-bar">
-                {chatSwitch.error.message}
-              </p>
-            )}
-            {providerSelect}
-            {active.managed ? (
-              <p className="text-[13px]">The free trial uses {active.model}. You can pick a model once you add your own provider.</p>
-            ) : active.image_only ? (
-              <p className="text-[13px]">{IMAGE_ONLY}</p>
-            ) : active.video_only ? (
-              <p className="text-[13px]">{VIDEO_ONLY}</p>
-            ) : (
-              <InlineModelPicker
-                {...modelProps}
-                onManage={() => {
-                  setSheetOpen(false);
-                  onManage();
-                }}
-                onDone={() => setSheetOpen(false)}
-              />
-            )}
-          </div>
+          <div className="-mx-4 -mb-2 text-muted">{renderBody(() => setSheetOpen(false))}</div>
         </BottomSheet>
       </>
     );
   }
 
   return (
-    <div className="flex min-w-0 pl-2 items-center gap-2 text-[13px] text-muted">
-      {fellBack && (
-        <span className="flex-none max-[520px]:hidden" title="This chat's provider was removed">
-          Using default provider
-        </span>
-      )}
-      {chatSwitch.error && (
-        <span role="alert" className="flex-none text-warn-bar">
-          {chatSwitch.error.message}
-        </span>
-      )}
-      {providerSelect}
-      {active.managed ? (
-        // Listing models is a provider action the trial does not allow, so the model is shown, not offered.
-        <span className="truncate" title="Fixed during the free trial">
-          {active.model}
-        </span>
-      ) : active.image_only ? (
-        <span className="truncate" title={IMAGE_ONLY}>
-          {chipModel}
-        </span>
-      ) : active.video_only ? (
-        <span className="truncate" title={VIDEO_ONLY}>
-          {chipModel}
-        </span>
-      ) : (
-        <ModelPicker
-          disabled={chatId !== null && !chat}
-          {...modelProps}
+    <Popover className="relative min-w-0">
+      <PopoverButton
+        disabled={disabled}
+        title={buttonTitle}
+        aria-label={`Provider and model: ${profileLabel(active)}, ${ariaDetail}`}
+        className={`group inline-flex h-8 min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full px-2.5 text-[13px] text-muted transition-colors hover:bg-bubble hover:text-text data-[open]:bg-bubble data-[open]:text-text disabled:opacity-60 ${focusRing}`}
+      >
+        {active.image_only && <ImageIcon size={14} className="flex-none opacity-75" />}
+        {active.video_only && <VideoIcon size={14} className="flex-none opacity-75" />}
+        <span className="truncate font-medium text-text/90 group-hover:text-text group-data-[open]:text-text">{triggerLabel}</span>
+        <ChevronDownIcon
+          width={14}
+          height={14}
+          aria-hidden="true"
+          className="flex-none opacity-70 transition-transform duration-150 motion-reduce:transition-none group-data-[open]:rotate-180"
         />
-      )}
-    </div>
+      </PopoverButton>
+      <PopoverPanel
+        className={`absolute right-0 z-30 w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border/90 bg-surface text-left shadow-lift ${
+          placement === "down" ? "top-full mt-2" : "bottom-full mb-2"
+        }`}
+      >
+        {({ close }) => renderBody(close)}
+      </PopoverPanel>
+    </Popover>
   );
 }
