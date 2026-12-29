@@ -1,3 +1,6 @@
+/** Which way the thumb travels; the picture itself always uncovers from the top down. */
+export type SlideDirection = "ltr" | "rtl";
+
 export interface SpringState {
   value: number;
   velocity: number;
