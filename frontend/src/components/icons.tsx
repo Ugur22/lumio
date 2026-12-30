@@ -21,6 +21,7 @@ import {
   Info,
   KeyRound,
   LayoutGrid,
+  Lock,
   LogOut,
   Maximize2,
   Menu,
@@ -40,6 +41,8 @@ import {
   Sun,
   Ticket,
   Trash2,
+  UserRound,
+  Users,
   Wrench,
   X,
   type LucideIcon,
@@ -89,6 +92,7 @@ export const PlayIcon = lucide(Play, { fill: "currentColor" });
 export const CloseIcon = lucide(X);
 export const MenuIcon = lucide(Menu);
 export const PencilIcon = lucide(Pencil);
+export const LockIcon = lucide(Lock);
 export const PinIcon = lucide(Pin);
 export const PinOffIcon = lucide(PinOff);
 export const TrashIcon = lucide(Trash2);
@@ -117,6 +121,8 @@ export const SortIcon = lucide(ArrowUpDown);
 export const EyeIcon = lucide(Eye);
 export const EyeOffIcon = lucide(EyeOff);
 export const SparklesIcon = lucide(Sparkles);
+export const UserIcon = lucide(UserRound);
+export const UsersIcon = lucide(Users);
 
 // Brand marks are filled single-colour glyphs, so they follow the theme's text colour.
 export function GoogleIcon(props: SVGProps<SVGSVGElement>) {

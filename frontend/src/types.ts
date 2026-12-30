@@ -8,6 +8,15 @@ export type Role = Schema<"Message">["role"];
 
 export type VisualBrief = Schema<"VisualBrief">;
 export type Visuals = Schema<"Visuals">;
+export type Character = Schema<"Character">;
+export type CharacterImage = Schema<"CharacterImage">;
+export type CharacterCreateBody = Schema<"CharacterCreate">;
+export type CharacterUpdateBody = Schema<"CharacterUpdate">;
+export type CharacterImageAddBody = Schema<"CharacterImageAdd">;
+export type ChatCharactersBody = Schema<"ChatCharactersUpdate">;
+export type Shot = Schema<"Shot">;
+export type ShotCreateBody = Schema<"ShotCreate">;
+export type ShotUpdateBody = Schema<"ShotUpdate">;
 export type MediaStats = Schema<"MediaStats">;
 export type FailedImage = Schema<"FailedImage">;
 export type ProposedImage = Schema<"ProposedImage">;

@@ -1,6 +1,4 @@
-import base64
-import binascii
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -11,6 +9,14 @@ from models_accounts import (  # noqa: F401
     LOCAL_USER, ExchangeBody, InviteCheck, InviteCheckBody, InviteCreate, InviteCreated,
     InviteItem, LoginBody, Password, PasswordChange, RegisterBody, TokenLogin, TrialStatus, UserView, Username,
 )
+from models_characters import (  # noqa: F401
+    MAX_CHARACTER_APPEARANCE, MAX_CHARACTER_IMAGES, MAX_CHARACTER_NOTES, MAX_CHARACTERS_PER_USER, MAX_CHAT_CHARACTERS,
+    Character, CharacterCreate, CharacterIdStr, CharacterImage, CharacterImageAdd, CharacterUpdate, ChatCharactersUpdate,
+)
+from models_media import (  # noqa: F401
+    IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, MAX_IMAGES, ImageData, MediaType, utcnow,
+)
+from models_shots import MAX_SHOTS_PER_USER, Shot, ShotCreate, ShotUpdate  # noqa: F401
 from models_videos import (  # noqa: F401
     HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, MAX_REFERENCE_VIDEOS, MAX_UPLOADED_VIDEO_BYTES, SEEDANCE_25_FLASH_MODEL,
     SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, VIDEO_EXTENSIONS, WAN3_MODEL, WAN3_PRIME_MODEL,
@@ -27,44 +33,11 @@ from settings import Settings as Settings
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
-MAX_IMAGES = 6
-# The browser downscales first, so this is a ceiling for misbehaving clients, not a target.
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
-MediaType = Literal["image/png", "image/jpeg", "image/webp", "image/gif"]
-IMAGE_EXTENSIONS: dict[str, str] = {
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/webp": "webp",
-    "image/gif": "gif",
-}
-
-
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
 
 class Source(ApiModel):
     url: str
     title: str = ""
     text: str
-
-
-class ImageData(ApiModel):
-    """An image as uploaded by the browser: raw base64 without the `data:` prefix."""
-
-    media_type: MediaType
-    data: str = Field(min_length=1, max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)
-
-    @field_validator("data")
-    @classmethod
-    def _base64(cls, v: str) -> str:
-        try:
-            raw = base64.b64decode(v, validate=True)
-        except (binascii.Error, ValueError):
-            raise ValueError("Image data is not valid base64")
-        if len(raw) > MAX_IMAGE_BYTES:
-            raise ValueError(f"Image is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
-        return v
 
 
 class ImageRef(ApiModel):
@@ -79,6 +52,7 @@ class ImageRef(ApiModel):
     scene: bool = False
     edit_of: str | None = None
     edit_sources: list[str] = []
+    character_ids: list[str] = []
     created: datetime | None = None
 
 
@@ -324,6 +298,7 @@ class NewMessage(ApiModel):
     content: str = ""
     images: list[ImageData] = Field(default=[], max_length=MAX_IMAGES)
     videos: list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] = Field(default=[], max_length=MAX_REFERENCE_VIDEOS)
+    character_ids: list[CharacterIdStr] = Field(default=[], max_length=MAX_CHAT_CHARACTERS)
     web: bool = False
     illustrate: bool = False
     video: bool = False

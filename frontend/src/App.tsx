@@ -1,5 +1,5 @@
-import { animated, useSpring, useTransition } from "@react-spring/web";
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { animated } from "@react-spring/web";
+import { useMemo, useRef, useState } from "react";
 import { ChatDialogs } from "./components/ChatDialogs";
 import { ChatHeader } from "./components/ChatHeader";
 import { ChatMediaContext } from "./components/ChatMediaContext";
@@ -13,12 +13,14 @@ import { ReadyToast } from "./components/ReadyToast";
 import { Sidebar } from "./components/Sidebar";
 import type { StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, usePinChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
+import { useAppChrome } from "./hooks/useAppChrome";
+import { useCharacterWorkspace } from "./hooks/useCharacterWorkspace";
 import { useChatMediaViewer } from "./hooks/useChatMediaViewer";
 import { useDockSpring } from "./hooks/useDockSpring";
+import { useDrawerMotion } from "./hooks/useDrawerMotion";
 import { useIllustrateToggle } from "./hooks/useIllustrateToggle";
 import { useVideoToggle } from "./hooks/useVideoToggle";
 import { useMediaQuery } from "./hooks/useMediaQuery";
-import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useEmptyKind } from "./hooks/useEmptyKind";
 import { useProfiles } from "./hooks/useProfiles";
 import { useStreamingSend } from "./hooks/useStreamingSend";
@@ -26,7 +28,6 @@ import { useTrial } from "./hooks/useTrial";
 import { useTheme } from "./hooks/useTheme";
 import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
-import { pageTitle } from "./lib/brand";
 import type { Attachment } from "./lib/images";
 import type { VideoAttachment } from "./lib/videoUploads";
 import { canTranscribe, effectiveProfile } from "./lib/providers";
@@ -79,28 +80,7 @@ export function App() {
   const { dock, tiles, tilesTop, fading, dockStyle } = useDockSpring(centered);
 
   useVisualViewport();
-  const unreadCount = useNotifications((s) => Object.keys(s.unread).length);
-  useEffect(() => useNotifications.getState().setActiveChat(currentId), [currentId]);
-  useEffect(() => {
-    const syncRead = () => {
-      if (!document.hidden) useNotifications.getState().markActiveRead();
-    };
-    document.addEventListener("visibilitychange", syncRead);
-    window.addEventListener("focus", syncRead);
-    return () => {
-      document.removeEventListener("visibilitychange", syncRead);
-      window.removeEventListener("focus", syncRead);
-    };
-  }, []);
-  useEffect(() => {
-    if (list.isSuccess) useNotifications.getState().pruneUnread(list.data.map((c) => c.id));
-  }, [list.isSuccess, list.data]);
-  useEffect(() => {
-    document.title = pageTitle(unreadCount);
-    return () => {
-      document.title = pageTitle();
-    };
-  }, [unreadCount]);
+  const { unreadCount, dragStart, dragScroll } = useAppChrome(currentId, list.data, list.isSuccess);
 
   const create = useCreateChat();
   const pin = usePinChat();
@@ -128,12 +108,18 @@ export function App() {
   const setChatModel = useSetChatModel();
   const messages = useMemo(() => (currentId ? (chat.data?.messages ?? []) : []), [currentId, chat.data?.messages]);
   const media = useChatMediaViewer(currentId, messages);
+  const charWs = useCharacterWorkspace(currentId, !locked && !managed);
+  const chatMediaActions = useMemo(
+    () => ({ ...media.chatActions, saveAsCharacter: managed ? undefined : charWs.openSaveCharacter }),
+    [media.chatActions, managed, charWs.openSaveCharacter],
+  );
 
   const select = (id: string | null) => {
     const store = useStream.getState();
     if (id !== currentId) {
       store.clearSettled(streamKey);
       setPendingModel(null);
+      charWs.clearDraftPins();
     }
     if (currentId === null && !isActiveStream(store.streams[draftKey])) store.drop(draftKey);
     if (id === null) setDraftKey(`draft:${++draftSeq.current}`);
@@ -149,6 +135,7 @@ export function App() {
     illustrate: boolean,
     video = false,
     videoAttachments: VideoAttachment[] = [],
+    characterIds: string[] = [],
   ) {
     // Starters and code actions send without passing the composer's own check.
     if (sendBlocked(trial, activeProfile)) return setSettingsOpen(true);
@@ -156,6 +143,7 @@ export function App() {
     const chatId = currentId;
     const draft = draftKey;
     const model = chatId === null ? (pendingModel ?? undefined) : undefined;
+    const pinCharacterIds = chatId === null && charWs.draftPins.length > 0 ? charWs.draftPins : undefined;
     send(
       chatId,
       content,
@@ -173,9 +161,12 @@ export function App() {
       {
         draftKey: draft,
         ...(videoAttachments.length > 0 && { videoAttachments }),
+        ...(characterIds.length > 0 && { characterIds }),
+        ...(pinCharacterIds && { pinCharacterIds }),
         onCreated: (created) => {
           if (currentIdRef.current === null && draftKeyRef.current === draft) setCurrentId(created.id);
           setPendingModel((cur) => (cur === model ? null : cur));
+          if (pinCharacterIds) charWs.clearDraftPins();
         },
         onDropped: (droppedId) => {
           if (currentIdRef.current === droppedId) {
@@ -227,32 +218,7 @@ export function App() {
     : "New chat";
   const loadError = list.error ?? chat.error ?? create.error;
 
-  const scrim = useTransition(menuOpen, {
-    from: { opacity: 0 },
-    enter: { opacity: 1 },
-    leave: { opacity: 0 },
-    config: { tension: 260, friction: 30 },
-  });
-
-  // On phones the chat steps back as the drawer opens, like the lumio-mobile app. The transform is dropped at rest because it would
-  // make `main` the containing block of fixed descendants.
-  const calm = useReducedMotion();
-  const stepBack = useSpring({ p: phone && menuOpen ? 1 : 0, immediate: calm, config: { tension: 300, friction: 32 } });
-
-  // Touches that start on the composer can't scroll anything themselves, so hand the drag to the message list.
-  const lastY = useRef<number | null>(null);
-  const dragStart = (e: TouchEvent) => {
-    lastY.current = e.touches[0]?.clientY ?? null;
-  };
-  const dragScroll = (e: TouchEvent) => {
-    const t = e.target as HTMLElement;
-    const y = e.touches[0]?.clientY;
-    const prev = lastY.current;
-    lastY.current = y ?? null;
-    if (y === undefined || prev === null) return;
-    if (t instanceof HTMLTextAreaElement && t.scrollHeight > t.clientHeight) return;
-    e.currentTarget.parentElement?.querySelector<HTMLElement>("[data-image-bounds]")?.scrollBy(0, prev - y);
-  };
+  const { scrim, mainStyle } = useDrawerMotion(menuOpen, phone);
 
   return (
     <div className="app-root flex h-dvh w-full max-[720px]:fixed max-[720px]:inset-x-0 max-[720px]:top-[var(--vv-top,0px)] max-[720px]:h-[var(--vv-height,100dvh)] max-w-full overflow-x-hidden font-sans text-[15px] leading-[1.6] text-text">
@@ -269,10 +235,8 @@ export function App() {
         onToggleTheme={toggle}
         onOpenChange={setMenuOpen}
         onVisuals={managed || locked ? undefined : openVisuals}
-        onOpenSettings={() => {
-          setMenuOpen(false);
-          setSettingsOpen(true);
-        }}
+        onCharacters={managed || locked ? undefined : () => { setMenuOpen(false); charWs.openCharacters(); }}
+        onOpenSettings={() => { setMenuOpen(false); setSettingsOpen(true); }}
       />
       <ChatDialogs
         currentId={currentId}
@@ -282,6 +246,14 @@ export function App() {
         visualsError={visuals.error}
         visualsOpen={visualsOpen}
         onCloseVisuals={() => setVisualsOpen(false)}
+        charactersOpen={charWs.charactersOpen}
+        onOpenCharacters={charWs.openCharacters}
+        onCloseCharacters={charWs.closeCharacters}
+        pinnedCharacterIds={charWs.pinnedIds}
+        onTogglePinCharacter={charWs.togglePin}
+        savingCharacter={charWs.savingCharacter}
+        onOpenSaveCharacter={charWs.openSaveCharacter}
+        onCloseSaveCharacter={charWs.closeSaveCharacter}
         settingsOpen={settingsOpen}
         onCloseSettings={() => setSettingsOpen(false)}
         renaming={renaming}
@@ -295,14 +267,7 @@ export function App() {
         media={media}
       />
       <animated.main
-        style={
-          phone
-            ? {
-                transform: stepBack.p.to((v) => (v === 0 ? "none" : `scale(${1 - 0.06 * v})`)),
-                borderRadius: stepBack.p.to((v) => `${28 * v}px`),
-              }
-            : undefined
-        }
+        style={mainStyle}
         className="relative flex min-w-0 flex-1 flex-col max-[720px]:overflow-hidden"
       >
         <ChatHeader
@@ -329,7 +294,7 @@ export function App() {
             Failed: {loadError.message}
           </div>
         )}
-        <ChatMediaContext.Provider value={media.chatActions}>
+        <ChatMediaContext.Provider value={chatMediaActions}>
           <CodeActionsContext.Provider value={{ askAboutRun: (text) => onSend(text, [], false, false), busy: sending }}>
             <MessageList
               messages={messages}
@@ -382,6 +347,12 @@ export function App() {
               />
             }
             chatKey={streamKey}
+            popoverPlacement={centered ? "down" : "up"}
+            characters={charWs.characters}
+            pinnedCharacterIds={charWs.pinnedIds}
+            onTogglePinCharacter={charWs.togglePin}
+            onManageCharacters={charWs.openCharacters}
+            locksFace={activeProfile?.image_provider === "modelark"}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
             providerName={activeProfile?.name ?? null}

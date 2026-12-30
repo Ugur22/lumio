@@ -11,6 +11,7 @@ from app.story_prompts import (
     BRAINSTORM_EDIT_NOTE as BRAINSTORM_EDIT_NOTE,
     BRAINSTORM_NOTE as BRAINSTORM_NOTE,
     BRAINSTORM_REMINDER as BRAINSTORM_REMINDER,
+    CHARACTERS_NOTE as CHARACTERS_NOTE,
     EDIT_NOTE as EDIT_NOTE,
     FORMAT_NOTE as FORMAT_NOTE,
     HTML_NOTE as HTML_NOTE,
@@ -27,7 +28,7 @@ from app.story_prompts import (
     TALK_REMINDER as TALK_REMINDER,
     WEB_NOTE as WEB_NOTE,
 )
-from models import MAX_PICTURE_CHARS, Brainstorm, Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
+from models import MAX_PICTURE_CHARS, Brainstorm, Character, Chat, ContentPart, ContextInfo, ContextParts, ImagePart, ImageRef, ImageUrl, TextPart
 
 _IMG_REF = re.compile(r"\[\[img:([0-9a-f]{32})\]\]")
 _VID_REF = re.compile(r"\[\[vid:[0-9a-f]{32}\]\]")
@@ -118,7 +119,7 @@ SUMMARY_KEEP = 6
 SUMMARY_MESSAGE_CHARS = 6_000
 
 # Every tag the prompt gives meaning to: user text may not open or close any of them.
-_TAG = re.compile(r"<(?=\s*/?\s*(?:story_bible|lore|story_so_far|web_source|web_note|pictures_in_chat)\b)", re.IGNORECASE)
+_TAG = re.compile(r"<(?=\s*/?\s*(?:story_bible|lore|story_so_far|web_source|web_note|pictures_in_chat|characters)\b)", re.IGNORECASE)
 
 # Older turns keep their pages in the prompt until this many characters are used, newest first.
 HISTORY_WEB_CHARS = 24_000
@@ -237,6 +238,14 @@ def with_pictures(content: str, listed: str) -> str:
     return f"{block}\n\n{content}" if content else block
 
 
+def characters_block(active_characters: list[Character] | tuple[Character, ...] = ()) -> str:
+    if not active_characters:
+        return ""
+    from app.characters import format_chat_context
+
+    return tagged("characters", format_chat_context(active_characters))
+
+
 def system_for(
     chat: Chat,
     new_input: str = "",
@@ -246,8 +255,13 @@ def system_for(
     edits: bool = False,
     brainstorm: bool = False,
     pending: list[ImageRef] | tuple[ImageRef, ...] = (),
+    active_characters: list[Character] | tuple[Character, ...] = (),
 ) -> str:
     parts = system_parts(chat, new_input, illustrate)
+    chars_xml = characters_block(active_characters)
+    if chars_xml:
+        parts["system"] += " " + CHARACTERS_NOTE
+        parts["characters"] = chars_xml
     if illustrate:
         notes = [ILLUSTRATE_NOTE]
         if on_request:
@@ -342,9 +356,11 @@ def tokens(chars: int) -> int:
     return (chars + 3) // 4
 
 
-def context_info(chat: Chat, window: int | None) -> ContextInfo:
+def context_info(chat: Chat, window: int | None, active_characters: list[Character] | tuple[Character, ...] = ()) -> ContextInfo:
     parts = system_parts(chat)
     sizes = {k: tokens(len(v)) for k, v in parts.items()}
+    if chars_xml := characters_block(active_characters):
+        sizes["lore"] += tokens(len(chars_xml))
     sizes["history"] = tokens(sum(len(m["content"]) for m in history_for(chat)))
     if chat.last_usage:
         used, source = chat.last_usage.prompt_tokens, "provider"

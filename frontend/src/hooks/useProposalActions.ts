@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { withSize } from "../lib/illustrations";
+import { withOfferCharacters, withSize } from "../lib/illustrations";
 import { useNotifications } from "../store/notifications";
 import { sceneKey, useProposals } from "../store/proposals";
 import { veilNewGeneratedMedia } from "../store/spoilers";
 import { isActiveStream, useStream } from "../store/stream";
-import type { BrainstormAnswerBody, Chat, ProposedImage } from "../types";
+import type { BrainstormAnswerBody, Character, Chat, ProposedImage } from "../types";
+import { charactersKey } from "./useCharacters";
 import { chatKey, visualsKey } from "./useChats";
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
@@ -27,7 +28,7 @@ export function useProposalActions(chatId: string) {
         const updated = await call();
         if (kind === "generating") veilNewGeneratedMedia(prevChat, updated);
         qc.setQueryData(chatKey(chatId), updated);
-        useProposals.setState((s) => ({ edits: without(s.edits, key), sizes: without(s.sizes, key) }));
+        useProposals.setState((s) => ({ edits: without(s.edits, key), sizes: without(s.sizes, key), characters: without(s.characters, key) }));
         if (kind === "generating") useNotifications.getState().notifyReady(updated.id, updated.title, "Image ready");
       } catch (err) {
         failed = true;
@@ -51,9 +52,18 @@ export function useProposalActions(chatId: string) {
       run("generating", offers.map((o) => ({
         key: o.id,
         call: () => {
-          const { edits, sizes } = useProposals.getState();
-          const { size, price } = withSize(o, sizes[o.id]);
-          return api.generateImage(chatId, o.id, price, edits[o.id] ?? o.prompt, size === o.size ? undefined : size);
+          const { edits, sizes, characters } = useProposals.getState();
+          const library = qc.getQueryData<Character[]>(charactersKey);
+          const pickedChars = characters[o.id];
+          const { size, price } = withOfferCharacters(o, sizes[o.id], pickedChars, library);
+          return api.generateImage(
+            chatId,
+            o.id,
+            price,
+            edits[o.id] ?? o.prompt,
+            size === o.size ? undefined : size,
+            pickedChars,
+          );
         },
       }))),
     skip: (offer: ProposedImage) => run("skipping", [{ key: offer.id, call: () => api.skipImage(chatId, offer.id) }]),
@@ -83,17 +93,19 @@ export function useProposalActions(chatId: string) {
 
       try {
         const prevIds = new Set(qc.getQueryData<Chat>(chatKey(chatId))?.messages[seq]?.images.map((r) => r.id) ?? []);
-        const { edits, sizes } = useProposals.getState();
+        const { edits, sizes, characters } = useProposals.getState();
         const pickedSize = sizes[offer.id];
-        const { size, price } = withSize(offer, pickedSize);
+        const pickedChars = characters[offer.id];
+        const library = qc.getQueryData<Character[]>(charactersKey);
+        const { size, price } = withOfferCharacters(offer, pickedSize, pickedChars, library);
         setWorking(offer.id, "generating");
         let afterBefore: Chat;
         try {
           const prevBefore = qc.getQueryData<Chat>(chatKey(chatId));
-          afterBefore = await api.generateImage(chatId, offer.id, price, edits[offer.id] ?? offer.prompt, size === offer.size ? undefined : size);
+          afterBefore = await api.generateImage(chatId, offer.id, price, edits[offer.id] ?? offer.prompt, size === offer.size ? undefined : size, pickedChars);
           veilNewGeneratedMedia(prevBefore, afterBefore);
           qc.setQueryData(chatKey(chatId), afterBefore);
-          useProposals.setState((s) => ({ edits: without(s.edits, offer.id), sizes: without(s.sizes, offer.id) }));
+          useProposals.setState((s) => ({ edits: without(s.edits, offer.id), sizes: without(s.sizes, offer.id), characters: without(s.characters, offer.id) }));
         } catch (err) {
           setErr(offer.id, err);
           await qc.invalidateQueries({ queryKey: chatKey(chatId) });

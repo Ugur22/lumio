@@ -41,11 +41,13 @@ The app refuses to start with a server-only setting (`DOLPHINLLM_SECRETS_FILE`, 
 | Failed image cards and system notes | `messages.visuals` JSON, excluded from model history | same database |
 | Accounts, sessions, invites | not used | same database (hashes only for passwords, session tokens and invite codes) |
 | Attached and generated images | `data/chats/images/` | `/var/lib/lumio/chats/images/` |
+| Saved character portraits | `data/chats/characters/` | `/var/lib/lumio/chats/characters/` |
+| Saved shots (`shots`: name and scene text) | same database as chats, one library per account | same database |
 | Provider profiles (name, URL, model, flags) | `profiles.json` | `/var/lib/lumio/profiles/<account id>.json` |
 | Chat provider, optional ModelArk and Tavily API keys | OS keychain | `/var/lib/lumio/secrets.json`, encrypted with the master key |
 | Logs | `logs/app.jsonl` | `/var/lib/lumio/logs/app.jsonl` |
 
-Images are deleted after 30 days (`DOLPHINLLM_IMAGE_RETENTION_DAYS`) or with their chat; older messages show a placeholder and the model is told the image is gone. Logs hold metadata only: keys and message and summary bodies are redacted by field name. Chats are plain text in the database and are not encrypted by Lumio.
+Chat images stay until their chat is deleted by default (`DOLPHINLLM_IMAGE_RETENTION_DAYS=0`); setting a positive number of days enables automatic pruning of older chat images on startup (saved character portraits are never pruned). Older pruned messages show a placeholder and the model is told the image is gone. Logs hold metadata only: keys and message and summary bodies are redacted by field name. Chats are plain text in the database and are not encrypted by Lumio.
 
 **Sent to external services, only when the matching feature is used:**
 

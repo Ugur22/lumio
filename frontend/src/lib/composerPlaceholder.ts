@@ -39,3 +39,20 @@ export function composerPlaceholder({ locked, imageOnly, videoOnly, webOn, image
                   ? "Ask anything — Lumio will search the web first…"
                   : "Write a message…";
 }
+
+interface DisabledReasonState {
+  locked: boolean;
+  ended: boolean;
+  blocked: boolean;
+  preparing: number;
+  sendQueued: boolean;
+}
+
+export function sendDisabledReason({ locked, ended, blocked, preparing, sendQueued }: DisabledReasonState): string {
+  if (locked) return "Add a provider to start chatting";
+  if (ended) return "Free trial ended";
+  if (blocked) return "Remove unsupported attachments to send";
+  if (preparing > 0) return "Preparing attachments…";
+  if (sendQueued) return "Finishing voice input…";
+  return "Write a message to send";
+}

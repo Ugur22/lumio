@@ -48,6 +48,9 @@ class ProposedImage(ApiModel):
     suggested: bool = False
     edit_of: str | None = None
     edit_sources: list[str] = []
+    character_ids: list[str] = []
+    character_names: list[str] = []
+    character_ref_count: int = 0
     scene: bool = False
     note: str | None = None
     # What the image model takes, so the card never accepts text that would be cut from a paid picture.
@@ -98,6 +101,8 @@ class AcceptImage(ApiModel):
     prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
     # One of the offered sizes; `price` is then the price of that size.
     size: ImageSize | None = None
+    # Optional override when the user unticks one or more attached characters on the price card.
+    character_ids: list[ImageIdStr] | None = None
 
 
 class SceneRequest(ApiModel):
@@ -105,6 +110,7 @@ class SceneRequest(ApiModel):
     prompt: str | None = Field(default=None, max_length=MAX_PICTURE_CHARS)
     edit_of: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     edit_sources: list[ImageIdStr] = Field(default=[], max_length=MAX_EDIT_SOURCES)
+    character_ids: list[ImageIdStr] | None = None
 
 
 CastName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

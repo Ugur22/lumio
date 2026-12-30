@@ -3,6 +3,13 @@ import { normalizeTrial } from "./lib/trial";
 import type {
   AcceptVideoBody,
   BrainstormAnswerBody,
+  Character,
+  CharacterCreateBody,
+  CharacterImageAddBody,
+  CharacterUpdateBody,
+  Shot,
+  ShotCreateBody,
+  ShotUpdateBody,
   Chat,
   ChatSummary,
   ChatModelBody,
@@ -104,6 +111,7 @@ export function parseIllustrationFailure(payload: Record<string, unknown>): Illu
 interface StreamOptions {
   images: ImageUpload[];
   videos?: string[];
+  characterIds?: string[];
   web: boolean;
   illustrate: boolean;
   video?: boolean;
@@ -117,7 +125,7 @@ interface StreamOptions {
 // Resolves with the saved chat once the server sends `done`. Aborting rejects with an
 // AbortError; the server then saves whatever text it had already streamed.
 async function streamMessage(id: string, content: string, opts: StreamOptions): Promise<DoneChat> {
-  const { images, videos, web, illustrate, video = false, signal, onDelta, onReasoning, onSources, onIllustrationFailed } = opts;
+  const { images, videos, characterIds, web, illustrate, video = false, signal, onDelta, onReasoning, onSources, onIllustrationFailed } = opts;
   const res = await fetch(`/api/chats/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -125,6 +133,7 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
       content,
       images,
       ...(videos && videos.length > 0 ? { videos } : {}),
+      ...(characterIds && characterIds.length > 0 ? { character_ids: characterIds } : {}),
       web,
       illustrate,
       video,
@@ -171,6 +180,8 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
 
 export const imageUrl = (chatId: string, imageId: string) => `/api/chats/${chatId}/images/${imageId}`;
 export const videoUrl = (chatId: string, videoId: string) => `/api/chats/${chatId}/videos/${videoId}`;
+export const characterImageUrl = (characterId: string, imageId: string) =>
+  `/api/characters/${characterId}/images/${imageId}`;
 
 async function uploadVideo(chatId: string, file: File, mediaType?: string, signal?: AbortSignal): Promise<UploadedVideo> {
   const safeFilename = file.name ? file.name.replace(/[^\x20-\x7e]/g, "_") : "";
@@ -224,9 +235,17 @@ export const api = {
     request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),
   retryImage: (id: string, imageId: string, propose: boolean) =>
     request<Chat>(`/chats/${id}/images/${imageId}/retry${propose ? "?propose=true" : ""}`, { method: "POST" }),
-  generateImage: (id: string, imageId: string, price: number | null, prompt: string, size?: string) =>
-    request<Chat>(`/chats/${id}/images/${imageId}/generate`, { method: "POST", body: JSON.stringify({ price, prompt, size }) }),
-  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string, editSources?: string[]) =>
+  generateImage: (id: string, imageId: string, price: number | null, prompt: string, size?: string, characterIds?: string[]) =>
+    request<Chat>(`/chats/${id}/images/${imageId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({
+        price,
+        prompt,
+        size,
+        ...(characterIds !== undefined ? { character_ids: characterIds } : {}),
+      }),
+    }),
+  pictureScene: (id: string, seq: number, prompt?: string, editOf?: string, editSources?: string[], characterIds?: string[]) =>
     request<Chat>(`/chats/${id}/scene`, {
       method: "POST",
       body: JSON.stringify({
@@ -234,8 +253,31 @@ export const api = {
         prompt,
         edit_of: editOf,
         ...(editSources && editSources.length > 1 ? { edit_sources: editSources } : {}),
+        ...(characterIds !== undefined ? { character_ids: characterIds } : {}),
       }),
     }),
+  listCharacters: (): Promise<Character[]> =>
+    request<unknown>("/characters").then((v) => (Array.isArray(v) ? (v as Character[]) : [])),
+  createCharacter: (body: CharacterCreateBody) =>
+    request<Character>("/characters", { method: "POST", body: JSON.stringify(body) }),
+  updateCharacter: (id: string, body: CharacterUpdateBody) =>
+    request<Character>(`/characters/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteCharacter: (id: string) => request<void>(`/characters/${id}`, { method: "DELETE" }),
+  addCharacterImages: (id: string, body: CharacterImageAddBody) =>
+    request<Character>(`/characters/${id}/images`, { method: "POST", body: JSON.stringify(body) }),
+  deleteCharacterImage: (id: string, imageId: string) =>
+    request<Character>(`/characters/${id}/images/${imageId}`, { method: "DELETE" }),
+  getChatCharacters: (chatId: string): Promise<Character[]> =>
+    request<unknown>(`/chats/${chatId}/characters`).then((v) => (Array.isArray(v) ? (v as Character[]) : [])),
+  setChatCharacters: (chatId: string, characterIds: string[]) =>
+    request<Character[]>(`/chats/${chatId}/characters`, {
+      method: "PUT",
+      body: JSON.stringify({ character_ids: characterIds }),
+    }),
+  listShots: (): Promise<Shot[]> => request<unknown>("/shots").then((v) => (Array.isArray(v) ? (v as Shot[]) : [])),
+  createShot: (body: ShotCreateBody) => request<Shot>("/shots", { method: "POST", body: JSON.stringify(body) }),
+  updateShot: (id: string, body: ShotUpdateBody) => request<Shot>(`/shots/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteShot: (id: string) => request<void>(`/shots/${id}`, { method: "DELETE" }),
   answerBrainstorm: (id: string, body: BrainstormAnswerBody) =>
     request<Chat>(`/chats/${id}/brainstorm`, { method: "POST", body: JSON.stringify(body) }),
   skipImage: (id: string, imageId: string) => request<Chat>(`/chats/${id}/images/${imageId}/proposal`, { method: "DELETE" }),

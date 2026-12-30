@@ -128,6 +128,8 @@ interface SendVars {
   content: string;
   images: ImageUpload[];
   videoAttachments?: VideoAttachment[];
+  characterIds?: string[];
+  pinCharacterIds?: string[];
   web: boolean;
   illustrate: boolean;
   video?: boolean;
@@ -161,6 +163,8 @@ export function useSendMessage() {
       content,
       images,
       videoAttachments,
+      characterIds,
+      pinCharacterIds,
       web,
       illustrate,
       video = false,
@@ -206,6 +210,14 @@ export function useSendMessage() {
             throw err;
           }
         }
+        if (pinCharacterIds && pinCharacterIds.length > 0) {
+          try {
+            await api.setChatCharacters(created.id, pinCharacterIds);
+          } catch (err) {
+            await api.deleteChat(created.id).catch(() => undefined);
+            throw err;
+          }
+        }
         qc.setQueryData(chatKey(created.id), created);
         void qc.invalidateQueries({ queryKey: chatsKey });
         onCreated?.(created);
@@ -228,6 +240,7 @@ export function useSendMessage() {
         const sent = await api.sendMessage(id, content, {
           images,
           ...(uploadedVideoIds.length > 0 && { videos: uploadedVideoIds }),
+          ...(characterIds && characterIds.length > 0 && { characterIds }),
           web,
           illustrate,
           video,

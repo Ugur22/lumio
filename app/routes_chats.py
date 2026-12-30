@@ -198,7 +198,8 @@ def update_summary(chat_id: ChatId, body: SummaryUpdate, user: CurrentUser):
 @router.get("/api/chats/{chat_id}/context", response_model=ContextInfo)
 def get_context(chat_id: ChatId, user: CurrentUser):
     chat = load_chat(chat_id, user)
-    return story.context_info(chat, providers.profile_window(chat, user))
+    pinned = runtime.db.get_chat_characters(chat_id, owner=user.id)
+    return story.context_info(chat, providers.profile_window(chat, user), active_characters=pinned)
 
 
 def sse_headers(job: jobs.Job) -> dict[str, str]:
@@ -298,12 +299,17 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
         worker = None
         video_worker = None
         brief = runtime.db.get_visuals(chat_id, owner=user.id) if (illustrate or want_video) else None
+        pinned_chars = runtime.db.get_chat_characters(chat_id, owner=user.id) if not trial else []
+        picked_chars = runtime.db.get_characters_by_ids(body.character_ids, owner=user.id) if (not trial and body.character_ids) else []
+        active_chars = list({c.id: c for c in [*pinned_chars, *picked_chars]}.values())
         if illustrate:
             worker = illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
             worker.confirm = body.confirm_images and profile.image_confirm
             worker.pictures = all_pictures if edits else []
             worker.pending_sources = pending_sources if (edits or (profile.image_only and upload_refs)) else {}
             worker.default_sources = [ref.id for ref in upload_refs] if (profile.image_only and upload_refs) else []
+            worker.pinned_characters = pinned_chars
+            worker.picked_characters = picked_chars
             if body.brainstorm and not profile.image_only and not worker.usage.full(profile.image_budget):
                 worker.start_brainstorm = partial(brainstorm.start, client, profile.model, chat, body.content)
         if want_video:
@@ -335,7 +341,16 @@ def prepare_reply(chat_id: str, body: NewMessage, user: UserView, report: stream
             user_text = story.with_pictures(web.with_context(body.content, sources, notes), listed)
             message = story.content_for(user_text, uploaded, profile.vision)
             history.append({"role": "user", "content": message})
-            system = story.system_for(chat, body.content, illustrate, on_request=profile.image_on_request, edits=edits, brainstorm=brainstorms, pending=upload_refs)
+            system = story.system_for(
+                chat,
+                body.content,
+                illustrate,
+                on_request=profile.image_on_request,
+                edits=edits,
+                brainstorm=brainstorms,
+                pending=upload_refs,
+                active_characters=active_chars,
+            )
             system = video_chat.with_video_system(system, chat, want_video, pending=upload_refs)
             messages = [{"role": "system", "content": system}, *history]
             if profile.model in RECENT_ONLY_MODELS:

@@ -8,12 +8,14 @@ import { FailedImageCard } from "./FailedImageCard";
 import { FailedVideoCard } from "./FailedVideoCard";
 import { AttachedImage } from "./AttachedImage";
 import { AttachedVideo } from "./AttachedVideo";
-import { ChevronDownIcon, ChevronUpIcon, GalleryIcon } from "./icons";
+import { useChatMedia } from "./ChatMediaContext";
+import { ChevronDownIcon, ChevronUpIcon, GalleryIcon, ImageIcon, UserIcon } from "./icons";
 import { IllustratingBox } from "./IllustratingBox";
 import { Markup } from "./Markup";
 import { AnimatePicture, MakeAfterPicture, RedoPicture, RedoVideo } from "./PictureScene";
 import { GenerateAll, ProposedImageCard } from "./ProposedImageCard";
 import { ProposedVideoCard } from "./ProposedVideoCard";
+import { openNewShot } from "../store/shots";
 import { Button } from "./ui";
 import { cx, focusRing, mediaActionChip, mediaActionChipActive } from "./ui/styles";
 
@@ -139,6 +141,7 @@ function IllustrationItem({
   defaultCompare: boolean;
 }) {
   const { id, url, prompt, editOf, editSources } = illustration;
+  const media = useChatMedia();
   const canCompare = Boolean(chatId && editOf && (!editSources || editSources.length <= 1));
   const [comparing, setComparing] = useState(defaultCompare);
   const label = `Illustration ${n}`;
@@ -173,6 +176,22 @@ function IllustrationItem({
           )}
           <MakeAfterPicture chatId={chatId} seq={seq} imageId={id} />
           <AnimatePicture chatId={chatId} seq={seq} imageId={id} />
+          {media?.saveAsCharacter && (
+            <Button
+              variant="none"
+              className={mediaActionChip}
+              onClick={() => media.saveAsCharacter?.({ chatId, imageId: id, url, prompt })}
+            >
+              <UserIcon width={13} height={13} />
+              Save as character
+            </Button>
+          )}
+          {media?.saveAsCharacter && prompt && (
+            <Button variant="none" className={mediaActionChip} onClick={() => openNewShot(prompt)}>
+              <ImageIcon width={13} height={13} />
+              Save as shot
+            </Button>
+          )}
         </div>
       )}
       {meta && <p className="mt-2 text-xs text-muted">{meta}</p>}

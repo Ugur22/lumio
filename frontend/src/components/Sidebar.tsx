@@ -8,7 +8,7 @@ import { useSpoilers } from "../store/spoilers";
 import type { ChatSummary } from "../types";
 import { LocalBadge } from "./LocalBadge";
 import { MediaTotals } from "./MediaTotals";
-import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon } from "./icons";
+import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon, UsersIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -29,6 +29,7 @@ interface Props {
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onVisuals?: () => void;
+  onCharacters?: () => void;
   // Swipe gestures open and close the drawer without going through a button.
   onOpenChange: (open: boolean) => void;
 }
@@ -80,7 +81,7 @@ function toRows(chats: ChatSummary[]): Row[] {
   return rows;
 }
 
-export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onOpenChange }: Props) {
+export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onCharacters, onOpenChange }: Props) {
   const mobile = useMediaQuery("(max-width: 720px)");
   const calm = useReducedMotion();
   const slide = useSpring({ x: mobile && !open ? -105 : 0, immediate: calm, config: { tension: 300, friction: 32 } });
@@ -126,6 +127,11 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
       {onVisuals && (
         <Button onClick={onVisuals} className="flex items-center justify-start gap-2 px-2.5 text-muted hover:text-text">
           <ImageIcon /> Visuals
+        </Button>
+      )}
+      {onCharacters && (
+        <Button onClick={onCharacters} className="flex items-center justify-start gap-2 px-2.5 text-muted hover:text-text">
+          <UsersIcon /> Characters
         </Button>
       )}
 

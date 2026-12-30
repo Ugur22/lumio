@@ -1,6 +1,5 @@
 import hashlib
 import itertools
-import json
 import math
 import re
 import threading
@@ -16,33 +15,32 @@ from markdown_it import MarkdownIt
 from openai import OpenAI, OpenAIError
 
 import images
-import profile_store
-import secret_store
-from app import providers, runtime, story
+from app import characters, providers, runtime, story
+from app.image_pricing import (  # noqa: F401
+    CARD_SIZES,
+    MODELARK_CARD_SIZES,
+    MODELARK_HD_SIZES,
+    MODELARK_LEGACY_UPGRADE,
+    MODELARK_MODEL,
+    MODELARK_SIZES,
+    MODELARK_STANDARD_SIZES,
+    MODELARK_TIER1_MAX_PIXELS,
+    MODELARK_URL,
+    PROMPT_LIMIT,
+    VENICE_SIZES,
+    _get_models,
+    image_failure,
+    modelark_key,
+)
 from app.image_usage import BUDGET_REACHED as BUDGET_REACHED
 from app.image_usage import SessionUsage, session
 from app.image_usage import forget as forget
 from app.logs import log
-from models import MAX_EDIT_SOURCES, MAX_PICTURE_CHARS, Brainstorm, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SizeOffer, UserView, VisualBrief
+from models import MAX_EDIT_SOURCES, Brainstorm, Character, FailedImage, ImageData, ImageRef, Profile, ProposedImage, SizeOffer, UserView, VisualBrief
 
-MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
-MODELARK_MODEL = "dola-seedream-5-5-261028"
-VENICE_SIZES = {"auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
-CARD_SIZES = ("1792x1024", "1536x1024", "1024x1024", "1024x1536", "1024x1792")
-# Seedream 5.5 official 1.5K (Tier 1, <= 2.60 MP, $0.02) and 2K (Tier 2, <= 4.62 MP, $0.035) sizes, widest to tallest.
-MODELARK_STANDARD_SIZES = ("2688x896", "2352x1008", "2048x1152", "1872x1248", "1536x1536", "1248x1872", "1152x2048")
-MODELARK_HD_SIZES = ("3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816")
-MODELARK_LEGACY_UPGRADE = {
-    "1792x1024": "2048x1152",
-    "1536x1024": "1872x1248",
-    "1024x1024": "1536x1536",
-    "1024x1536": "1248x1872",
-    "1024x1792": "1152x2048",
-}
-MODELARK_CARD_SIZES = (*MODELARK_STANDARD_SIZES, *MODELARK_HD_SIZES)
-MODELARK_SIZES = {*MODELARK_LEGACY_UPGRADE, *MODELARK_CARD_SIZES}
-MODELARK_TIER1_MAX_PIXELS = 2_601_123  # floor(1536**2 * 1.05**2)
-PROMPT_LIMIT = MAX_PICTURE_CHARS
+_catalogs: dict[tuple[str, str, bytes], tuple[float, dict]] = {}
+_cache_lock = threading.Lock()
+
 EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
 _SEP = r"(?:\s*,\s*(?:and\s+)?|\s+(?:and|\+|&)\s+|\s*[+&]\s*)"
 _HASH_NUMBERS = rf"(#\s*\d{{1,6}}(?:(?:{_SEP}|\s+)#\s*\d{{1,6}})*)\b[\s:;,.–—-]*"
@@ -62,7 +60,13 @@ def fit(lines: list[str], room: int) -> list[str]:
     return [line[: sizes[i]] for i, line in enumerate(lines)]
 
 
-def compose_prompt(directive: str, brief: VisualBrief, limit: int = PROMPT_LIMIT) -> str:
+def compose_prompt(
+    directive: str,
+    brief: VisualBrief,
+    limit: int = PROMPT_LIMIT,
+    extra_lines: list[str] = (),
+    prefix_lines: list[str] = (),
+) -> str:
     pieces = []
     for token in _markdown.parse(directive):
         if token.type in ("fence", "code_block"):
@@ -73,18 +77,22 @@ def compose_prompt(directive: str, brief: VisualBrief, limit: int = PROMPT_LIMIT
                 for t in token.children if t.type in ("text", "code_inline", "image", "softbreak", "hardbreak")
             ))
     text = " ".join(" ".join(pieces).split())
-    look = []
+    prefixes = [line for line in prefix_lines if line.strip()]
+    look = list(extra_lines)
     for name, appearance in brief.cast.items():
         if appearance.strip() and story.lore_matches(name, text):
             look.append(f"{name}: {appearance.strip()}")
     if brief.style.strip():
         look.append(f"Style: {brief.style.strip()}")
-    full = len("\n".join([text, *look]))
-    look = fit(look, limit - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
-    text = text[: limit - sum(len(line) + 1 for line in look)]
+    all_meta = [*prefixes, *look]
+    full = len("\n".join([*prefixes, text, *look]))
+    fitted_meta = fit(all_meta, limit - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
+    fitted_prefixes = fitted_meta[: len(prefixes)]
+    fitted_look = fitted_meta[len(prefixes) :]
+    text = text[: limit - sum(len(line) + 1 for line in fitted_meta)]
     if full > limit:
         log.debug("Illustration prompt truncated, dropped %d characters", full - limit)
-    return "\n".join([text, *look])
+    return "\n".join([*fitted_prefixes, text, *fitted_look])
 
 
 def supports_edits(profile: Profile) -> bool:
@@ -136,31 +144,6 @@ class DirectReply:
         pass
 
 
-_catalogs: dict[tuple[str, str, bytes], tuple[float, dict]] = {}
-_cache_lock = threading.Lock()
-
-
-def modelark_key(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str | None:
-    if profile.image_only:
-        return providers.profile_key(profile, user)
-    if profile.image_key_profile:
-        if mine is None:
-            mine = profile_store.load_store(runtime.settings, user).profiles
-        shared = next((p for p in mine if p.id == profile.image_key_profile and p.image_only), None)
-        return providers.profile_key(shared, user) if shared else None
-    return secret_store.get_key(profile_store.modelark_account(user, profile.id))
-
-
-def _get_models(url: str, key: str | None, direct: bool) -> list:
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
-    params = {} if direct else {"type": "image"}
-    response = httpx2.get(f"{url}/models", params=params, headers=headers, timeout=5, follow_redirects=False)
-    if direct and response.status_code == 401:
-        raise HTTPException(422, "ModelArk rejected the API key. Check your BytePlus key.")
-    response.raise_for_status()
-    return response.json()["data"]
-
-
 def catalog(profile: Profile, key: str | None) -> dict | None:
     url = MODELARK_URL if profile.image_provider == "modelark" else profile.base_url
     cache_key = (profile.image_provider, url, hashlib.sha256((key or "").encode()).digest())
@@ -188,7 +171,6 @@ def price(profile: Profile, key: str | None, edit: bool | int = False) -> float 
         if profile.image_model != MODELARK_MODEL or profile.image_size not in MODELARK_SIZES:
             return None
         w, h = (int(part) for part in profile.image_size.split("x"))
-        # Tier 1 (<= 2.60 MP, 1.5K) is $0.02; Tier 2 (<= 4.62 MP, 2K) is $0.035; each input reference image adds $0.008.
         base = 0.02 if w * h <= MODELARK_TIER1_MAX_PIXELS else 0.035
         return round(base + 0.008 * int(edit), 4)
     try:
@@ -217,45 +199,6 @@ def prompt_limit(profile: Profile, key: str | None) -> int:
     return min(limit, PROMPT_LIMIT) if limit > 0 else PROMPT_LIMIT
 
 
-def image_failure(error: Exception, profile: Profile, key: str | None, prompt: str) -> FailedImage:
-    status, detail = providers.provider_error_parts(error, key, 2000)
-    try:
-        body = json.loads(error.response.text)
-    except (ValueError, AttributeError, TypeError):
-        body = getattr(error, "body", None)
-    fields = body if isinstance(body, dict) else {}
-    for part in ("error", "details"):
-        if isinstance(fields.get(part), dict):
-            fields = fields | fields[part]
-
-    def clean(name, limit):
-        value = fields.get(name)
-        return providers.redact(value.strip(), key)[:limit] if isinstance(value, str) and value.strip() else None
-
-    reason = providers.readable_reason(detail)[:200]
-    if profile.image_provider == "modelark":
-        reason = {401: "Check the ModelArk API key in Providers.",
-                  402: "Out of ModelArk credits.",
-                  403: "Check access to Seedream 5.5 in ModelArk."}.get(status, reason)
-    elif status == 401 and "PRO_ONLY_MODEL" in detail:
-        reason = "This model needs a paid plan."
-    elif status == 402:
-        reason = "Out of credits."
-    elif status == 403:
-        reason = "The key is IP-restricted. Add the deployed server’s egress IP to the API key’s IP allowlist (ipAllowlist)."
-    elif status == 422:
-        reason = clean("message", 200) or clean("error", 200) or "The provider rejected the image prompt."
-    failure = FailedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider,
-                          prompt=prompt, status=status, detail=reason)
-    if status == 422 and profile.image_provider == "profile":
-        failure.retryable = fields.get("retryable") is True
-        failure.suggested_prompt = clean("suggested_prompt", PROMPT_LIMIT)
-        failure.recommended_model = clean("recommended_model", 120)
-        if isinstance(fields.get("credits_refunded"), bool):
-            failure.credits_refunded = fields["credits_refunded"]
-    return failure
-
-
 def size_offers(profile: Profile, key: str | None, edit: bool | int) -> list[SizeOffer]:
     """The shapes to choose from with their prices; none for a provider that is never sent a size."""
     if profile.image_provider != "modelark" and not providers.is_venice(profile):
@@ -268,16 +211,40 @@ def size_offers(profile: Profile, key: str | None, edit: bool | int) -> list[Siz
     return [SizeOffer(size=size, price=price(profile.model_copy(update={"image_size": size}), key, edit)) for size in sizes]
 
 
-def proposal(profile: Profile, key: str | None, prompt: str, suggested: bool = False, edit_of: str | None = None,
-             edit_sources: list[str] | tuple[str, ...] = ()) -> ProposedImage:
+def proposal(
+    profile: Profile,
+    key: str | None,
+    prompt: str,
+    suggested: bool = False,
+    edit_of: str | None = None,
+    edit_sources: list[str] | tuple[str, ...] = (),
+    chars: list[Character] = (),
+) -> ProposedImage:
     limit = prompt_limit(profile, key)
     size = MODELARK_LEGACY_UPGRADE.get(profile.image_size, profile.image_size) if profile.image_provider == "modelark" else profile.image_size
     priced = profile.model_copy(update={"image_size": size}) if size != profile.image_size else profile
     sources = source_ids(edit_of, edit_sources)
     primary = sources[0] if sources else None
-    return ProposedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt[:limit], max_chars=limit,
-                         model=profile.image_model, size=size, price=price(priced, key, len(sources)), suggested=suggested,
-                         edit_of=primary, edit_sources=sources, sizes=size_offers(priced, key, len(sources)))
+    char_list = list(chars)
+    char_refs = characters.reference_image_count(char_list, priced, existing_sources=len(sources))
+    total_refs = len(sources) + char_refs
+    return ProposedImage(
+        id=uuid.uuid4().hex,
+        profile_id=profile.id,
+        image_provider=profile.image_provider,
+        prompt=prompt[:limit],
+        max_chars=limit,
+        model=profile.image_model,
+        size=size,
+        price=price(priced, key, total_refs),
+        suggested=suggested,
+        edit_of=primary,
+        edit_sources=sources,
+        character_ids=[c.id for c in char_list],
+        character_names=[c.name for c in char_list],
+        character_ref_count=char_refs,
+        sizes=size_offers(priced, key, total_refs),
+    )
 
 
 @dataclass
@@ -295,6 +262,8 @@ class Illustrator:
     pictures: list[ImageRef] = field(default_factory=list)
     pending_sources: dict[str, str] = field(default_factory=dict)
     default_sources: list[str] = field(default_factory=list)
+    pinned_characters: list[Character] = field(default_factory=list)
+    picked_characters: list[Character] = field(default_factory=list)
     start_brainstorm: Callable[..., Brainstorm] | None = None
 
     @classmethod
@@ -336,6 +305,15 @@ class Illustrator:
         prompt, sources = self.resolve_sources(directive)
         return prompt, (sources[0] if sources else None)
 
+    def select_characters(self, directive: str, is_edit: bool = False) -> list[Character]:
+        return characters.select_for_directive(
+            directive,
+            self.pinned_characters,
+            self.picked_characters,
+            image_only=self.profile.image_only,
+            is_edit=is_edit,
+        )
+
     def picture_to_improve(self, idea: str) -> tuple[str, str | None, list[str]]:
         edit = self.edit_request(idea)
         if not edit:
@@ -352,14 +330,21 @@ class Illustrator:
     def propose(self, directive: str, edit_of: str | None = None, edit_sources: list[str] | tuple[str, ...] = ()) -> ProposedImage | None:
         if self.usage.full(self.profile.image_budget, extra=next(self.offered)):
             return None
-        return proposal(self.profile, self.key, directive, edit_of=edit_of, edit_sources=edit_sources)
+        ids = source_ids(edit_of, edit_sources)
+        selected = self.select_characters(directive, is_edit=bool(ids))
+        return proposal(self.profile, self.key, directive, edit_of=edit_of, edit_sources=ids, chars=selected)
 
-    def generate(self, directive: str, edit_of: str | None = None, suggested: bool = False,
-                 edit_sources: list[str] | tuple[str, ...] = ()) -> ImageData | FailedImage | None:
-        # The picture being changed already has the cast and style; repeating them would invite other changes.
+    def generate(
+        self,
+        directive: str,
+        edit_of: str | None = None,
+        suggested: bool = False,
+        edit_sources: list[str] | tuple[str, ...] = (),
+        active_characters: list[Character] | None = None,
+    ) -> ImageData | FailedImage | None:
         limit = prompt_limit(self.profile, self.key)
         ids = source_ids(edit_of, edit_sources)
-        prompt = directive[:limit] if suggested or ids else compose_prompt(directive, self.brief, limit)
+        selected = self.select_characters(directive, is_edit=bool(ids)) if active_characters is None else list(active_characters)
         sources: list[str] = []
         for sid in ids:
             source = self.pending_sources.get(sid)
@@ -369,7 +354,36 @@ class Illustrator:
             if source is None:
                 return self.missing(directive, "The picture to change is no longer stored. Ask for a new one instead.")
             sources.append(source)
-        cost = price(self.profile, self.key, len(ids))
+        char_lines: list[str] = []
+        if selected and not suggested:
+            if supports_edits(self.profile):
+                char_urls, bindings = characters.collect_reference_images(
+                    selected,
+                    start_index=len(sources) + 1,
+                    max_refs=MAX_EDIT_SOURCES - len(sources),
+                )
+                sources.extend(char_urls)
+                char_lines = characters.character_lines(bindings)
+            else:
+                char_lines = [f"{c.name}: {c.appearance.strip()}" for c in selected if c.appearance.strip()]
+        if suggested:
+            prompt = directive[:limit]
+        elif ids:
+            # Editing an existing picture keeps its style; prepend character bindings if characters were added too.
+            prompt = "\n".join([*char_lines, directive])[:limit] if char_lines else directive[:limit]
+        else:
+            # New scene: lead with identity-lock reference lines on ModelArk so Seedream locks onto the face first,
+            # while still applying chat style and cast.
+            selected_names = {c.name.lower() for c in selected}
+            dedup_brief = VisualBrief(
+                style=self.brief.style,
+                cast={k: v for k, v in self.brief.cast.items() if k.lower() not in selected_names},
+            )
+            if supports_edits(self.profile) and char_lines:
+                prompt = compose_prompt(directive, dedup_brief, limit, prefix_lines=char_lines)
+            else:
+                prompt = compose_prompt(directive, dedup_brief, limit, extra_lines=char_lines)
+        cost = price(self.profile, self.key, len(sources))
         if not self.usage.wait_for_slot(self.profile.image_budget):
             return None
         try:

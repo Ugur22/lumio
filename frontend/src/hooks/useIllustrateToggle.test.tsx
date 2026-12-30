@@ -44,6 +44,7 @@ it("illustrates messages sent after a reload without another click", () => {
     return <Composer disabled={false} vision={false} canIllustrate illustrationToggle={useIllustrateToggle()} providerName="Groq" onSend={onSend} onStop={() => undefined} />;
   }
   const page = render(<Page />);
+  fireEvent.click(screen.getByRole("button", { name: "Add to message" }));
   fireEvent.click(screen.getByRole("button", { name: "Illustrate the reply" }));
   page.unmount();
 

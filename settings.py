@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     # accounts existed. It must already exist (python -m accounts create-user NAME --admin); needed only while
     # such chats exist, and the app refuses to start without it rather than leave them readable by anyone.
     admin_user: str | None = None
-    # Images are only kept so follow-up questions keep working; they are pruned after this.
-    image_retention_days: int = Field(default=30, ge=1)
+    # 0 disables automatic pruning so chat images stay until their chat is deleted; set a positive number on a server if needed.
+    image_retention_days: int = Field(default=0, ge=0)
 
     # Free trial: new users sign in with Google or GitHub and get a few text-only replies on a key the operator owns.
     # Off unless every piece below is configured (see trial_enabled); open_signup is the kill switch.
@@ -101,3 +101,7 @@ class Settings(BaseSettings):
     @property
     def images_dir(self) -> Path:
         return self.data_dir / "images"
+
+    @property
+    def characters_dir(self) -> Path:
+        return self.data_dir / "characters"

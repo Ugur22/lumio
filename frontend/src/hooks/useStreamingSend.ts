@@ -18,6 +18,8 @@ interface Options {
 export interface SendExtras {
   draftKey?: string;
   videoAttachments?: VideoAttachment[];
+  characterIds?: string[];
+  pinCharacterIds?: string[];
   onCreated?: (chat: Chat) => void;
   onDropped?: (chatId: string) => void;
 }
@@ -111,6 +113,8 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         content,
         images: attachments.map((a) => a.upload),
         ...(videoAttachments.length > 0 && { videoAttachments }),
+        ...(extras?.characterIds && extras.characterIds.length > 0 && { characterIds: extras.characterIds }),
+        ...(extras?.pinCharacterIds && extras.pinCharacterIds.length > 0 && { pinCharacterIds: extras.pinCharacterIds }),
         web,
         illustrate,
         video,

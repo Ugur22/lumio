@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { characterImageUrl } from "../api";
+import { useCharacters } from "../hooks/useCharacters";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
-import { aspectOf, editSourcesOf, imageModelName, priceLabel, totalPrice, withSize } from "../lib/illustrations";
+import { aspectOf, editSourcesOf, imageModelName, priceLabel, totalPrice, withOfferCharacters } from "../lib/illustrations";
 import { MODELARK_REF_FEE, seedreamReceipt } from "../lib/receipts";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
-import { ImageIcon } from "./icons";
+import { ImageIcon, UserIcon } from "./icons";
 import { PriceReceipt } from "./PriceReceipt";
 import { PromptField } from "./PromptField";
 import { RatioPicker } from "./RatioPicker";
@@ -14,8 +16,11 @@ import { SourcePicture } from "./SourcePicture";
 import { Button, CheckboxField, fieldClass, focusRing } from "./ui";
 
 export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?: number; offer: ProposedImage }) {
-  const { busy, working, error, prompt, size, price, generate, generatePair, skip } = useProposal(chatId, offer);
+  const { busy, working, error, prompt, size, price, characterIds, totalRefs, toggleCharacter, generate, generatePair, skip } = useProposal(chatId, offer);
   const sources = editSourcesOf(offer);
+  const offerCharIds = offer.character_ids ?? [];
+  const offerCharNames = offer.character_names ?? [];
+  const { data: library } = useCharacters(offerCharIds.length > 0);
   const canChainAfter = seq !== undefined && offer.image_provider === "modelark" && sources.length === 0;
   const [chainAfter, setChainAfter] = useState(false);
   const [afterPrompt, setAfterPrompt] = useState("");
@@ -30,7 +35,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
         ? "Before & After ready to generate"
         : "Illustration ready to generate";
 
-  const receipt = seedreamReceipt(offer, size, price);
+  const receipt = seedreamReceipt(offer, size, price, totalRefs);
   const pairPrice = price === null ? null : Math.round((price * 2 + MODELARK_REF_FEE) * 10000) / 10000;
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
@@ -41,6 +46,47 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
       {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
+      {offerCharIds.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted">Character references (click to toggle for this picture)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {offerCharIds.map((cid, idx) => {
+              const char = library?.find((c) => c.id === cid);
+              const name = char?.name ?? offerCharNames[idx] ?? "Character";
+              const active = characterIds.includes(cid);
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => toggleCharacter(cid)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-accent/50 bg-accent/10 text-accent"
+                      : "border-border bg-surface text-muted line-through opacity-70"
+                  } ${focusRing}`}
+                >
+                  {char?.images[0] ? (
+                    <img src={characterImageUrl(char.id, char.images[0].id)} alt="" className="size-4 rounded-full object-cover" />
+                  ) : (
+                    <UserIcon width={12} height={12} />
+                  )}
+                  <span>{name}</span>
+                  {char && offer.image_provider === "modelark" && (
+                    <span className="text-[11px] opacity-75">({char.images.length})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {offer.image_provider === "modelark" && characterIds.length > 0 && (
+            <p className="text-[11px] text-muted">
+              Reference photos and an automatic likeness lock are prepended when generating—just describe the framing, pose, lighting, and setting.
+            </p>
+          )}
+        </div>
+      )}
       <PromptField offer={offer} prompt={prompt} disabled={busy} />
       {canChainAfter && (
         <div className="space-y-2 rounded-xl border border-border bg-surface/60 p-3">
@@ -105,10 +151,16 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
 export function GenerateAll({ chatId, offers }: { chatId: string; offers: ProposedImage[] }) {
   const { busy, generate } = useProposalActions(chatId);
   const sizes = useProposals((s) => s.sizes);
+  const characters = useProposals((s) => s.characters);
+  const { data: library } = useCharacters(offers.some((o) => (o.character_ids?.length ?? 0) > 0));
   const blank = useProposals((s) => offers.some((o) => s.edits[o.id]?.trim() === ""));
+  const adjusted = offers.map((o) => {
+    const res = withOfferCharacters(o, sizes[o.id], characters[o.id], library);
+    return { ...o, size: res.size, price: res.price };
+  });
   return (
     <Button variant="secondary" className="my-2" disabled={busy || blank} onClick={() => void generate(offers)}>
-      Generate all {offers.length} · {priceLabel(totalPrice(offers.map((o) => withSize(o, sizes[o.id]))))}
+      Generate all {offers.length} · {priceLabel(totalPrice(adjusted))}
     </Button>
   );
 }
