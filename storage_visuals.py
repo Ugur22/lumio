@@ -3,7 +3,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from models import Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief
+from models import Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, MediaStats, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief
 
 
 def upgrade_visuals(conn: sqlite3.Connection) -> None:
@@ -127,6 +127,19 @@ class VisualsMixin:
                     if ref.get("id") == video_id:
                         return VideoRef(**ref)
         return None
+
+    def media_stats(self, *, owner: str) -> MediaStats:
+        """Counts what Lumio made for this user: only replies, because pictures on a user message are uploads."""
+        with self._read() as conn:
+            images, videos = (
+                conn.execute(
+                    f"SELECT COUNT(DISTINCT json_extract(ref.value, '$.id')) FROM chats c "
+                    f"JOIN messages m ON m.chat_id = c.id AND m.role = 'assistant', json_each({refs}) ref WHERE c.owner = ?",
+                    (owner,),
+                ).fetchone()[0]
+                for refs in ("m.images", "m.visuals, '$.videos'")
+            )
+        return MediaStats(images=images, videos=videos)
 
     def replace_video_placeholder(
         self, lease, seq: int, video_id: str, result: VideoRef | FailedVideo | ProposedVideo | None, note: str | None = None, *, remove: bool = False,

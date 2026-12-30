@@ -8,6 +8,7 @@ export type Role = Schema<"Message">["role"];
 
 export type VisualBrief = Schema<"VisualBrief">;
 export type Visuals = Schema<"Visuals">;
+export type MediaStats = Schema<"MediaStats">;
 export type FailedImage = Schema<"FailedImage">;
 export type ProposedImage = Schema<"ProposedImage">;
 export type VideoRef = Schema<"VideoRef">;

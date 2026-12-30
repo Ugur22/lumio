@@ -1680,6 +1680,25 @@
         "title": "LoreEntry",
         "type": "object"
       },
+      "MediaStats": {
+        "description": "How many pictures and videos the caller's chats hold a record of, including files that have since expired.",
+        "properties": {
+          "images": {
+            "title": "Images",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "images",
+          "videos"
+        ],
+        "title": "MediaStats",
+        "type": "object"
+      },
       "Message": {
         "properties": {
           "brainstorm": {
@@ -5590,6 +5609,24 @@
           }
         },
         "summary": "Put Cast"
+      }
+    },
+    "/api/media/stats": {
+      "get": {
+        "operationId": "media_stats_api_media_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Media Stats"
       }
     },
     "/api/profiles": {

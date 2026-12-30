@@ -10,7 +10,7 @@ from openai import OpenAIError
 
 import images
 import storage
-from app import providers, runtime, video_chat
+from app import providers, runtime, threads, video_chat
 from app.brainstorm import idea_of
 from app.directives import DirectiveFilter
 from app.illustration import Illustrator
@@ -321,7 +321,7 @@ async def stream_reply(
         video_failures: list[FailedVideo] = []
         video_proposals: list[ProposedVideo] = []
         if video_worker:
-            reply, reply_videos, video_proposals, video_failures = await run_in_threadpool(video_worker.resolve_reply, reply)
+            reply, reply_videos, video_proposals, video_failures = await threads.run_stoppable(video_worker.resolve_reply, reply)
         else:
             reply = video_chat.strip_video_directives(reply)
         for frame in flush():

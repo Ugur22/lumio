@@ -18,6 +18,7 @@ import type {
   ModelsQuery,
   ModelsResult,
   LoginBody,
+  MediaStats,
   NewProfileBody,
   PasswordChange,
   ProfileList,
@@ -217,6 +218,7 @@ export const api = {
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
   cancelReply: (id: string) => request<void>(`/chats/${id}/messages/cancel`, { method: "POST" }),
+  getMediaStats: () => request<MediaStats>("/media/stats"),
   getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
   saveVisuals: (id: string, body: VisualBrief) =>
     request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),

@@ -19,7 +19,7 @@ from models_videos import (  # noqa: F401
 )
 from models_visuals import (  # noqa: F401
     MAX_EDIT_SOURCES, MAX_PICTURE_CHARS, AcceptImage, Appearance, Brainstorm, BrainstormAnswer, CastName, CastUpdate,
-    FailedImage, IllustrationSettings, ImageBudget, ImageModeration, ImageProvider, ImageSize, ProposedImage,
+    FailedImage, IllustrationSettings, ImageBudget, ImageModeration, ImageProvider, ImageSize, MediaStats, ProposedImage,
     SceneRequest, SizeOffer, VisualBrief, Visuals,
 )
 from settings import BASE_DIR as BASE_DIR

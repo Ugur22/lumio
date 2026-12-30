@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 
 import images
 import storage
-from app import illustration, runtime, story, streaming, video
+from app import illustration, runtime, story, streaming, threads, video
 from app.image_usage import SessionUsage
 from app.logs import log
 from models import Chat, FailedVideo, ImageData, ImageRef, Message, Profile, ProposedVideo, VideoMediaType, VideoRef, utcnow
@@ -70,12 +70,12 @@ async def stream_reply(
                     yield streaming.sse("error", {"detail": "An attached reference video is no longer available. Upload it again."})
                     return
                 source_payloads.append((raw_ref, vref.media_type, vref.filename))
-            if not await run_in_threadpool(usage.wait_for_slot, profile.image_budget):
+            if not await threads.run_stoppable(usage.wait_for_slot, profile.image_budget):
                 finished = True
                 yield streaming.sse("error", {"detail": illustration.BUDGET_REACHED})
                 return
             try:
-                raw = await run_in_threadpool(
+                raw = await threads.run_stoppable(
                     video.generate_video, key, offer.model, prompt, offer.resolution, offer.ratio, offer.duration, offer.audio, cancelled,
                     source_videos=source_payloads,
                     source_image_urls=pending_image_urls,

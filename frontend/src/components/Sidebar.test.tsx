@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stubResizeObserver } from "../test/helpers";
+import { json, mockFetch, renderWithClient, stubResizeObserver } from "../test/helpers";
 import type { ChatSummary } from "../types";
 import { Sidebar } from "./Sidebar";
 
@@ -20,7 +20,8 @@ function stubPhone(phone: boolean) {
 
 function setup(over: { open?: boolean; chats?: ChatSummary[] } = {}) {
   const fns = { onPin: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onOpenChange: vi.fn(), onToggleTheme: vi.fn() };
-  render(
+  mockFetch(() => json({ images: 0, videos: 0 }));
+  renderWithClient(
     <Sidebar
       chats={over.chats ?? [chat]}
       currentId={null}
