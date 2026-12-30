@@ -8,17 +8,13 @@ appended, so concurrent requests (threads or Uvicorn workers) cannot overwrite e
 """
 
 import json
-import logging
-import os
 import sqlite3
-import threading
-import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from models import Chat, ChatSummary, ImageRef, LoreEntry, Message, Usage, utcnow
+from models import Chat, ChatSummary, Message, Usage, utcnow
 from storage_accounts import (  # noqa: F401  re-exported: callers use storage.<name>
     ANCHOR_DAYS,
     INVITE_DAYS,
@@ -39,14 +35,29 @@ from storage_characters import (  # noqa: F401
     CharactersMixin,
     upgrade_characters,
 )
-from storage_common import PinsMixin, _ts, upgrade_pins
+from storage_common import (  # noqa: F401  re-exported: callers use storage.<name>
+    ArchivesMixin,
+    ChatSettingsMixin,
+    InvalidUpdate,
+    PinsMixin,
+    UnscopedMixin,
+    _ts,
+    upgrade_archives,
+    upgrade_pins,
+)
 from storage_invites import InvitesMixin, upgrade_invites
+from storage_leases import (  # noqa: F401  re-exported: callers use storage.<name>
+    LEASE_BEAT,
+    LEASE_TTL,
+    ChatBusy,
+    Lease,
+    LeaseLost,
+    LeasesMixin,
+)
 from storage_schema import _INDEXES, _SCHEMA, _UPDATABLE
 from storage_shots import ShotLimit, ShotNotFound, ShotsMixin, upgrade_shots  # noqa: F401
 from storage_trials import Trial, TrialCall, TrialExhausted, TrialFull, TrialsMixin, upgrade_pools  # noqa: F401  re-exported like the above
 from storage_visuals import VisualsMixin, message_visuals, upgrade_visuals
-
-log = logging.getLogger("dolphinllm")
 
 # 2: accounts (users, sessions, invites, login_attempts tables and chats.owner). The release before accounts understands 1
 # and refuses a newer file, so rolling back onto this database fails loudly instead of serving every user's chats unscoped.
@@ -57,9 +68,6 @@ log = logging.getLogger("dolphinllm")
 SCHEMA_VERSION = 5
 DEFAULT_TITLE = "New chat"
 BUSY_SECONDS = 10.0
-# A generation lease that is not renewed for this long is treated as left behind by a crashed process.
-LEASE_TTL = 60.0
-LEASE_BEAT = 15.0
 
 
 class ChatNotFound(Exception):
@@ -70,56 +78,19 @@ class ChatLimit(Exception):
     """The owner already has max_chats chats."""
 
 
-class ChatBusy(Exception):
-    """A reply is already being generated in this chat."""
-
-
-class LeaseLost(Exception):
-    """The generation no longer holds its chat's lease (it expired or another request took over), so its reply is not saved."""
-
-
-class InvalidUpdate(Exception):
-    """The update is not valid for the chat as it is now; the message is shown to the user."""
-
-
-class Lease:
-    """The right to generate in one chat. Renewed by a thread until released, so a slow web lookup,
-    a long stream or a stalled event loop cannot let it lapse; a crashed process stops renewing and it expires."""
-
-    def __init__(self, store: "Store", chat_id: str, token: str, owner: str):
-        self.chat_id = chat_id
-        self.owner = owner  # whoever acquired it; the save re-checks that this user still owns the chat
-        self._store = store
-        self._token = token
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._beat, name=f"lease-{chat_id[:8]}", daemon=True)
-
-    def _beat(self) -> None:
-        while not self._stop.wait(self._store.lease_beat):
-            try:
-                if not self._store._renew(self.chat_id, self._token):
-                    log.warning("Generation lease for chat %s was lost", self.chat_id)
-                    return
-            except sqlite3.Error:
-                log.warning("Could not renew the generation lease for chat %s", self.chat_id)
-
-    def holds(self, conn: sqlite3.Connection) -> bool:
-        """Whether this lease is still the chat's live one. Only meaningful inside the transaction that acts on it."""
-        row = conn.execute("SELECT token, expires FROM generations WHERE chat_id=?", (self.chat_id,)).fetchone()
-        return row is not None and row["token"] == self._token and row["expires"] > time.time()
-
-    def release(self) -> None:
-        """Idempotent and safe after the lease expired or was taken over: only deletes its own row."""
-        if self._stop.is_set():
-            return
-        self._stop.set()
-        try:
-            self._store._release(self.chat_id, self._token)
-        except sqlite3.Error:
-            log.warning("Could not release the generation lease for chat %s; it expires on its own", self.chat_id)
-
-
-class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, CharactersMixin, ShotsMixin):
+class Store(
+    AccountsMixin,
+    InvitesMixin,
+    TrialsMixin,
+    VisualsMixin,
+    PinsMixin,
+    ArchivesMixin,
+    ChatSettingsMixin,
+    UnscopedMixin,
+    LeasesMixin,
+    CharactersMixin,
+    ShotsMixin,
+):
     def __init__(self, path: Path, lease_ttl: float = LEASE_TTL, lease_beat: float = LEASE_BEAT, acquire_wait: float = 0.0):
         self.path = Path(path)
         # How long acquire() waits for a held lease before giving up: Stop followed by an instant resend
@@ -178,7 +149,7 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
                 conn.execute("ALTER TABLE chats ADD COLUMN owner TEXT")  # chats from before accounts stay NULL until claimed at startup
             upgrade_pools(conn)
             upgrade_invites(conn)
-            upgrade_visuals(conn); upgrade_pins(conn); upgrade_characters(conn); upgrade_shots(conn)
+            upgrade_visuals(conn); upgrade_pins(conn); upgrade_archives(conn); upgrade_characters(conn); upgrade_shots(conn)
             for statement in _INDEXES:
                 conn.execute(statement)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
@@ -227,7 +198,11 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
             frequency_penalty=row["frequency_penalty"],
             max_tokens=row["max_tokens"],
             profile_id=row["profile_id"],
-            model=row["model"], context_window=row["context_window"], pinned=bool(row["pinned_at"]),
+            model=row["model"],
+            context_window=row["context_window"],
+            pinned=bool(row["pinned_at"]),
+            archived=bool(row["archived_at"]),
+            archived_at=row["archived_at"],
         )
         return chat, row["settings_rev"]
 
@@ -239,49 +214,32 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
         with self._read() as conn:
             return self._load(conn, chat_id, owner)
 
-    def list_chats(self, *, owner: str) -> list[ChatSummary]:
+    def list_chats(self, *, owner: str, archived: bool = False) -> list[ChatSummary]:
+        if archived:
+            where = "c.owner=? AND c.archived_at IS NOT NULL"
+            order = "c.archived_at DESC, c.updated DESC"
+        else:
+            where = "c.owner=? AND c.archived_at IS NULL"
+            order = "(c.pinned_at IS NOT NULL) DESC, c.pinned_at DESC, c.updated DESC"
         with self._read() as conn:
             rows = conn.execute(
-                "SELECT c.id, c.title, c.updated, c.pinned_at, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = c.id) AS n "
-                "FROM chats c WHERE c.owner=? ORDER BY (c.pinned_at IS NOT NULL) DESC, c.pinned_at DESC, c.updated DESC",
+                "SELECT c.id, c.title, c.updated, c.pinned_at, c.archived_at, "
+                "(SELECT COUNT(*) FROM messages m WHERE m.chat_id = c.id) AS n "
+                f"FROM chats c WHERE {where} ORDER BY {order}",
                 (owner,),
             ).fetchall()
-        return [ChatSummary(id=r["id"], title=r["title"], updated=r["updated"], message_count=r["n"], pinned=bool(r["pinned_at"])) for r in rows]
-
-    # --- unscoped, internal ---------------------------------------------------------------------
-    # Never reachable from a route. Callers: chat_migration (import's "already present" check, the read-back
-    # comparison and export) and tests. Routes and streaming only use the owner-scoped methods above and below.
-
-    def chat_ids(self) -> set[str]:
-        with self._read() as conn:
-            return {r["id"] for r in conn.execute("SELECT id FROM chats")}
-
-    def get_chat_unscoped(self, chat_id: str) -> Chat:
-        with self._read() as conn:
-            row = conn.execute("SELECT * FROM chats WHERE id=?", (chat_id,)).fetchone()
-            if row is None:
-                raise ChatNotFound(chat_id)
-            return self._build(conn, row)[0]
-
-    def count_unowned(self) -> int:
-        with self._read() as conn:
-            return conn.execute("SELECT COUNT(*) FROM chats WHERE owner IS NULL").fetchone()[0]
-
-    def claim_unowned(self, owner: str) -> int:
-        """Gives every chat that has no owner to `owner`; the only way a NULL owner is ever replaced."""
-        with self._tx() as conn:
-            return conn.execute("UPDATE chats SET owner=? WHERE owner IS NULL", (owner,)).rowcount
-
-    def find_image(self, chat_id: str, image_id: str, *, owner: str) -> ImageRef | None:
-        with self._read() as conn:
-            if conn.execute("SELECT 1 FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone() is None:
-                raise ChatNotFound(chat_id)
-            rows = conn.execute("SELECT images FROM messages WHERE chat_id=? AND instr(images, ?) > 0", (chat_id, image_id))
-            for row in rows:
-                for ref in json.loads(row["images"]):
-                    if ref["id"] == image_id:
-                        return ImageRef(**ref)
-        return None
+        return [
+            ChatSummary(
+                id=r["id"],
+                title=r["title"],
+                updated=r["updated"],
+                message_count=r["n"],
+                pinned=bool(r["pinned_at"]),
+                archived=bool(r["archived_at"]),
+                archived_at=r["archived_at"],
+            )
+            for r in rows
+        ]
 
     @staticmethod
     def _insert_message(conn: sqlite3.Connection, chat_id: str, seq: int, m: Message) -> None:
@@ -307,11 +265,13 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
             # Counted in the transaction that inserts (BEGIN IMMEDIATE), so parallel creations cannot all pass the check.
             if max_chats is not None and conn.execute("SELECT COUNT(*) FROM chats WHERE owner=?", (owner,)).fetchone()[0] >= max_chats:
                 raise ChatLimit(owner)
+            pinned_at = _ts(chat.updated) if chat.pinned else None
+            archived_at = _ts(chat.archived_at) if chat.archived_at else (_ts(chat.updated) if chat.archived else None)
             try:
                 conn.execute(
                     "INSERT INTO chats (id, title, created, updated, bible, lore, summary, summary_upto, last_usage, system_prompt, "
-                    "temperature, top_p, frequency_penalty, max_tokens, profile_id, model, context_window, owner) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "temperature, top_p, frequency_penalty, max_tokens, profile_id, model, context_window, owner, pinned_at, archived_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         chat.id,
                         chat.title,
@@ -331,6 +291,8 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
                         chat.model,
                         chat.context_window,
                         owner,
+                        pinned_at,
+                        archived_at,
                     ),
                 )
             except sqlite3.IntegrityError:
@@ -431,111 +393,3 @@ class Store(AccountsMixin, InvitesMixin, TrialsMixin, VisualsMixin, PinsMixin, C
             values["last_usage"] = usage.prompt_tokens
         self._update(conn, chat_id, owner, values)
         return self._load(conn, chat_id, owner)[0]
-
-    def update_story(self, chat_id: str, bible: str, lore: list[LoreEntry], *, owner: str) -> Chat:
-        values = {
-            "bible": bible,
-            "lore": json.dumps([e.model_dump(mode="json") for e in lore], ensure_ascii=False),
-            "last_usage": None,  # measured against the old prompt
-        }
-        with self._tx() as conn:
-            self._update(conn, chat_id, owner, values, bump=True)
-            return self._load(conn, chat_id, owner)[0]
-
-    def update_behavior(self, chat_id: str, values: dict, set_profile: bool, profile_id: str | None, *, owner: str) -> Chat:
-        """`values` are the sampling and prompt fields; the provider changes only when `set_profile`."""
-        with self._tx() as conn:
-            current = conn.execute("SELECT profile_id FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone()
-            if current is None:
-                raise ChatNotFound(chat_id)
-            values = {**values, "last_usage": None}
-            if set_profile:
-                if profile_id != current["profile_id"]:
-                    values["model"] = values["context_window"] = None  # a model ID only makes sense on its own provider
-                values["profile_id"] = profile_id
-            self._update(conn, chat_id, owner, values, bump=True)
-            return self._load(conn, chat_id, owner)[0]
-
-    def update_model(self, chat_id: str, model: str | None, context_window: int | None, pin_profile: str | None, *, owner: str) -> Chat:
-        """`pin_profile` is stored only if the chat still follows the default provider."""
-        with self._tx() as conn:
-            current = conn.execute("SELECT profile_id FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone()
-            if current is None:
-                raise ChatNotFound(chat_id)
-            values = {"model": model, "context_window": context_window if model else None, "last_usage": None}
-            if model and pin_profile and current["profile_id"] is None:
-                values["profile_id"] = pin_profile
-            self._update(conn, chat_id, owner, values, bump=True)
-            return self._load(conn, chat_id, owner)[0]
-
-    def update_summary(self, chat_id: str, summary: str, upto: int, *, owner: str) -> Chat:
-        with self._tx() as conn:
-            # First, so a validation error never tells another user that the chat exists.
-            if conn.execute("SELECT 1 FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone() is None:
-                raise ChatNotFound(chat_id)
-            count = conn.execute("SELECT COUNT(*) FROM messages WHERE chat_id=?", (chat_id,)).fetchone()[0]
-            if upto > count:
-                raise InvalidUpdate("summary_upto is beyond the end of the chat")
-            if upto and not summary.strip():
-                raise InvalidUpdate("Write a summary before hiding earlier messages")
-            self._update(conn, chat_id, owner, {"summary": summary, "summary_upto": upto, "last_usage": None}, bump=True)
-            return self._load(conn, chat_id, owner)[0]
-
-    # --- generation leases ------------------------------------------------------------------
-
-    def get_meta(self, key: str) -> str | None:
-        with self._read() as conn:
-            row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
-        return row["value"] if row else None
-
-    def set_meta(self, key: str, value: str) -> None:
-        with self._tx() as conn:
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
-
-    def acquire(self, chat_id: str, *, owner: str) -> Lease:
-        """Takes the chat's generation lease, waiting up to `acquire_wait` seconds, or raises ChatBusy.
-        Another user's chat raises ChatNotFound, before anything about its lease is revealed."""
-        deadline = time.monotonic() + self.acquire_wait
-        while True:
-            try:
-                return self._try_acquire(chat_id, owner)
-            except ChatBusy:
-                if time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.05)
-
-    def _try_acquire(self, chat_id: str, owner: str) -> Lease:
-        """One attempt. An expired lease (crashed owner) is taken over."""
-        token = uuid.uuid4().hex
-        with self._tx() as conn:
-            if conn.execute("SELECT 1 FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone() is None:
-                raise ChatNotFound(chat_id)
-            now = time.time()
-            held = conn.execute("SELECT expires FROM generations WHERE chat_id=?", (chat_id,)).fetchone()
-            if held is not None and held["expires"] > now:
-                raise ChatBusy(chat_id)
-            conn.execute(
-                "INSERT OR REPLACE INTO generations (chat_id, token, pid, expires) VALUES (?,?,?,?)",
-                (chat_id, token, os.getpid(), now + self.lease_ttl),
-            )
-        lease = Lease(self, chat_id, token, owner)
-        lease._thread.start()
-        return lease
-
-    def _renew(self, chat_id: str, token: str) -> bool:
-        # An expired lease stays expired: another request may already be deciding to take it over.
-        with self._tx() as conn:
-            now = time.time()
-            cursor = conn.execute(
-                "UPDATE generations SET expires=? WHERE chat_id=? AND token=? AND expires>?",
-                (now + self.lease_ttl, chat_id, token, now),
-            )
-            return cursor.rowcount > 0
-
-    def _release(self, chat_id: str, token: str) -> None:
-        with self._tx() as conn:
-            conn.execute("DELETE FROM generations WHERE chat_id=? AND token=?", (chat_id, token))
-
-    def count_chats(self, *, owner: str) -> int:
-        with self._read() as conn:
-            return conn.execute("SELECT COUNT(*) FROM chats WHERE owner=?", (owner,)).fetchone()[0]

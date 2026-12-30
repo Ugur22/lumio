@@ -327,6 +327,23 @@ export interface paths {
         patch: operations["rename_chat_api_chats__chat_id__patch"];
         trace?: never;
     };
+    "/api/chats/{chat_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Archive Chat */
+        put: operations["archive_chat_api_chats__chat_id__archive_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{chat_id}/behavior": {
         parameters: {
             query?: never;
@@ -1005,6 +1022,11 @@ export interface components {
             /** Resolution */
             resolution?: ("480p" | "720p" | "1080p") | null;
         };
+        /** ArchiveChat */
+        ArchiveChat: {
+            /** Archived */
+            archived: boolean;
+        };
         /** BehaviorUpdate */
         BehaviorUpdate: {
             /** Frequency Penalty */
@@ -1214,6 +1236,13 @@ export interface components {
         /** Chat */
         Chat: {
             /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Archived At */
+            archived_at: string | null;
+            /**
              * Bible
              * @default
              */
@@ -1298,6 +1327,13 @@ export interface components {
         };
         /** ChatSummary */
         ChatSummary: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Archived At */
+            archived_at: string | null;
             /** Id */
             id: string;
             /** Message Count */
@@ -3222,7 +3258,9 @@ export interface operations {
     };
     list_chats_api_chats_get: {
         parameters: {
-            query?: never;
+            query?: {
+                archived?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3236,6 +3274,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3332,6 +3379,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RenameChat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_chat_api_chats__chat_id__archive_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveChat"];
             };
         };
         responses: {

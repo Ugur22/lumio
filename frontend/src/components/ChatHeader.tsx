@@ -1,8 +1,9 @@
-import { BookIcon, GalleryIcon, MenuIcon } from "./icons";
+import { ArchiveIcon, BookIcon, GalleryIcon, MenuIcon } from "./icons";
 import { Button, PressButton, focusRing } from "./ui";
 
 interface Props {
   title: string;
+  archived?: boolean;
   unreadCount: number;
   mediaCount: number;
   galleryOpen: boolean;
@@ -16,6 +17,7 @@ interface Props {
 
 export function ChatHeader({
   title,
+  archived = false,
   unreadCount,
   mediaCount,
   galleryOpen,
@@ -48,12 +50,20 @@ export function ChatHeader({
         )}
       </PressButton>
 
-      <h1
-        title={title}
-        className="min-w-0 flex-1 truncate font-display text-lg font-semibold max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:text-center max-[720px]:text-base"
-      >
-        {title}
-      </h1>
+      <div className="flex min-w-0 flex-1 items-center gap-2 max-[720px]:col-start-2 max-[720px]:row-start-1 max-[720px]:justify-center">
+        <h1
+          title={title}
+          className="min-w-0 truncate font-display text-lg font-semibold max-[720px]:text-center max-[720px]:text-base"
+        >
+          {title}
+        </h1>
+        {archived && (
+          <span className="inline-flex flex-none items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-accent">
+            <ArchiveIcon width={11} height={11} />
+            Archived
+          </span>
+        )}
+      </div>
 
       {showNoStyleHint && (
         <Button variant="link" onClick={onOpenVisuals} className="text-xs max-[720px]:col-start-2 max-[720px]:row-start-2">

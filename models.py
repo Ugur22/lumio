@@ -140,6 +140,8 @@ class Chat(ApiModel):
     model: str | None = Field(default=None, min_length=1, max_length=120)
     context_window: int | None = Field(default=None, ge=1000)
     pinned: bool = False
+    archived: bool = False
+    archived_at: datetime | None = None
 
 
 class ChatSummary(ApiModel):
@@ -148,6 +150,8 @@ class ChatSummary(ApiModel):
     updated: datetime
     message_count: int
     pinned: bool = False
+    archived: bool = False
+    archived_at: datetime | None = None
 
 
 def clean_base_url(url: str) -> str:
@@ -328,6 +332,10 @@ class RenameChat(ApiModel):
 
 class PinChat(ApiModel):
     pinned: bool
+
+
+class ArchiveChat(ApiModel):
+    archived: bool
 
 
 class StoryUpdate(ApiModel):

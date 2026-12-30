@@ -8,7 +8,7 @@ import { useSpoilers } from "../store/spoilers";
 import type { ChatSummary } from "../types";
 import { LocalBadge } from "./LocalBadge";
 import { MediaTotals } from "./MediaTotals";
-import { ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SparklesIcon, TrashIcon, UsersIcon } from "./icons";
+import { ArchiveIcon, ChatIcon, ImageIcon, PlugIcon, LumioMark, PencilIcon, PinIcon, PinOffIcon, PlusIcon, SettingsIcon, SparklesIcon, TrashIcon, UsersIcon } from "./icons";
 import { APP_NAME } from "../lib/brand";
 import { Button, PressButton, focusRing } from "./ui";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -25,9 +25,12 @@ interface Props {
   onOpen: (id: string) => void;
   onPin?: (chat: ChatSummary) => void;
   onRename: (chat: ChatSummary) => void;
+  onArchive?: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  onOpenAppSettings?: () => void;
+  archivedCount?: number;
   onVisuals?: () => void;
   onCharacters?: () => void;
   // Swipe gestures open and close the drawer without going through a button.
@@ -81,7 +84,7 @@ function toRows(chats: ChatSummary[]): Row[] {
   return rows;
 }
 
-export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, onRename, onDelete, onToggleTheme, onOpenSettings, onVisuals, onCharacters, onOpenChange }: Props) {
+export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, onRename, onArchive, onDelete, onToggleTheme, onOpenSettings, onOpenAppSettings, archivedCount = 0, onVisuals, onCharacters, onOpenChange }: Props) {
   const mobile = useMediaQuery("(max-width: 720px)");
   const calm = useReducedMotion();
   const slide = useSpring({ x: mobile && !open ? -105 : 0, immediate: calm, config: { tension: 300, friction: 32 } });
@@ -153,6 +156,7 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
                 onOpen={onOpen}
                 onPin={onPin}
                 onRename={onRename}
+                onArchive={onArchive}
                 onDelete={onDelete}
                 touch={mobile}
                 onMore={setMenuFor}
@@ -170,6 +174,24 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
 
       <div className="flex flex-col gap-2 max-[720px]:gap-0 max-[720px]:border-t max-[720px]:border-border max-[720px]:pt-1.5">
         <SpoilerToggle />
+        {onOpenAppSettings && (
+          <PressButton
+            type="button"
+            onClick={onOpenAppSettings}
+            press={0.97}
+            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-muted transition-colors hover:bg-bubble hover:text-text max-[720px]:min-h-11 max-[720px]:px-2 max-[720px]:text-[15px] ${focusRing}`}
+          >
+            <span className="flex items-center gap-2">
+              <SettingsIcon width={16} height={16} />
+              Settings
+            </span>
+            {archivedCount > 0 && (
+              <span className="rounded-full bg-bubble px-1.5 py-px text-[11px] font-medium tabular-nums text-muted">
+                {archivedCount} archived
+              </span>
+            )}
+          </PressButton>
+        )}
         <div className="flex items-center justify-between gap-2">
           <PressButton
             type="button"
@@ -219,6 +241,17 @@ export function Sidebar({ chats, currentId, open, theme, onNew, onOpen, onPin, o
         >
           <PencilIcon width={18} height={18} /> Rename
         </SheetAction>
+        {onArchive && (
+          <SheetAction
+            onClick={() => {
+              const chat = menuFor;
+              setMenuFor(null);
+              if (chat) onArchive(chat);
+            }}
+          >
+            <ArchiveIcon width={18} height={18} /> Archive
+          </SheetAction>
+        )}
         <SheetAction
           danger
           onClick={() => {

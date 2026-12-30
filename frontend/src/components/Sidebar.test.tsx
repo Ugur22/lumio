@@ -18,8 +18,16 @@ function stubPhone(phone: boolean) {
   stubResizeObserver();
 }
 
-function setup(over: { open?: boolean; chats?: ChatSummary[] } = {}) {
-  const fns = { onPin: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), onOpenChange: vi.fn(), onToggleTheme: vi.fn() };
+function setup(over: { open?: boolean; chats?: ChatSummary[]; archivedCount?: number } = {}) {
+  const fns = {
+    onPin: vi.fn(),
+    onRename: vi.fn(),
+    onArchive: vi.fn(),
+    onDelete: vi.fn(),
+    onOpenChange: vi.fn(),
+    onToggleTheme: vi.fn(),
+    onOpenAppSettings: vi.fn(),
+  };
   mockFetch(() => json({ images: 0, videos: 0 }));
   renderWithClient(
     <Sidebar
@@ -27,6 +35,7 @@ function setup(over: { open?: boolean; chats?: ChatSummary[] } = {}) {
       currentId={null}
       open={over.open ?? false}
       theme="light"
+      archivedCount={over.archivedCount}
       onNew={() => undefined}
       onOpen={() => undefined}
       onOpenSettings={() => undefined}
@@ -42,9 +51,9 @@ afterEach(() => {
 });
 
 describe("Sidebar chat actions", () => {
-  it("shows one more-actions button on a phone, whose sheet offers Rename and Delete", async () => {
+  it("shows one more-actions button on a phone, whose sheet offers Rename, Archive, and Delete", async () => {
     stubPhone(true);
-    const { onRename, onDelete } = setup();
+    const { onRename, onArchive, onDelete } = setup();
     expect(screen.queryByRole("button", { name: "Rename Dragon story" })).toBeNull();
     const user = userEvent.setup();
 
@@ -55,13 +64,18 @@ describe("Sidebar chat actions", () => {
     // The sheet slides out before it unmounts, and the page behind it stays inert until then.
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(screen.getByRole("button", { name: "Actions for Dragon story" }));
+    await user.click(await screen.findByRole("button", { name: /archive/i }));
+    expect(onArchive).toHaveBeenCalledWith(chat);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Actions for Dragon story" }));
     await user.click(await screen.findByRole("button", { name: /delete/i }));
     expect(onDelete).toHaveBeenCalledWith(chat);
   });
 
-  it("keeps hover Pin in-flow and moves Rename and Delete into a desktop overflow menu", async () => {
+  it("keeps hover Pin in-flow and moves Rename, Archive, and Delete into a desktop overflow menu", async () => {
     stubPhone(false);
-    const { onPin, onRename, onDelete } = setup();
+    const { onPin, onRename, onArchive, onDelete, onOpenAppSettings } = setup({ archivedCount: 2 });
     const user = userEvent.setup();
 
     const pinBtn = await screen.findByRole("button", { name: "Pin Dragon story" });
@@ -76,10 +90,18 @@ describe("Sidebar chat actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
     expect(onRename).toHaveBeenCalledWith(chat);
 
+    await user.click(screen.getByRole("button", { name: "More actions for Dragon story" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    expect(onArchive).toHaveBeenCalledWith(chat);
+
     // Right-clicking anywhere on the chat row opens the same action menu.
     fireEvent.contextMenu(screen.getByRole("button", { name: "Dragon story" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     expect(onDelete).toHaveBeenCalledWith(chat);
+
+    await user.click(screen.getByRole("button", { name: /Settings/ }));
+    expect(onOpenAppSettings).toHaveBeenCalled();
+    expect(screen.getByText("2 archived")).toBeTruthy();
   });
 
   it("groups pinned chats in a Pinned section above chronological groups and offers unpin on phone", async () => {
@@ -89,6 +111,8 @@ describe("Sidebar chat actions", () => {
       updated: new Date(Date.now() - 10 * 86_400_000).toISOString(),
       message_count: 2,
       pinned: true,
+      archived: false,
+      archived_at: null,
     };
     const recentChat: ChatSummary = {
       id: "c-new",
@@ -96,6 +120,8 @@ describe("Sidebar chat actions", () => {
       updated: new Date().toISOString(),
       message_count: 1,
       pinned: false,
+      archived: false,
+      archived_at: null,
     };
 
     stubPhone(false);

@@ -10,12 +10,17 @@ import { veilNewGeneratedMedia } from "../store/spoilers";
 import type { Chat, ChatModelBody, ChatSummary, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
 
 export const chatsKey = ["chats"] as const;
+export const archivedChatsKey = ["chats", "archived"] as const;
 export const chatKey = (id: string) => ["chat", id] as const;
 export const visualsKey = (id: string) => ["visuals", id] as const;
 export const contextKey = (id: string) => ["context", id] as const;
 
 export function useChatList() {
   return useQuery({ queryKey: chatsKey, queryFn: api.listChats });
+}
+
+export function useArchivedChats(enabled = true) {
+  return useQuery({ queryKey: archivedChatsKey, queryFn: api.listArchivedChats, enabled });
 }
 
 export function useChat(id: string | null) {
@@ -108,6 +113,49 @@ export function usePinChat() {
   });
 }
 
+export function useArchiveChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) => api.archiveChat(id, archived),
+    onMutate: async ({ id, archived }) => {
+      await Promise.all([qc.cancelQueries({ queryKey: chatsKey }), qc.cancelQueries({ queryKey: archivedChatsKey })]);
+      const prevActive = qc.getQueryData<ChatSummary[]>(chatsKey);
+      const prevArchived = qc.getQueryData<ChatSummary[]>(archivedChatsKey);
+      if (archived && prevActive) {
+        const target = prevActive.find((c) => c.id === id);
+        qc.setQueryData<ChatSummary[]>(chatsKey, prevActive.filter((c) => c.id !== id));
+        if (target && prevArchived) {
+          const moved: ChatSummary = { ...target, pinned: false, archived: true, archived_at: new Date().toISOString() };
+          qc.setQueryData<ChatSummary[]>(archivedChatsKey, [moved, ...prevArchived.filter((c) => c.id !== id)]);
+        }
+      } else if (!archived && prevArchived) {
+        const target = prevArchived.find((c) => c.id === id);
+        qc.setQueryData<ChatSummary[]>(archivedChatsKey, prevArchived.filter((c) => c.id !== id));
+        if (target && prevActive) {
+          const restored: ChatSummary = { ...target, archived: false, archived_at: null };
+          const pinnedChats = prevActive.filter((c) => c.pinned);
+          const unpinnedChats = [...prevActive.filter((c) => !c.pinned && c.id !== id), restored].sort((a, b) =>
+            b.updated.localeCompare(a.updated),
+          );
+          qc.setQueryData<ChatSummary[]>(chatsKey, [...pinnedChats, ...unpinnedChats]);
+        }
+      }
+      return { prevActive, prevArchived };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prevActive) qc.setQueryData(chatsKey, ctx.prevActive);
+      if (ctx?.prevArchived) qc.setQueryData(archivedChatsKey, ctx.prevArchived);
+    },
+    onSuccess: (chat) => {
+      qc.setQueryData(chatKey(chat.id), chat);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: chatsKey });
+      void qc.invalidateQueries({ queryKey: archivedChatsKey });
+    },
+  });
+}
+
 export function useDeleteChat() {
   const qc = useQueryClient();
   return useMutation({
@@ -115,6 +163,7 @@ export function useDeleteChat() {
     onSuccess: (_, id) => {
       qc.removeQueries({ queryKey: chatKey(id) });
       qc.removeQueries({ queryKey: visualsKey(id) });
+      void qc.invalidateQueries({ queryKey: archivedChatsKey });
       return qc.invalidateQueries({ queryKey: chatsKey });
     },
   });
