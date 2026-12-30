@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useElapsed } from "../../hooks/useElapsed";
 import { DrawingScene } from "../DrawingScene";
+import { SourcePreviewScene } from "../FilmingScene";
 import { SpinnerIcon } from "../icons";
 
 const SLOW_MS = 8000;
@@ -73,10 +74,16 @@ export function TextSkeleton() {
   );
 }
 
-export function PictureFrame({ ratio }: { ratio: string }) {
+export function PictureFrame({ ratio, sourceUrl }: { ratio: string; sourceUrl?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showSource = Boolean(sourceUrl && failedUrl !== sourceUrl);
   return (
     <div aria-hidden="true" data-testid="picture-frame" style={{ aspectRatio: ratio }} className="relative w-full overflow-hidden rounded-lg border border-border bg-bg text-muted">
-      <DrawingScene stroke={0.5} />
+      {showSource && sourceUrl ? (
+        <SourcePreviewScene src={sourceUrl} kind="image" onError={() => setFailedUrl(sourceUrl)} />
+      ) : (
+        <DrawingScene stroke={0.5} />
+      )}
     </div>
   );
 }

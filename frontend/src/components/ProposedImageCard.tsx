@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { characterImageUrl } from "../api";
+import { characterImageUrl, imageUrl } from "../api";
 import { useCharacters } from "../hooks/useCharacters";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
@@ -26,7 +26,15 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
   const [afterPrompt, setAfterPrompt] = useState("");
   const [autoRunAfter, setAutoRunAfter] = useState(true);
 
-  if (working === "generating") return <IllustratingBox ratio={aspectOf(size)} />;
+  if (working === "generating") {
+    return (
+      <IllustratingBox
+        ratio={aspectOf(size)}
+        sourceUrl={sources[0] ? imageUrl(chatId, sources[0]) : undefined}
+        meta={size !== "auto" ? `${imageModelName(offer.model)} · ${size.replace("x", "×")}` : imageModelName(offer.model)}
+      />
+    );
+  }
   const heading = sources.length > 1
     ? `Picture from ${sources.length} references ready to generate`
     : sources.length === 1

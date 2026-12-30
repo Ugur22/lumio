@@ -116,18 +116,121 @@ button,
 @keyframes scene-wash {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @keyframes scene {
-  0%,
-  88% {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  7%,
+  86% {
     opacity: 1;
+    transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: scale(1.05);
+    transform: scale(1.03);
+  }
+}
+
+@keyframes film-track {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes viewfinder-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.988);
+  }
+}
+
+@keyframes film-playhead {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(380%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes media-ken-burns {
+  0%,
+  100% {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes media-develop {
+  0% {
+    transform: translate3d(-110%, 0, 0) skewX(-14deg);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(210%, 0, 0) skewX(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes media-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes media-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes media-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -147,28 +250,59 @@ button,
 }
 
 @layer components {
-  /* The placeholder of a picture being made (DrawingScene). `scene` ends last and hands over to the next drawing. */
+  /* The placeholder of a picture or video being made (DrawingScene / FilmingScene). `scene` ends last and hands over to the next drawing. */
   @media (prefers-reduced-motion: no-preference) {
     .scene {
       transform-origin: 60px 64px;
-      animation: scene 8s linear both;
+      animation: scene 8s cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     .scene-line {
       /* The gap is longer than the path, so no round cap shows before the pencil starts. */
       stroke-dasharray: 1 2;
-      animation: scene-line 1.8s cubic-bezier(0.6, 0, 0.3, 1) both;
+      animation: scene-line 1.55s cubic-bezier(0.6, 0, 0.3, 1) both;
     }
     .unread-dot {
       animation: unread-arrive 0.9s ease-out 1;
     }
     .scene-wash {
-      animation: scene-wash 1.8s ease-out both;
+      animation: scene-wash 1.4s cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    .film-sprockets {
+      animation: film-track 7s linear infinite;
+    }
+    .film-pan-far {
+      animation: film-track 16s linear infinite;
+    }
+    .film-pan-near {
+      animation: film-track 10s linear infinite;
+    }
+    .viewfinder-frame {
+      animation: viewfinder-breathe 3.6s ease-in-out infinite;
+    }
+    .film-playhead {
+      animation: film-playhead 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .media-ken-burns {
+      animation: media-ken-burns 9s ease-in-out infinite;
+    }
+    .media-develop {
+      animation: media-develop 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .media-enter {
+      animation: media-enter 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    .media-reveal {
+      animation: media-reveal 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     .turn-highlight {
       animation: turn-highlight 1.6s ease-out 1;
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .media-enter,
+    .media-reveal {
+      animation: media-fade 180ms ease-out both;
+    }
     .turn-highlight {
       background-color: color-mix(in srgb, var(--accent) 10%, transparent);
     }

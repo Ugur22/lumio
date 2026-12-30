@@ -47,26 +47,41 @@ const SCENES: Scene[] = [
   },
 ];
 
-const after = (seconds: number) => ({ animationDelay: `${seconds}s` }) as CSSProperties;
+const LINE_START = 0.15;
+const LINE_STAGGER = 0.32;
+const WASH_STAGGER = 0.38;
+
+const after = (seconds: number) => ({ animationDelay: `${seconds.toFixed(2)}s` }) as CSSProperties;
 
 // Stands in for a picture that is being made: sketched in pencil, washed with colour, then on to the next scene.
 // The timing lives in index.css; with reduced motion the first scene is simply there, finished.
 export function DrawingScene({ stroke }: { stroke: number }) {
   const [turn, setTurn] = useState(0);
   const scene = SCENES[turn % SCENES.length]!;
+  // Washes begin right as the final stroke nears completion, keeping each scene's cadence balanced.
+  const washStart = LINE_START + Math.max(0, scene.lines.length - 1) * LINE_STAGGER + 1.15;
   return (
-    <svg viewBox="0 4 120 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="absolute inset-0 size-full">
-      <g key={turn} data-scene={scene.name} className="scene" onAnimationEnd={(e) => e.target === e.currentTarget && setTurn(turn + 1)}>
-        {scene.washes.map(({ d, color, opacity }, i) => (
-          <g key={d} opacity={opacity}>
-            <path d={d} fill={color} className="scene-wash" style={after(1.9 + i * 0.5)} />
-          </g>
-        ))}
-        {scene.lines.map((d, i) => (
-          <path key={d} d={d} pathLength={1} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round"
-            className="scene-line" style={after(i * 0.4)} />
-        ))}
-      </g>
-    </svg>
+    <div aria-hidden="true" className="absolute inset-0">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 72% 24%, color-mix(in srgb, var(--caution) 10%, transparent), transparent 56%), radial-gradient(circle at 24% 88%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%)",
+        }}
+      />
+      <svg viewBox="0 4 120 120" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
+        <g key={turn} data-scene={scene.name} className="scene" onAnimationEnd={(e) => e.target === e.currentTarget && setTurn(turn + 1)}>
+          {scene.washes.map(({ d, color, opacity }, i) => (
+            <g key={d} opacity={opacity}>
+              <path d={d} fill={color} className="scene-wash" style={after(washStart + i * WASH_STAGGER)} />
+            </g>
+          ))}
+          {scene.lines.map((d, i) => (
+            <path key={d} d={d} pathLength={1} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round"
+              className="scene-line" style={after(LINE_START + i * LINE_STAGGER)} />
+          ))}
+        </g>
+      </svg>
+    </div>
   );
 }

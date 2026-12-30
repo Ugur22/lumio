@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { imageUrl } from "../api";
 import { useVideoActions } from "../hooks/useVideoActions";
 import { sourceImagesOf, sourceVideosOf } from "../lib/illustrations";
 import { beatapiReceipt, videoPriceLabel } from "../lib/receipts";
@@ -58,14 +59,23 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
     if (duration < min || duration > max) setDuration(Math.min(max, Math.max(min, duration)));
   }
 
+  const sourceImages = sourceImagesOf(offer);
+  const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
+
   if (working === "generating") {
-    return <IllustratingBox label="Generating video" ratio={videoAspectOf(effectiveRatio)} />;
+    return (
+      <IllustratingBox
+        kind="video"
+        label={firstFrameOnly ? "Animating image" : "Generating video"}
+        ratio={videoAspectOf(effectiveRatio)}
+        sourceUrl={sourceImages[0] ? imageUrl(chatId, sourceImages[0]) : undefined}
+        meta={`${videoModelName(model)} · ${effectiveResolution} · ${duration}s`}
+      />
+    );
   }
 
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
-  const sourceImages = sourceImagesOf(offer);
-  const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
   const matchesImage = firstFrameOnly && !beatapiWan;
   const mixedInputs = beatapiWan && sourceImages.length > 0 && sourceVideos.length > 0;
   const heading =

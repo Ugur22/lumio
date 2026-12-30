@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { imageUrl } from "../api";
-import { imageMetaText, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
+import { aspectOf, imageMetaText, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
 import { BrainstormCard, BrainstormPending } from "./question-card/BrainstormCard";
 import { BeforeAfterView } from "./BeforeAfterView";
@@ -51,6 +51,10 @@ export function ReplyBody({
   illustrate = true,
   confirm = false,
 }: Props) {
+  // Media present on first mount belongs to chat history and renders still; newly finished items animate in.
+  const [initialMediaIds] = useState(
+    () => new Set([...illustrations.map((item) => item.id), ...videos.map((item) => item.id)]),
+  );
   const segments = splitReply(content, illustrations, streaming, illustrate, failedImages, proposedImages, brainstorm, videos, failedVideos, proposedVideos);
   // Plain replies keep the exact single-Markup tree they always had.
   if (segments.length === 1 && segments[0]?.kind === "text") return <Markup text={segments[0].text} streaming={streaming} />;
@@ -82,8 +86,9 @@ export function ReplyBody({
         if (seg.kind === "video") {
           vn += 1;
           const { video } = seg;
+          const arrived = !initialMediaIds.has(video.id);
           return (
-            <figure key={video.id} data-media-id={video.id} className="my-4 max-w-[62ch]">
+            <figure key={video.id} data-media-id={video.id} className={cx("my-4 max-w-[62ch]", arrived && "media-reveal")}>
               <AttachedVideo video={video} label={`Video ${vn}`} />
               {video.prompt && chatId && seq !== undefined && (
                 <div role="group" aria-label={`Video ${vn} actions`} className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
@@ -102,7 +107,7 @@ export function ReplyBody({
           return <IllustratingBox key={i} label={confirm ? "Preparing illustration" : undefined} />;
         }
         if (seg.kind === "pending_video") {
-          return <IllustratingBox key={i} label={confirm ? "Preparing video" : "Generating video"} ratio="16 / 9" />;
+          return <IllustratingBox key={i} kind="video" label={confirm ? "Preparing video" : "Generating video"} ratio="16 / 9" />;
         }
         n += 1;
         const { editOf, editSources } = seg.illustration;
@@ -113,12 +118,13 @@ export function ReplyBody({
         );
         return (
           <IllustrationItem
-            key={i}
+            key={seg.illustration.id}
             chatId={chatId}
             seq={seq}
             n={n}
             illustration={seg.illustration}
             defaultCompare={defaultCompare}
+            arrived={!initialMediaIds.has(seg.illustration.id)}
           />
         );
       })}
@@ -133,22 +139,25 @@ function IllustrationItem({
   n,
   illustration,
   defaultCompare,
+  arrived,
 }: {
   chatId?: string | null;
   seq?: number;
   n: number;
   illustration: Illustration;
   defaultCompare: boolean;
+  arrived: boolean;
 }) {
-  const { id, url, prompt, editOf, editSources } = illustration;
+  const { id, url, prompt, size, editOf, editSources } = illustration;
   const media = useChatMedia();
   const canCompare = Boolean(chatId && editOf && (!editSources || editSources.length <= 1));
   const [comparing, setComparing] = useState(defaultCompare);
   const label = `Illustration ${n}`;
   const meta = imageMetaText(illustration);
+  const ratio = size && size !== "auto" ? aspectOf(size) : undefined;
 
   return (
-    <figure data-media-id={id} className="my-4 max-w-[62ch]">
+    <figure data-media-id={id} className={cx("my-4 max-w-[62ch]", arrived && "media-reveal")}>
       {canCompare && comparing ? (
         <BeforeAfterView
           beforeUrl={imageUrl(chatId!, editOf!)}
@@ -158,7 +167,7 @@ function IllustrationItem({
           filename={`before-after-${id.slice(0, 8)}.png`}
         />
       ) : (
-        <AttachedImage url={url} label={label} mediaId={id} />
+        <AttachedImage url={url} label={label} mediaId={id} ratio={ratio} />
       )}
       {chatId && seq !== undefined && (
         <div role="group" aria-label={`${label} actions`} className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
