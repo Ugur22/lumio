@@ -4,6 +4,11 @@ function send(text: string) {
   cy.get('button[aria-label="Send"]').click();
 }
 
+function toggleIllustrate() {
+  cy.get('button[aria-label="Add to message"]').click();
+  cy.get('button[aria-label="Illustrate the reply"]').click();
+}
+
 describe("smoke journey", () => {
   beforeEach(() => {
     cy.visit("/");
@@ -22,7 +27,7 @@ describe("smoke journey", () => {
     cy.get('input[aria-label="Appearance"]').type("Silver braid, green coat");
     cy.contains("button", "Save visuals").click();
     cy.get('[role="dialog"]').should("not.exist");
-    cy.get('button[aria-label="Illustrate the reply"]').click();
+    toggleIllustrate();
     send("draw [[fake:visuals]]");
     cy.contains("button", "Generate · about $0.03").should("be.visible");
     cy.request("http://127.0.0.1:18765/last-image").its("body").should("deep.equal", {});
@@ -34,7 +39,7 @@ describe("smoke journey", () => {
   });
 
   it("works a picture out with questions, from the first answer to the picture, in one card", () => {
-    cy.get('button[aria-label="Illustrate the reply"]').click();
+    toggleIllustrate();
     send("a lighthouse keeper, work it out first [[fake:brainstorm]]");
     cy.contains("h3", "What moment are we in?").should("be.visible");
     cy.wait(600);
