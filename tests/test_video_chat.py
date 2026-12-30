@@ -1,16 +1,21 @@
 """Tests for linking Seedance 2.6 to chat providers: composer Video toggle, Video this scene, and Animate image-to-video."""
 
+import asyncio
 import base64
 import json
+import threading
 from types import SimpleNamespace
 
+import httpx2
 import pytest
 from conftest import FakeStream
+from test_generation import WAIT, leases
 from test_illustrate import events, post
+from test_jobs import asgi
 from test_video import FAKE_MP4, StubModelArk
 
 import images
-from app import illustration, providers, runtime
+from app import illustration, providers, runtime, video
 from models import SEEDANCE_FLASH_MODEL, ImageData, LOCAL_USER, Message
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfake-png-bytes").decode()
@@ -198,3 +203,29 @@ def test_image_only_profile_cannot_enable_video_provider(api, ark):
     }).json()["profiles"][-1]
     edited = api.patch(f"/api/profiles/{seedream['id']}", json={"video_provider": "modelark"}).json()["profiles"][-1]
     assert edited["image_only"] and edited["video_provider"] == "none" and edited["video_model"] is None
+
+
+def test_stopping_a_chat_reply_cancels_the_video_it_is_rendering(api, linked_chat, ark, monkeypatch):
+    chat_id, _, client = linked_chat
+    client.chat.completions.create = lambda **kw: FakeStream(["Here it comes.\n\n[[video: A rainy pier at dusk.]]"])
+    ark.statuses = [{"id": "cgt-1", "status": "running"}]
+    monkeypatch.setattr(video, "POLL_INTERVAL", 0.05)
+    polling, answer = threading.Event(), httpx2.get
+
+    def get(url, **kw):
+        if "/contents/generations/tasks/" in url:
+            polling.set()
+        return answer(url, **kw)
+
+    monkeypatch.setattr(httpx2, "get", get)
+
+    async def run():
+        body = {"content": "Film the pier", "video": True, "confirm_images": False}
+        sent = asyncio.ensure_future(asgi("POST", f"/api/chats/{chat_id}/messages", body))
+        assert await asyncio.to_thread(polling.wait, WAIT)
+        await asgi("POST", f"/api/chats/{chat_id}/messages/cancel")
+        return await asyncio.wait_for(sent, WAIT)
+
+    _, text = asyncio.run(run())
+    assert "event: done" in text and "Here it comes." in text
+    assert ark.cancelled == ["cgt-1"] and not leases()
