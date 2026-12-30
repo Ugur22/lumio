@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 import accounts
 import secret_store
-from app import routes_auth, routes_brainstorm, routes_chats, routes_invites, routes_oauth, routes_profiles, routes_videos, routes_visuals, routes_voice, runtime
+from app import routes_auth, routes_brainstorm, routes_characters, routes_chats, routes_invites, routes_oauth, routes_profiles, routes_shots, routes_videos, routes_visuals, routes_voice, runtime
 from models import BASE_DIR
 
 try:
@@ -46,6 +46,8 @@ app.include_router(routes_invites.public)
 app.include_router(routes_oauth.router)
 app.include_router(routes_oauth.trial_router)
 app.include_router(routes_chats.router)
+app.include_router(routes_characters.router)
+app.include_router(routes_shots.router)
 app.include_router(routes_visuals.router)
 app.include_router(routes_videos.router)
 app.include_router(routes_brainstorm.router)

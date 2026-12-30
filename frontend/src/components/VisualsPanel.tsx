@@ -1,13 +1,14 @@
 import { DialogTitle } from "@headlessui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../api";
+import { api, characterImageUrl } from "../api";
+import { useChatCharacters } from "../hooks/useCharacters";
 import { visualsKey } from "../hooks/useChats";
 import { useProfileActions } from "../hooks/useProfiles";
 import { formatUsd } from "../lib/illustrations";
 import { bibleNames } from "../lib/visuals";
 import type { Profile, Visuals } from "../types";
-import { PlusIcon, TrashIcon } from "./icons";
+import { PlusIcon, TrashIcon, UserIcon } from "./icons";
 import { Button, Modal, TextAreaField, TextField, TextInput } from "./ui";
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
   bible: string;
   visuals?: Visuals;
   error: Error | null;
+  onOpenCharacters?: () => void;
 }
 
 export function VisualsPanel(props: Props) {
@@ -32,9 +34,10 @@ export function VisualsPanel(props: Props) {
   );
 }
 
-function Editor({ visuals, bible, chatId, profile, onClose }: Props & { visuals: Visuals }) {
+function Editor({ visuals, bible, chatId, profile, onClose, onOpenCharacters }: Props & { visuals: Visuals }) {
   const qc = useQueryClient();
   const actions = useProfileActions();
+  const pinnedChars = useChatCharacters(chatId).data ?? [];
   const [style, setStyle] = useState(visuals.style);
   const [cast, setCast] = useState(Object.entries(visuals.cast));
   const [budget, setBudget] = useState(String(profile?.image_budget ?? 0));
@@ -63,6 +66,34 @@ function Editor({ visuals, bible, chatId, profile, onClose }: Props & { visuals:
       <TextAreaField label="Style" aria-label="Style" rows={3} maxLength={5000} value={style} onChange={(e) => setStyle(e.target.value)}
         description="Applied to every illustration in this chat."
         placeholder="Watercolor, muted ochres, soft side light, 1920s…" />
+      <section className="space-y-2 rounded-xl border border-border bg-bubble/40 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">Pinned characters</h3>
+          {onOpenCharacters && (
+            <Button type="button" variant="link" onClick={() => { onClose(); onOpenCharacters(); }}>
+              Manage library
+            </Button>
+          )}
+        </div>
+        {pinnedChars.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {pinnedChars.map((c) => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">
+                {c.images[0] ? (
+                  <img src={characterImageUrl(c.id, c.images[0].id)} alt="" className="size-4 rounded-full object-cover" />
+                ) : (
+                  <UserIcon width={12} height={12} />
+                )}
+                {c.name}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted">
+            No saved characters pinned to this chat yet. Pin reusable characters from the composer or Characters library.
+          </p>
+        )}
+      </section>
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Cast</h3>

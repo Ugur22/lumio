@@ -16,9 +16,9 @@ export const answered = { ...moment, answers: ["midnight"] };
 
 export const offer: ProposedImage = {
   id: "d".repeat(32), profile_id: "own", image_provider: "profile", prompt: "A keeper at midnight", model: "painter",
-  size: "1792x1024", price: 0.04, suggested: false, edit_of: null, edit_sources: [], scene: true, note: null, max_chars: 5000, sizes: [],
+  size: "1792x1024", price: 0.04, suggested: false, edit_of: null, edit_sources: [], character_ids: [], character_names: [], character_ref_count: 0, scene: true, note: null, max_chars: 5000, sizes: [],
 };
-export const picture = (digit: string): ImageRef => ({ id: digit.repeat(32), prompt: `picture ${digit}`, model: null, size: null, edit_of: null, edit_sources: [], media_type: "image/png", created: null, scene: true });
+export const picture = (digit: string): ImageRef => ({ id: digit.repeat(32), prompt: `picture ${digit}`, model: null, size: null, edit_of: null, edit_sources: [], character_ids: [], media_type: "image/png", created: null, scene: true });
 
 export interface State {
   storm?: Partial<Brainstorm>;

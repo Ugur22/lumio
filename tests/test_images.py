@@ -84,7 +84,7 @@ def test_vision_profile_sends_content_parts_and_stores_a_ref(api, calls):
     assert sent[0] == {"type": "text", "text": "what is this?"}
     assert sent[1] == {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{PNG}"}}
     ref = chat["messages"][0]["images"][0]
-    assert set(ref) == {"id", "media_type", "prompt", "model", "size", "scene", "edit_of", "edit_sources", "created"} and ref["prompt"] is None
+    assert set(ref) == {"id", "media_type", "prompt", "model", "size", "scene", "edit_of", "edit_sources", "character_ids", "created"} and ref["prompt"] is None
     assert PNG not in json.dumps(chat)
     assert api.get(f"/api/chats/{cid}/images/{ref['id']}").content == base64.b64decode(PNG)
 
@@ -194,7 +194,7 @@ def test_pruned_history_images_do_not_consume_image_budget(api, calls, monkeypat
 
 # --- lifecycle ---
 
-def test_pruned_image_becomes_a_placeholder_and_410(api, calls):
+def test_pruned_image_becomes_a_placeholder_and_410(api, calls, monkeypatch):
     use_profile(api, vision=True)
     cid = new_chat(api)
     chat = done(post(api, cid, content="one", images=[IMG]))
@@ -203,13 +203,17 @@ def test_pruned_image_becomes_a_placeholder_and_410(api, calls):
     for f in runtime.settings.images_dir.rglob("*.png"):
         os.utime(f, (old, old))
 
+    # Default retention is 0 (disabled), so old chat images are kept unless retention is explicitly configured.
+    assert images.prune(runtime.settings) == 0
+    monkeypatch.setattr(runtime.settings, "image_retention_days", 30)
     assert images.prune(runtime.settings) == 1
     assert api.get(f"/api/chats/{cid}/images/{ref['id']}").status_code == 410
     post(api, cid, content="two")
     assert calls[1][1]["content"][-1] == {"type": "text", "text": story.IMAGE_GONE}
 
 
-def test_prune_keeps_recent_images(api, calls):
+def test_prune_keeps_recent_images(api, calls, monkeypatch):
+    monkeypatch.setattr(runtime.settings, "image_retention_days", 30)
     use_profile(api, vision=True)
     post(api, new_chat(api), content="x", images=[IMG])
 

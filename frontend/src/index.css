@@ -11,6 +11,8 @@
   --bubble: #ebe3d3;
   --accent: #1f5a4a;
   --on-accent: #fdfbf6;
+  --disabled: #e6e3dd;
+  --on-disabled: #827d75;
   --dialogue: #2b4f7d;
   --key-bg: #f1deaa;
   --note-bg: #e5e8ec;
@@ -33,6 +35,8 @@
   --bubble: #2a251e;
   --accent: #7ec4ae;
   --on-accent: #10211b;
+  --disabled: #34312d;
+  --on-disabled: #847f77;
   --dialogue: #8fb4e3;
   --key-bg: #5b4a1a;
   --note-bg: #232a33;

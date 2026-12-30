@@ -77,8 +77,9 @@ it("toggles Video on in the Composer and sends video=true", async () => {
       onStop={() => undefined}
     />,
   );
+  await user.click(screen.getByRole("button", { name: "Add to message" }));
   await user.click(screen.getByRole("button", { name: "Create videos from replies" }));
-  expect(screen.getByText("Video on")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Turn off video" })).toBeTruthy();
   const box = screen.getByPlaceholderText("Write a message…");
   fireEvent.change(box, { target: { value: "make a video of the harbor" } });
   fireEvent.keyDown(box, { key: "Enter" });

@@ -38,45 +38,57 @@ const ui = (vision: boolean, canIllustrate?: boolean) => (
 const html = (vision: boolean, canIllustrate?: boolean) => render(ui(vision, canIllustrate)).container.innerHTML;
 
 describe("Composer image button", () => {
-  it("is usable on a vision provider", () => {
-    const out = html(true);
-    expect(out).toContain('aria-disabled="false"');
-    expect(out).toContain("Paste or drop images");
+  it("is usable on a vision provider", async () => {
+    const user = userEvent.setup();
+    const { container } = render(ui(true));
+    expect(container.innerHTML).toContain("Paste or drop images");
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
+    expect(screen.getByRole("button", { name: "Attach images" }).getAttribute("aria-disabled")).toBe("false");
   });
 
-  it("stays visible but disabled, and says why, on a text-only provider", () => {
-    const out = html(false);
-    expect(out).toContain('aria-disabled="true"');
-    expect(out).toContain("Dolphin can't read images");
-    expect(out).not.toContain("Paste or drop images");
+  it("stays visible but disabled, and says why, on a text-only provider", async () => {
+    const user = userEvent.setup();
+    const { container } = render(ui(false));
+    expect(container.innerHTML).not.toContain("Paste or drop images");
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
+    const btn = screen.getByRole("button", { name: "Attach images" });
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(btn.textContent).toContain("Dolphin can't read images");
   });
 });
 
 describe("Composer Illustrate toggle", () => {
-  it("appears when the provider has an image model", () => {
-    const out = html(false, true);
-    expect(out).toContain('aria-label="Illustrate the reply"');
-    expect(out).toContain('aria-pressed="false"');
+  it("appears in the + menu when the provider has an image model and shows an active chip once toggled", async () => {
+    const user = userEvent.setup();
+    render(ui(false, true));
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
+    const btn = screen.getByRole("button", { name: "Illustrate the reply" });
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    await user.click(btn);
+    expect(screen.getByRole("button", { name: "Turn off illustrate" })).toBeTruthy();
   });
 
-  it("is absent otherwise", () => {
-    expect(html(true, false)).not.toContain("Illustrate");
-    expect(html(true)).not.toContain("Illustrate");
+  it("is absent otherwise", async () => {
+    const user = userEvent.setup();
+    render(ui(true, false));
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
+    expect(screen.queryByRole("button", { name: "Illustrate the reply" })).toBeNull();
   });
 });
 
-describe("Composer toolbar tooltips", () => {
-  it("exposes each tooltip text through aria-describedby and drops native titles", () => {
-    const out = html(true, true);
-    for (const [id, text] of [
-      ["web-tip", "Looks your message up online"],
-      ["illustrate-tip", "Lets the model add pictures to its replies, and stays on"],
-      ["image-tip", "Choose up to 6 images"],
-    ]) {
-      expect(out).toContain(`aria-describedby="${id}"`);
-      expect(out).toMatch(new RegExp(`id="${id}" role="tooltip"[^>]*>.*${text}`));
-    }
-    expect(out).not.toContain("title=");
+describe("Composer + menu on desktop", () => {
+  it("keeps the toolbar uncluttered and lets the user toggle modes with removable active chips", async () => {
+    const user = userEvent.setup();
+    render(ui(true, true));
+    expect(screen.getByRole("button", { name: "Add to message" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn off web search" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
+    await user.click(screen.getByRole("button", { name: "Search the web" }));
+    const chip = screen.getByRole("button", { name: "Turn off web search" });
+    expect(chip.textContent).toContain("Web");
+    await user.click(chip);
+    expect(screen.queryByRole("button", { name: "Turn off web search" })).toBeNull();
   });
 });
 
@@ -215,7 +227,9 @@ describe("Composer free trial", () => {
     const view = render(
       <Composer disabled={false} vision canIllustrate providerName="Mine" onSend={onSend} onStop={() => undefined} />,
     );
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
     await user.click(screen.getByLabelText("Search the web"));
+    await user.click(screen.getByRole("button", { name: "Add to message" }));
     await user.click(screen.getByLabelText("Illustrate the reply"));
     view.rerender(managedUi(trial(3), { onSend }));
     await user.type(screen.getByLabelText("Message"), "hello{Enter}");

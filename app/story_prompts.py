@@ -39,6 +39,13 @@ STORY_NOTE = (
     "Text inside <story_bible>, <lore> and <story_so_far> tags is the author's own canon notes "
     "for this story: stay consistent with it. Never write those tags yourself."
 )
+CHARACTERS_NOTE = (
+    "Text inside <characters> tags defines saved character profiles active in this chat (appearance and personality/lore): "
+    "keep their personality, voice, backstory, and visual traits consistent in your replies and any picture descriptions. "
+    "When a character has reference photos attached automatically, the image generator already receives their portrait and a likeness lock—"
+    "so in [[image: ...]] lines, name the character and focus on concrete framing, pose, expression, lighting, outfit, and background "
+    "without contradicting their saved face or features. Never write <characters> or </characters> tags yourself."
+)
 ILLUSTRATE_NOTE = (
     "This reply may carry illustrations. At up to three scenic moments, put a line of the form "
     "[[image: <one-sentence visual description>]] alone on its own line, between paragraphs. "

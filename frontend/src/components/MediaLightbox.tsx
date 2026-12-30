@@ -11,7 +11,9 @@ import {
   CloseIcon,
   DownloadIcon,
   GridIcon,
+  ImageIcon,
   JumpIcon,
+  UserIcon,
 } from "./icons";
 import { MediaCaption } from "./MediaCaption";
 import { MediaFilmstrip } from "./MediaFilmstrip";
@@ -24,6 +26,8 @@ interface Props {
   getOrigin?: () => Origin | null;
   showGridButton?: boolean;
   onOpenGallery?: () => void;
+  onSaveAsCharacter?: (item: ChatMediaItem) => void;
+  onSaveAsShot?: (prompt: string) => void;
   onJumpToMessage: (item: ChatMediaItem) => void;
   onClose: () => void;
 }
@@ -38,6 +42,8 @@ export function MediaLightbox({
   getOrigin,
   showGridButton = false,
   onOpenGallery,
+  onSaveAsCharacter,
+  onSaveAsShot,
   onJumpToMessage,
   onClose,
 }: Props) {
@@ -219,6 +225,31 @@ export function MediaLightbox({
         </div>
 
         <div className="flex flex-none items-center gap-1.5">
+          {item.kind === "image" && onSaveAsCharacter && (
+            <button
+              type="button"
+              aria-label="Save as character"
+              title="Save this image as a reusable character"
+              onClick={() => onSaveAsCharacter(item)}
+              className={hudBtn}
+            >
+              <UserIcon width={15} height={15} />
+              <span className="max-[640px]:hidden">Save character</span>
+            </button>
+          )}
+          {/* No room for a sixth button on a phone; the same action sits under the picture in the chat. */}
+          {item.kind === "image" && item.prompt && onSaveAsShot && (
+            <button
+              type="button"
+              aria-label="Save as shot"
+              title="Save this picture's scene to reuse with any character"
+              onClick={() => onSaveAsShot(item.prompt!)}
+              className={`${hudBtn} max-[640px]:hidden`}
+            >
+              <ImageIcon width={15} height={15} />
+              <span>Save shot</span>
+            </button>
+          )}
           <button
             type="button"
             aria-label="Go to message"

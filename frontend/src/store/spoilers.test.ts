@@ -18,6 +18,7 @@ function img(id: string): ImageRef {
     scene: false,
     edit_of: null,
     edit_sources: [],
+    character_ids: [],
     created: null,
   };
 }

@@ -4,27 +4,29 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ClipboardEvent,
   type DragEvent,
   type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react";
-import { continueList, shiftList, type Edit } from "../lib/lists";
-import { ACCEPT_ATTR, type Attachment } from "../lib/images";
-import { DEFAULT_CLIP_LIMITS, detectVideoMediaType, VIDEO_ACCEPT_ATTR, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
+import { type Edit } from "../lib/lists";
+import { handleComposerDrop, handleComposerKey, handleComposerPaste } from "../lib/composerKeys";
+import { type Attachment } from "../lib/images";
+import { DEFAULT_CLIP_LIMITS, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 import { useComposerAttachments } from "../hooks/useComposerAttachments";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useSpokenDraft } from "../hooks/useSpokenDraft";
-import { composerPlaceholder } from "../lib/composerPlaceholder";
+import { composerPlaceholder, sendDisabledReason } from "../lib/composerPlaceholder";
+import { withShot } from "../lib/shots";
 import { trialBanner } from "../lib/trial";
-import { PaperclipIcon, PlusIcon } from "./icons";
-import { AddSheet, ComposerHint, ComposerNotice, DropOverlay, PhoneChips, phoneCircleBtn, Thumbs, TrialBannerView, VideoThumbs } from "./ComposerParts";
+import { ActiveCharacterChips, CharacterPickerSheet } from "./CharacterPicker";
+import { AddSheet, ComposerHint, ComposerNotice, DropOverlay, PhoneChips, Thumbs, TrialBannerView, VideoThumbs } from "./ComposerParts";
+import { ComposerFileInputs, PhoneLeadingButtons } from "./ComposerInputs";
 import { ComposerTools } from "./ComposerTools";
+import { ShotChips } from "./ShotChips";
 import { SendButton } from "./SendButton";
-import type { TrialStatus } from "../types";
-import { PressButton } from "./ui";
+import { selectShot, useShotsStore } from "../store/shots";
+import type { Character, TrialStatus } from "../types";
 import { VoiceButton } from "./VoiceButton";
 
 export interface ComposerHandle {
@@ -63,6 +65,13 @@ interface Props {
   // Unified provider & model picker placed next to Mic/Send on desktop and above the pill on phones.
   modelSwitcher?: ReactNode;
   chatKey?: string;
+  popoverPlacement?: "up" | "down";
+  characters?: Character[];
+  pinnedCharacterIds?: string[];
+  onTogglePinCharacter?: (id: string) => void;
+  onManageCharacters?: () => void;
+  // The image provider takes reference photos, so a character's face and look are added to every new picture of them.
+  locksFace?: boolean;
   onSend: (
     text: string,
     attachments: Attachment[],
@@ -70,6 +79,7 @@ interface Props {
     illustrate: boolean,
     video?: boolean,
     videoAttachments?: VideoAttachment[],
+    characterIds?: string[],
   ) => void;
   onStop: () => void;
 }
@@ -82,13 +92,16 @@ function fit(el: HTMLTextAreaElement | null) {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 
-export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, voice = false, modelSwitcher, chatKey, onAddProvider, onSend, onStop }: Props) {
+export function Composer({ ref, disabled, vision, providerName, canIllustrate = false, illustrationToggle, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, videoToggle, managed = false, imageOnly = false, videoOnly = false, trial, locked = false, voice = false, modelSwitcher, chatKey, popoverPlacement = "up", characters = [], pinnedCharacterIds = [], onTogglePinCharacter, onManageCharacters, locksFace = false, onAddProvider, onSend, onStop }: Props) {
   const [value, setValue] = useState("");
   const [web, setWeb] = useState(false);
   const localToggle = useState(false);
   const [illustrate, setIllustrate] = illustrationToggle ?? localToggle;
   const localVideoToggle = useState(false);
   const [videoOn, setVideoOn] = videoToggle ?? localVideoToggle;
+  const [pickedCharIds, setPickedCharIds] = useState<string[]>([]);
+  const selectedShot = useShotsStore((s) => s.selected);
+  const [charSheet, setCharSheet] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sheet, setSheet] = useState(false);
   const phone = useMediaQuery("(max-width: 720px)");
@@ -99,6 +112,11 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   useEffect(() => {
     input.current?.focus();
   }, [disabled]);
+  useEffect(() => {
+    setPickedCharIds([]);
+  }, [chatKey]);
+  // Signing out unmounts the composer; the next account must not inherit the scene.
+  useEffect(() => () => selectShot(null), []);
 
   // Fitting after every committed value covers typing, setText and the reset after send alike.
   useLayoutEffect(() => {
@@ -149,15 +167,27 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   const { recorder, speaking, sendQueued, finishAndSend } = useSpokenDraft({
     chatKey, canSend, send: sendText, onNotice: setNotice,
     readDraft: () => input.current?.value ?? "",
-    setDraft: (text) => {
-      caret.current = text.length;
-      setValue(text);
-      if (!phone) input.current?.focus(); // on a phone this would pop the keyboard open
-    },
+    setDraft: writeDraft,
   });
-  const hasContent = (text: string) => text !== "" || (!imageOnly && !videoOnly && attachments.length > 0);
+  const showCharacters = !managed && !videoOnly && Boolean(onTogglePinCharacter && onManageCharacters);
+  // A leftover "on" from a provider without an image model must not reach the server (it answers 422).
+  const wantIllustrate = imageOnly || (canIllustrate && !managed && illustrate);
+  const hasActiveCharacter = characters.some((c) => pinnedCharacterIds.includes(c.id) || pickedCharIds.includes(c.id));
+  const showShots = showCharacters && !locked && wantIllustrate && hasActiveCharacter;
+  // Only a shot whose chip is on screen may add its scene to a message.
+  const activeShot = showShots ? selectedShot : null;
+  const hasContent = (text: string) => text !== "" || activeShot !== null || (!imageOnly && !videoOnly && attachments.length > 0);
   const ready = canSend && !sendQueued && (speaking || hasContent(value.trim()));
   const inList = /^\s*([-*]|\d+\.) +\S/.test(value.slice(value.lastIndexOf("\n") + 1));
+  function writeDraft(text: string) {
+    // An unchanged value never re-renders, so a caret set for it would wait and misplace the next letter typed.
+    if (text !== input.current?.value) {
+      caret.current = text.length;
+      setValue(text);
+    }
+    if (!phone) input.current?.focus(); // on a phone this would pop the keyboard open
+  }
+
   function openPicker() {
     if (locked) return;
     if (canAttach) picker.current?.click();
@@ -181,81 +211,40 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     sendText(value.trim());
   }
 
-  function sendText(text: string) {
-    if (!hasContent(text)) return;
+  const togglePickChar = (id: string) =>
+    setPickedCharIds((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]));
+
+  function sendText(typed: string) {
+    if (!hasContent(typed)) return;
+    const text = withShot(typed, activeShot);
     const sending = attachments;
     const sendingVideos = videoAttachments;
+    const sendingChars = pickedCharIds;
     setValue("");
+    setPickedCharIds([]);
     clear();
-    // A leftover "on" from a provider without an image model must not reach the server (it answers 422).
-    const wantIllustrate = imageOnly || (canIllustrate && !managed && illustrate);
     const wantVideo = !plain && canVideo && videoOn;
-    if (sendingVideos.length > 0) onSend(text, sending, webOn, wantIllustrate, wantVideo, sendingVideos);
+    if (sendingChars.length > 0) onSend(text, sending, webOn, wantIllustrate, wantVideo, sendingVideos, sendingChars);
+    else if (sendingVideos.length > 0) onSend(text, sending, webOn, wantIllustrate, wantVideo, sendingVideos);
     else if (wantVideo) onSend(text, sending, webOn, wantIllustrate, true);
     else onSend(text, sending, webOn, wantIllustrate);
   }
 
-  function apply(e: KeyboardEvent<HTMLTextAreaElement>, edit: Edit | null) {
+  function apply(edit: Edit | null) {
     if (!edit) return false;
-    e.preventDefault();
     caret.current = edit.caret;
     setValue(edit.value);
     return true;
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    // isComposing keeps IME users from sending mid-composition.
-    if (e.nativeEvent.isComposing) return;
-    const el = e.currentTarget;
-    const collapsed = el.selectionStart === el.selectionEnd;
-    if (e.key === "Tab" && collapsed && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      apply(e, shiftList(el.value, el.selectionStart, e.shiftKey));
-      return;
-    }
-    if (e.key !== "Enter" || e.shiftKey) return;
-    // Ctrl/Cmd+Enter always sends, even from inside a list.
-    const send = e.ctrlKey || e.metaKey;
-    if (!send && collapsed && apply(e, continueList(el.value, el.selectionStart))) return;
-    e.preventDefault();
-    submit();
-  }
-
-  function onPaste(e: ClipboardEvent) {
-    const files = Array.from(e.clipboardData.files);
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    const videos = canAttachVideoNow ? files.filter((f) => detectVideoMediaType(f) !== null) : [];
-    if (images.length === 0 && videos.length === 0) return; // plain text paste proceeds as usual
-    e.preventDefault();
-    if (images.length > 0) void addFiles(images);
-    if (videos.length > 0) void addVideoFiles(videos);
-  }
-
-  function routeMixedFiles(files: File[]) {
-    const videos = files.filter((f) => detectVideoMediaType(f) !== null);
-    const others = files.filter((f) => detectVideoMediaType(f) === null);
-    if (videos.length > 0) void addVideoFiles(videos);
-    if (others.length > 0) void addFiles(others);
-  }
-
-  function onDrop(e: DragEvent) {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    setDragging(false);
-    if (locked) return;
-    const files = Array.from(e.dataTransfer.files);
-    if (canAttachVideoNow) {
-      routeMixedFiles(files);
-      return;
-    }
-    void addFiles(files);
-  }
-
   const placeholder = composerPlaceholder({ locked, imageOnly, videoOnly, webOn, images: attachments.length, videos: videoAttachments.length });
+
+  const disabledReason = sendDisabledReason({ locked, ended, blocked, preparing: totalPreparing, sendQueued });
 
   const sendButton = (
     <div className="flex flex-none items-center gap-1">
       {voice && !locked && <VoiceButton phone={phone} recorder={recorder} />}
-      <SendButton disabled={disabled} ready={ready} phone={phone} onStop={onStop} />
+      <SendButton disabled={disabled} ready={ready} phone={phone} disabledReason={disabledReason} onStop={onStop} />
     </div>
   );
 
@@ -270,7 +259,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
       }}
-      onDrop={onDrop}
+      onDrop={(e) => handleComposerDrop(e, locked, canAttachVideoNow, setDragging, addFiles, addVideoFiles)}
       className="mx-auto w-full max-w-[760px] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] [:root[data-keyboard=open]_&]:pb-2 pt-2 min-[721px]:px-5 min-[721px]:pt-3"
     >
       {banner?.kind === "ended" && <TrialBannerView banner={banner} onAddProvider={onAddProvider} />}
@@ -295,23 +284,23 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         } ${dragging ? "border-accent ring-2 ring-accent/40" : webOn ? "border-accent/50" : "border-border/90"}`}
       >
         {dragging && <DropOverlay canAttach={canAttach} canAttachVideoNow={canAttachVideoNow} managed={managed} providerName={providerName} />}
+        {showCharacters && (
+          <ActiveCharacterChips
+            characters={characters}
+            pinnedIds={pinnedCharacterIds}
+            pickedIds={pickedCharIds}
+            onUnpin={onTogglePinCharacter!}
+            onUnpick={togglePickChar}
+            locksFace={locksFace && wantIllustrate}
+          />
+        )}
+        {showShots && <ShotChips draft={value} onDraft={writeDraft} />}
         <Thumbs attachments={attachments} preparing={preparing} onRemove={remove} />
         <VideoThumbs videos={videoAttachments} preparing={preparingVideos} onRemove={removeVideo} />
         <div className={phone ? "flex items-end gap-1" : undefined}>
-          {phone && !plain && (
-            <PressButton type="button" aria-label="Add to message" aria-haspopup="dialog" disabled={locked} onClick={() => setSheet(true)} className={phoneCircleBtn}>
-              <PlusIcon />
-            </PressButton>
-          )}
-          {phone && imageOnly && (
-            <PressButton type="button" aria-label="Attach images" disabled={locked} onClick={openPicker} className={phoneCircleBtn}>
-              <PaperclipIcon />
-            </PressButton>
-          )}
-          {phone && videoOnly && canAttachVideo && (
-            <PressButton type="button" aria-label="Attach reference videos" disabled={locked} onClick={openVideoPicker} className={phoneCircleBtn}>
-              <PaperclipIcon />
-            </PressButton>
+          {phone && (
+            <PhoneLeadingButtons plain={plain} imageOnly={imageOnly} showCharacters={showCharacters} attachVideoOnly={videoOnly && canAttachVideo} locked={locked}
+              onAdd={() => setSheet(true)} onAttach={openPicker} onCharacters={() => setCharSheet(true)} onAttachVideo={openVideoPicker} />
           )}
           <div className={phone ? "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 px-1 py-[7px]" : undefined}>
             {phone && (
@@ -332,9 +321,9 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
               disabled={locked}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              onKeyDown={onKeyDown}
-              onPaste={onPaste}
-              placeholder={placeholder}
+              onKeyDown={(e) => handleComposerKey(e, apply, submit)}
+              onPaste={(e) => handleComposerPaste(e, canAttachVideoNow, addFiles, addVideoFiles)}
+              placeholder={activeShot ? "Add a change, or just send" : placeholder}
               className={`max-h-[min(40vh,12rem)] resize-none bg-transparent text-[16px] text-text outline-none placeholder:text-muted disabled:cursor-not-allowed ${
                 phone ? "min-w-[6rem] flex-1 px-1 py-0.5 leading-[1.35]" : "block w-full px-2 py-1.5 text-[15px] leading-[1.5]"
               }`}
@@ -344,35 +333,24 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         </div>
         {!phone && (
           <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="relative flex min-w-0 items-center gap-1.5">
+            <div className="relative flex flex-none items-center gap-1.5">
               {(!plain || imageOnly || (videoOnly && canAttachVideo)) && (
                 <ComposerTools web={web} onWeb={() => setWeb((on) => !on)} illustrate={illustrate} onIllustrate={() => setIllustrate(!illustrate)}
                   canIllustrate={canIllustrate} video={videoOn} onVideo={() => setVideoOn(!videoOn)} canVideo={canVideo}
                   canAttachVideo={canAttachVideoNow} videoLimits={videoLimits} vision={canAttach} imageOnly={imageOnly} videoOnly={videoOnly}
-                  unsupported={unsupported} locked={locked} onAttach={openPicker} onAttachVideo={openVideoPicker} />
+                  unsupported={unsupported} locked={locked} placement={popoverPlacement}
+                  showCharacters={showCharacters} characters={characters} pinnedCharacterIds={pinnedCharacterIds} pickedCharacterIds={pickedCharIds}
+                  onTogglePickCharacter={togglePickChar} onTogglePinCharacter={onTogglePinCharacter} onManageCharacters={onManageCharacters}
+                  onAttach={openPicker} onAttachVideo={openVideoPicker} />
               )}
             </div>
-            <div className="flex min-w-0 flex-none items-center gap-1.5">
+            <div className="flex min-w-0 items-center justify-end gap-1.5">
               {modelSwitcher}
               {sendButton}
             </div>
           </div>
         )}
-        {(!videoOnly || canAttachVideo) && (
-          <input ref={picker} type="file" accept={ACCEPT_ATTR} multiple hidden onChange={(e) => {
-            void addFiles(Array.from(e.target.files ?? []));
-            // Cleared so picking the same file again still fires onChange.
-            e.target.value = "";
-          }} />
-        )}
-        {canAttachVideo && (
-          <input ref={videoPicker} type="file" accept={videoOnly ? `${VIDEO_ACCEPT_ATTR},${ACCEPT_ATTR}` : VIDEO_ACCEPT_ATTR} multiple hidden onChange={(e) => {
-            const files = Array.from(e.target.files ?? []);
-            if (videoOnly) routeMixedFiles(files);
-            else void addVideoFiles(files);
-            e.target.value = "";
-          }} />
-        )}
+        <ComposerFileInputs picker={picker} videoPicker={videoPicker} videoOnly={videoOnly} canAttachVideo={canAttachVideo} addFiles={addFiles} addVideoFiles={addVideoFiles} />
       </div>
       <AddSheet
         open={phone && !plain && sheet}
@@ -387,18 +365,27 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
         canVideo={canVideo}
         canAttachVideo={canAttachVideoNow}
         videoLimits={videoLimits}
+        canCharacters={showCharacters}
+        activeCharactersCount={new Set([...pinnedCharacterIds, ...pickedCharIds]).size}
         onWeb={() => setWeb((on) => !on)}
         onIllustrate={() => setIllustrate(!illustrate)}
         onVideo={() => setVideoOn(!videoOn)}
-        onAttach={() => {
-          setSheet(false);
-          openPicker();
-        }}
-        onAttachVideo={() => {
-          setSheet(false);
-          openVideoPicker();
-        }}
+        onAttach={() => { setSheet(false); openPicker(); }}
+        onAttachVideo={() => { setSheet(false); openVideoPicker(); }}
+        onCharacters={() => { setSheet(false); setCharSheet(true); }}
       />
+      {showCharacters && (
+        <CharacterPickerSheet
+          open={phone && charSheet}
+          onClose={() => setCharSheet(false)}
+          characters={characters}
+          pinnedIds={pinnedCharacterIds}
+          pickedIds={pickedCharIds}
+          onTogglePick={togglePickChar}
+          onTogglePin={onTogglePinCharacter!}
+          onManage={onManageCharacters!}
+        />
+      )}
       <ComposerHint webOn={webOn} inList={inList} canAttach={canAttach} canAttachVideoNow={canAttachVideoNow} />
     </form>
   );

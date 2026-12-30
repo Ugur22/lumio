@@ -1,8 +1,12 @@
 import type { useChatMediaViewer } from "../hooks/useChatMediaViewer";
+import { openNewShot } from "../store/shots";
 import type { ChatSummary, Profile, Visuals } from "../types";
+import { CharactersDialog } from "./CharactersDialog";
 import { MediaGalleryPanel } from "./MediaGalleryPanel";
 import { MediaLightbox } from "./MediaLightbox";
 import { ProvidersDialog } from "./ProvidersDialog";
+import { SaveCharacterModal, type SaveCharacterSource } from "./SaveCharacterModal";
+import { ShotsDialog } from "./ShotsDialog";
 import { StoryDialog, type StoryTab } from "./StoryDialog";
 import { ConfirmDialog, PromptDialog } from "./ui";
 import { VisualsPanel } from "./VisualsPanel";
@@ -15,6 +19,14 @@ interface Props {
   visualsError: Error | null;
   visualsOpen: boolean;
   onCloseVisuals: () => void;
+  charactersOpen?: boolean;
+  onOpenCharacters?: () => void;
+  onCloseCharacters?: () => void;
+  pinnedCharacterIds?: string[];
+  onTogglePinCharacter?: (id: string) => void;
+  savingCharacter?: SaveCharacterSource | null;
+  onOpenSaveCharacter?: (source: SaveCharacterSource) => void;
+  onCloseSaveCharacter?: () => void;
   settingsOpen: boolean;
   onCloseSettings: () => void;
   renaming: ChatSummary | null;
@@ -36,6 +48,14 @@ export function ChatDialogs({
   visualsError,
   visualsOpen,
   onCloseVisuals,
+  charactersOpen = false,
+  onOpenCharacters,
+  onCloseCharacters,
+  pinnedCharacterIds = [],
+  onTogglePinCharacter,
+  savingCharacter = null,
+  onOpenSaveCharacter,
+  onCloseSaveCharacter,
   settingsOpen,
   onCloseSettings,
   renaming,
@@ -60,8 +80,19 @@ export function ChatDialogs({
           bible={bible}
           visuals={visuals}
           error={visualsError}
+          onOpenCharacters={onOpenCharacters}
         />
       )}
+      {onCloseCharacters && (
+        <CharactersDialog
+          open={charactersOpen}
+          onClose={onCloseCharacters}
+          pinnedIds={pinnedCharacterIds}
+          onTogglePin={onTogglePinCharacter}
+        />
+      )}
+      {onCloseSaveCharacter && <SaveCharacterModal source={savingCharacter} onClose={onCloseSaveCharacter} />}
+      <ShotsDialog />
       <ProvidersDialog open={settingsOpen} onClose={onCloseSettings} />
       <PromptDialog
         open={renaming !== null}
@@ -106,6 +137,22 @@ export function ChatDialogs({
           getOrigin={media.lightbox.getOrigin}
           showGridButton={!media.lightbox.fromGallery && media.items.length > 1}
           onOpenGallery={media.switchToGallery}
+          onSaveAsCharacter={
+            currentId && onOpenSaveCharacter
+              ? (item) => {
+                  media.closeLightbox();
+                  onOpenSaveCharacter({ chatId: currentId, imageId: item.id, url: item.url, prompt: item.prompt });
+                }
+              : undefined
+          }
+          onSaveAsShot={
+            onOpenSaveCharacter
+              ? (prompt) => {
+                  media.closeLightbox();
+                  openNewShot(prompt);
+                }
+              : undefined
+          }
           onJumpToMessage={media.jumpToMessage}
           onClose={media.closeLightbox}
         />

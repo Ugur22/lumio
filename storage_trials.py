@@ -7,10 +7,30 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
+from storage_schema import _TRIAL_USAGE
+
 if TYPE_CHECKING:
     from storage import Store
 
 log = logging.getLogger("dolphinllm")
+
+
+def upgrade_pools(conn: sqlite3.Connection) -> None:
+    """Version 4. Everything that exists before it is the open pool: trials, today's usage and the invites (account kind)."""
+
+    def columns(table: str) -> set[str]:
+        return {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+    if "kind" not in columns("invites"):
+        conn.execute("ALTER TABLE invites ADD COLUMN kind TEXT NOT NULL DEFAULT 'account'")
+    if "pool" not in columns("trials"):
+        conn.execute("ALTER TABLE trials ADD COLUMN pool TEXT NOT NULL DEFAULT 'open'")
+    if "pool" not in columns("trial_usage"):  # the key changes, so the table is rebuilt
+        conn.execute("ALTER TABLE trial_usage RENAME TO trial_usage_v3")
+        conn.execute(_TRIAL_USAGE)
+        conn.execute("INSERT INTO trial_usage (day, pool, calls) SELECT day, 'open', calls FROM trial_usage_v3")
+        conn.execute("DROP TABLE trial_usage_v3")
+
 
 class TrialExhausted(Exception):
     """No trial, or all of its calls are used."""

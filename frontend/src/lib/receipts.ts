@@ -46,8 +46,8 @@ export function beatapiReceipt(model: VideoModel, resolution: VideoResolution, d
 
 const IMAGE_HINT = "Each reference picture adds a small fee. Shape doesn't change the price; HD 2K does.";
 
-export function seedreamReceipt(offer: ProposedImage, size: string, price: number | null): Receipt | null {
-  const refs = editSourcesOf(offer).length;
+export function seedreamReceipt(offer: ProposedImage, size: string, price: number | null, refCount?: number): Receipt | null {
+  const refs = refCount ?? (editSourcesOf(offer).length + (offer.character_ref_count ?? 0));
   if (offer.image_provider !== "modelark" || refs === 0 || price === null) return null;
   return {
     rows: [

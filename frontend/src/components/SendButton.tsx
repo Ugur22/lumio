@@ -6,7 +6,19 @@ const base =
   "relative grid flex-none place-items-center rounded-full transition-[background-color,color,box-shadow] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none";
 
 // One round button in one place: it sends, and while a reply is being written it stops that reply.
-export function SendButton({ disabled, ready, phone, onStop }: { disabled: boolean; ready: boolean; phone: boolean; onStop: () => void }) {
+export function SendButton({
+  disabled,
+  ready,
+  phone,
+  disabledReason,
+  onStop,
+}: {
+  disabled: boolean;
+  ready: boolean;
+  phone: boolean;
+  disabledReason?: string;
+  onStop: () => void;
+}) {
   const size = phone ? "size-10" : "size-8";
   if (disabled) {
     // Stopping is an ordinary choice, not an error, so it is not red. The turning ring says the reply is still coming.
@@ -26,9 +38,17 @@ export function SendButton({ disabled, ready, phone, onStop }: { disabled: boole
       type="submit"
       aria-label="Send"
       disabled={!ready}
-      className={cx(base, size, ready ? "bg-accent text-on-accent shadow-soft hover:shadow-lift" : "cursor-default bg-bubble text-muted/70")}
+      title={ready ? undefined : disabledReason}
+      // Flat desaturated stone circle with a lighter, AA-legible arrow so inactive state never relies on colour alone.
+      className={cx(
+        base,
+        size,
+        ready
+          ? "bg-accent text-on-accent shadow-soft hover:shadow-lift forced-colors:border forced-colors:border-[ButtonText]"
+          : "cursor-not-allowed bg-[var(--disabled)] text-[var(--on-disabled)] shadow-none forced-colors:border forced-colors:border-[GrayText] forced-colors:text-[GrayText]",
+      )}
     >
-      <SendIcon size={phone ? 18 : 16} strokeWidth={2.2} />
+      <SendIcon size={phone ? 18 : 16} strokeWidth={ready ? 2.2 : 1.75} />
     </PressButton>
   );
 }

@@ -9,7 +9,7 @@ from openai import OpenAIError
 
 import images
 import storage
-from app import auth, illustration, jobs, providers, runtime, scene, story
+from app import auth, characters, illustration, jobs, providers, runtime, scene, story
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
 from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaStats, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow
 
@@ -94,12 +94,20 @@ def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, br
 
 
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
-                 worker: illustration.Illustrator, offer: ProposedImage | None = None) -> Chat:
+                 worker: illustration.Illustrator, offer: ProposedImage | None = None, character_ids: list[str] | None = None) -> Chat:
     if isinstance(result, ImageData):
         sent_size = worker.profile.image_size if (worker.profile.image_provider == "modelark" or providers.is_venice(worker.profile)) else None
+        extra = {}
+        if offer:
+            extra = {
+                "scene": offer.scene,
+                "edit_of": offer.edit_of,
+                "edit_sources": offer.edit_sources,
+                "character_ids": offer.character_ids if character_ids is None else character_ids,
+                "created": utcnow(),
+            }
         result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(
-            update={"prompt": prompt, "model": worker.profile.image_model, "size": sent_size}
-            | ({"scene": offer.scene, "edit_of": offer.edit_of, "edit_sources": offer.edit_sources, "created": utcnow()} if offer else {})
+            update={"prompt": prompt, "model": worker.profile.image_model, "size": sent_size} | extra
         )
     budget = worker.profile.image_budget
     try:
@@ -158,7 +166,8 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         if sources:
             illustration.require_edits(profile)
         worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
-        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources).model_copy(
+        offer_chars = runtime.db.get_characters_by_ids(offer.character_ids, owner=user.id) if offer.character_ids else []
+        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=offer_chars).model_copy(
             update={"id": offer.id, "note": offer.note, "scene": offer.scene})
         if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
             raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
@@ -167,7 +176,17 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         changed = current != compat and current.model_copy(update={"sizes": []}) != compat
         if changed:
             runtime.db.replace_placeholder(lease, seq, image_id, current)
-        prices = {offer.size: offer.price} | {s.size: s.price for s in offer.sizes}
+        chosen_chars = (
+            runtime.db.get_characters_by_ids(body.character_ids, owner=user.id)
+            if body.character_ids is not None
+            else offer_chars
+        )
+        priced_offer = (
+            illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=chosen_chars)
+            if body.character_ids is not None and [c.id for c in chosen_chars] != offer.character_ids
+            else offer
+        )
+        prices = {priced_offer.size: priced_offer.price} | {s.size: s.price for s in priced_offer.sizes}
         size = body.size or offer.size
         if not changed and size not in prices:
             raise HTTPException(422, "This shape is not available for this picture. Choose another one.")
@@ -179,12 +198,12 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         if len(prompt) > offer.max_chars:
             raise HTTPException(422, f"{offer.model} takes at most {offer.max_chars:,} characters. Shorten the description.")
         worker.profile = profile.model_copy(update={"image_size": size})
-        result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested, edit_sources=sources)
+        result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested, edit_sources=sources, active_characters=chosen_chars)
         if result is None:
             raise HTTPException(409, illustration.BUDGET_REACHED)
         if isinstance(result, FailedImage) and not result.suggested_prompt:
             raise HTTPException(502, failure_text(result))
-        return store_result(lease, seq, image_id, result, prompt, worker, offer)
+        return store_result(lease, seq, image_id, result, prompt, worker, offer, character_ids=[c.id for c in chosen_chars])
 
 
 def write_description(profile: Profile, user: UserView, text: str) -> str | None:
@@ -231,7 +250,12 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
                 prompt, note = scene.own_words(chat, body.seq), OWN_WORDS
         if not prompt:
             raise HTTPException(422, "There is nothing to picture in this reply.")
-        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_sources=sources).model_copy(
+        if body.character_ids is not None:
+            selected_chars = runtime.db.get_characters_by_ids(body.character_ids, owner=user.id)
+        else:
+            pinned_chars = runtime.db.get_chat_characters(chat_id, owner=user.id)
+            selected_chars = characters.select_for_directive(prompt, pinned_chars, [], image_only=profile.image_only, is_edit=bool(sources))
+        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_sources=sources, chars=selected_chars).model_copy(
             update={"note": note, "scene": repeated.scene if repeated else True})
         return runtime.db.add_proposal(lease, body.seq, offer)
 

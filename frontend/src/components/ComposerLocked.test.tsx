@@ -26,8 +26,7 @@ describe("Composer while there is no provider", () => {
     expect(box().disabled).toBe(true);
     expect(box().placeholder).toBe("Add a provider to start chatting");
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Search the web" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Attach images" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Add to message" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("sends nothing from Enter, submit, setText or a file drop", () => {

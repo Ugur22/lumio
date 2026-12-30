@@ -13,6 +13,8 @@ CHAT_ROUTES = [
     ("GET", "/api/chats/{c}/visuals", None),
     ("PUT", "/api/chats/{c}/visuals", {"style": "stolen"}),
     ("PUT", "/api/chats/{c}/visuals/cast/{name}", {"appearance": "stolen"}),
+    ("GET", "/api/chats/{c}/characters", None),
+    ("PUT", "/api/chats/{c}/characters", {"character_ids": []}),
     ("POST", "/api/chats/{c}/images/{i}/retry", None),
     ("POST", "/api/chats/{c}/images/{i}/generate", {"price": None}),
     ("POST", "/api/chats/{c}/scene", {"seq": 1}),

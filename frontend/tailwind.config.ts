@@ -17,6 +17,8 @@ export default {
         surface: v("surface"),
         accent: v("accent"),
         "on-accent": v("on-accent"),
+        disabled: v("disabled"),
+        "on-disabled": v("on-disabled"),
         dialogue: v("dialogue"),
         "key-bg": v("key-bg"),
         "note-bg": v("note-bg"),

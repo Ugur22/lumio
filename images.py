@@ -6,7 +6,7 @@ import time
 import uuid
 from pathlib import Path
 
-from models import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, ImageData, ImageRef, Settings, VideoMediaType, VideoRef
+from models import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, CharacterImage, ImageData, ImageRef, Settings, VideoMediaType, VideoRef, utcnow
 
 log = logging.getLogger("dolphinllm")
 
@@ -102,7 +102,9 @@ def delete_chat_images(settings: Settings, chat_id: str) -> None:
 
 
 def prune(settings: Settings, now: float | None = None) -> int:
-    """Deletes images past the retention period and returns how many went."""
+    """Deletes chat images past the retention period and returns how many went. 0 disables automatic pruning."""
+    if settings.image_retention_days <= 0:
+        return 0
     cutoff = (now if now is not None else time.time()) - settings.image_retention_days * DAY
     removed = 0
     if not settings.images_dir.exists():
@@ -122,3 +124,55 @@ def prune(settings: Settings, now: float | None = None) -> int:
         except OSError:
             pass
     return removed
+
+
+def character_dir(settings: Settings, character_id: str) -> Path:
+    return settings.characters_dir / character_id
+
+
+def character_image_path(settings: Settings, character_id: str, ref: CharacterImage) -> Path:
+    return character_dir(settings, character_id) / f"{ref.id}.{IMAGE_EXTENSIONS[ref.media_type]}"
+
+
+def save_character_images(settings: Settings, character_id: str, uploads: list[ImageData]) -> list[CharacterImage]:
+    saved: list[CharacterImage] = []
+    for image in uploads:
+        ref = CharacterImage(id=uuid.uuid4().hex, media_type=image.media_type, created=utcnow())
+        path = character_image_path(settings, character_id, ref)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(image.data))
+        saved.append(ref)
+    return saved
+
+
+def copy_chat_image_to_character(settings: Settings, chat_id: str, source: ImageRef, character_id: str) -> CharacterImage | None:
+    src = image_path(settings, chat_id, source)
+    if not src.is_file():
+        return None
+    ref = CharacterImage(id=uuid.uuid4().hex, media_type=source.media_type, created=utcnow())
+    dst = character_image_path(settings, character_id, ref)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    return ref
+
+
+def character_image_data_url(settings: Settings, character_id: str, ref: CharacterImage) -> str | None:
+    path = character_image_path(settings, character_id, ref)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    return f"data:{ref.media_type};base64,{base64.b64encode(raw).decode()}"
+
+
+def delete_character_images(settings: Settings, character_id: str, refs: list[CharacterImage]) -> None:
+    for ref in refs:
+        character_image_path(settings, character_id, ref).unlink(missing_ok=True)
+    try:
+        character_dir(settings, character_id).rmdir()
+    except OSError:
+        pass
+
+
+def delete_character_dir(settings: Settings, character_id: str) -> None:
+    shutil.rmtree(character_dir(settings, character_id), ignore_errors=True)

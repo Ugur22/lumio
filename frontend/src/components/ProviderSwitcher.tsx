@@ -221,7 +221,7 @@ export function ProviderSwitcher({ chatId, pendingModel, onPendingModel, onManag
         disabled={disabled}
         title={buttonTitle}
         aria-label={`Provider and model: ${profileLabel(active)}, ${ariaDetail}`}
-        className={`group inline-flex h-8 min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full px-2.5 text-[13px] text-muted transition-colors hover:bg-bubble hover:text-text data-[open]:bg-bubble data-[open]:text-text disabled:opacity-60 ${focusRing}`}
+        className={`group inline-flex h-8 min-w-0 max-w-[min(16rem,100%)] items-center gap-1.5 rounded-full px-2.5 text-[13px] text-muted transition-colors hover:bg-bubble hover:text-text data-[open]:bg-bubble data-[open]:text-text disabled:opacity-60 ${focusRing}`}
       >
         {active.image_only && <ImageIcon size={14} className="flex-none opacity-75" />}
         {active.video_only && <VideoIcon size={14} className="flex-none opacity-75" />}

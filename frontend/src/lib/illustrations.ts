@@ -1,4 +1,4 @@
-import type { Brainstorm, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
+import type { Brainstorm, Character, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
 import { MODELARK_MODEL } from "./providers";
 
 // Splits a reply into text, stored illustrations/videos and pending placeholders.
@@ -165,10 +165,54 @@ export function copyText(content: string): string {
 export const formatUsd = (usd: number) =>
   usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 
+const MODELARK_REF_FEE_USD = 0.008;
+const MAX_MODELARK_REFS = 10;
+
 // The offer at the size the user picked, with the price of that size.
 export function withSize(offer: ProposedImage, picked: string | undefined): ProposedImage {
   const choice = offer.sizes.find((s) => s.size === picked);
   return choice ? { ...offer, ...choice } : offer;
+}
+
+// Recomputes reference count & ModelArk price when the user toggles character references on a price card.
+export function withOfferCharacters(
+  offer: ProposedImage,
+  pickedSize: string | undefined,
+  pickedCharacterIds: string[] | undefined,
+  library: Character[] | undefined,
+): { size: string; price: number | null; characterIds: string[]; totalRefs: number } {
+  const sized = withSize(offer, pickedSize);
+  const editCount = editSourcesOf(offer).length;
+  const origCharRefs = offer.character_ref_count ?? 0;
+  const origCharIds = offer.character_ids ?? [];
+  if (pickedCharacterIds === undefined) {
+    return {
+      size: sized.size,
+      price: sized.price,
+      characterIds: origCharIds,
+      totalRefs: editCount + origCharRefs,
+    };
+  }
+  const byId = new Map((library ?? []).map((c) => [c.id, c]));
+  const room = Math.max(MAX_MODELARK_REFS - editCount, 0);
+  const nextCharRefs =
+    offer.image_provider === "modelark"
+      ? Math.min(
+          pickedCharacterIds.reduce((sum, id) => sum + (byId.get(id)?.images.length ?? 0), 0),
+          room,
+        )
+      : 0;
+  const deltaRefs = nextCharRefs - origCharRefs;
+  const adjustedPrice =
+    offer.image_provider === "modelark" && sized.price !== null
+      ? Math.round((sized.price + deltaRefs * MODELARK_REF_FEE_USD) * 10000) / 10000
+      : sized.price;
+  return {
+    size: sized.size,
+    price: adjustedPrice,
+    characterIds: pickedCharacterIds,
+    totalRefs: editCount + nextCharRefs,
+  };
 }
 
 export function totalPrice(offers: ProposedImage[]): number | null {

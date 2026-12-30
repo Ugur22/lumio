@@ -16,6 +16,7 @@ function img(overrides: Partial<ImageRef> & Pick<ImageRef, "id">): ImageRef {
     scene: false,
     edit_of: null,
     edit_sources: [],
+    character_ids: [],
     created: null,
     ...overrides,
   };

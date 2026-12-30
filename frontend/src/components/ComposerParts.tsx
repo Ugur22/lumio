@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { MAX_IMAGES, type Attachment } from "../lib/images";
 import { clipLimitsLabel, DEFAULT_CLIP_LIMITS, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 import { bannerText, trialBanner, TRIAL_ENDED } from "../lib/trial";
-import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, VideoIcon } from "./icons";
+import { CloseIcon, GlobeIcon, PaperclipIcon, BrushIcon, UsersIcon, VideoIcon } from "./icons";
 import { BottomSheet, Button } from "./ui";
 
 export const toolBase =
@@ -309,15 +309,18 @@ interface SheetProps {
   canVideo?: boolean;
   canAttachVideo?: boolean;
   videoLimits?: ReferenceClipLimits;
+  canCharacters?: boolean;
+  activeCharactersCount?: number;
   // Closes the sheet and opens the picker; only called when the provider reads images.
   onAttach: () => void;
   onAttachVideo?: () => void;
+  onCharacters?: () => void;
   onWeb: () => void;
   onIllustrate: () => void;
   onVideo?: () => void;
 }
 
-export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, onAttach, onAttachVideo, onWeb, onIllustrate, onVideo }: SheetProps) {
+export function AddSheet({ open, onClose, vision, providerName, unsupported, web, illustrate, canIllustrate, video = false, canVideo = false, canAttachVideo = false, videoLimits = DEFAULT_CLIP_LIMITS, canCharacters = false, activeCharactersCount = 0, onAttach, onAttachVideo, onCharacters, onWeb, onIllustrate, onVideo }: SheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Add to message" eyebrow>
       <ul className="flex flex-col">
@@ -354,6 +357,17 @@ export function AddSheet({ open, onClose, vision, providerName, unsupported, web
               <BrushIcon width={24} height={24} className="flex-none text-muted" />
               <SheetText title="Illustrate the reply" hint="Adds pictures until you turn it off." />
               <span aria-hidden="true" className={sw} />
+            </button>
+          </li>
+        )}
+        {canCharacters && onCharacters && (
+          <li>
+            <button type="button" onClick={onCharacters} className={sheetRow}>
+              <UsersIcon width={24} height={24} className="flex-none text-muted" />
+              <SheetText
+                title={activeCharactersCount > 0 ? `Characters (${activeCharactersCount} active)` : "Characters"}
+                hint="Pin saved characters to this chat or pick for this message."
+              />
             </button>
           </li>
         )}
