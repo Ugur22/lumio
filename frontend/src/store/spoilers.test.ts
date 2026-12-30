@@ -62,6 +62,8 @@ function chatWith(messages: Message[]): Chat {
     profile_id: null,
     last_usage: null,
     pinned: false,
+    archived: false,
+    archived_at: null,
   };
 }
 

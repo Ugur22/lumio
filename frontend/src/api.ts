@@ -220,12 +220,16 @@ export const api = {
   changePassword: (body: PasswordChange) =>
     request<void>("/auth/password", { method: "POST", body: JSON.stringify(body) }),
   listChats: () => request<ChatSummary[]>("/chats"),
+  listArchivedChats: (): Promise<ChatSummary[]> =>
+    request<unknown>("/chats?archived=true").then((v) => (Array.isArray(v) ? (v as ChatSummary[]) : [])),
   createChat: () => request<Chat>("/chats", { method: "POST" }),
   getChat: (id: string) => request<Chat>(`/chats/${id}`),
   renameChat: (id: string, title: string) =>
     request<Chat>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   pinChat: (id: string, pinned: boolean) =>
     request<Chat>(`/chats/${id}/pin`, { method: "PUT", body: JSON.stringify({ pinned }) }),
+  archiveChat: (id: string, archived: boolean) =>
+    request<Chat>(`/chats/${id}/archive`, { method: "PUT", body: JSON.stringify({ archived }) }),
   deleteChat: (id: string) => request<void>(`/chats/${id}`, { method: "DELETE" }),
   sendMessage: streamMessage,
   cancelReply: (id: string) => request<void>(`/chats/${id}/messages/cancel`, { method: "POST" }),

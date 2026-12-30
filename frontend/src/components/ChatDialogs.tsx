@@ -6,6 +6,7 @@ import { MediaGalleryPanel } from "./MediaGalleryPanel";
 import { MediaLightbox } from "./MediaLightbox";
 import { ProvidersDialog } from "./ProvidersDialog";
 import { SaveCharacterModal, type SaveCharacterSource } from "./SaveCharacterModal";
+import { SettingsDialog } from "./SettingsDialog";
 import { ShotsDialog } from "./ShotsDialog";
 import { StoryDialog, type StoryTab } from "./StoryDialog";
 import { ConfirmDialog, PromptDialog } from "./ui";
@@ -29,6 +30,11 @@ interface Props {
   onCloseSaveCharacter?: () => void;
   settingsOpen: boolean;
   onCloseSettings: () => void;
+  appSettingsOpen: boolean;
+  onCloseAppSettings: () => void;
+  onOpenArchivedChat: (id: string) => void;
+  onRestoreChat: (chat: ChatSummary) => void;
+  onDeleteArchivedChat: (chat: ChatSummary) => void;
   renaming: ChatSummary | null;
   onRenameSubmit: (id: string, title: string) => void;
   onCancelRename: () => void;
@@ -58,6 +64,11 @@ export function ChatDialogs({
   onCloseSaveCharacter,
   settingsOpen,
   onCloseSettings,
+  appSettingsOpen,
+  onCloseAppSettings,
+  onOpenArchivedChat,
+  onRestoreChat,
+  onDeleteArchivedChat,
   renaming,
   onRenameSubmit,
   onCancelRename,
@@ -94,6 +105,13 @@ export function ChatDialogs({
       {onCloseSaveCharacter && <SaveCharacterModal source={savingCharacter} onClose={onCloseSaveCharacter} />}
       <ShotsDialog />
       <ProvidersDialog open={settingsOpen} onClose={onCloseSettings} />
+      <SettingsDialog
+        open={appSettingsOpen}
+        onClose={onCloseAppSettings}
+        onOpenChat={onOpenArchivedChat}
+        onRestoreChat={onRestoreChat}
+        onDeleteChat={onDeleteArchivedChat}
+      />
       <PromptDialog
         open={renaming !== null}
         title="Rename chat"

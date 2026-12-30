@@ -195,6 +195,19 @@
         "title": "AcceptVideo",
         "type": "object"
       },
+      "ArchiveChat": {
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "archived"
+        ],
+        "title": "ArchiveChat",
+        "type": "object"
+      },
       "BehaviorUpdate": {
         "properties": {
           "frequency_penalty": {
@@ -687,6 +700,23 @@
       },
       "Chat": {
         "properties": {
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
           "bible": {
             "default": "",
             "title": "Bible",
@@ -858,7 +888,9 @@
           "profile_id",
           "model",
           "context_window",
-          "pinned"
+          "pinned",
+          "archived",
+          "archived_at"
         ],
         "title": "Chat",
         "type": "object"
@@ -912,6 +944,23 @@
       },
       "ChatSummary": {
         "properties": {
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -940,7 +989,9 @@
           "title",
           "updated",
           "message_count",
-          "pinned"
+          "pinned",
+          "archived",
+          "archived_at"
         ],
         "title": "ChatSummary",
         "type": "object"
@@ -4957,6 +5008,18 @@
     "/api/chats": {
       "get": {
         "operationId": "list_chats_api_chats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4971,6 +5034,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Chats"
@@ -5109,6 +5182,56 @@
           }
         },
         "summary": "Rename Chat"
+      }
+    },
+    "/api/chats/{chat_id}/archive": {
+      "put": {
+        "operationId": "archive_chat_api_chats__chat_id__archive_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveChat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Chat"
       }
     },
     "/api/chats/{chat_id}/behavior": {

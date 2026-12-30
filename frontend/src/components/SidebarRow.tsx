@@ -4,7 +4,7 @@ import { useNotifications } from "../store/notifications";
 import { useProposals } from "../store/proposals";
 import { isActiveStream, useStream } from "../store/stream";
 import type { ChatSummary } from "../types";
-import { ChatIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, TrashIcon } from "./icons";
+import { ArchiveIcon, ChatIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, TrashIcon } from "./icons";
 import { Button, PressButton, focusRing } from "./ui";
 
 export interface SidebarRowProps {
@@ -13,6 +13,7 @@ export interface SidebarRowProps {
   onOpen: (id: string) => void;
   onPin?: (chat: ChatSummary) => void;
   onRename: (chat: ChatSummary) => void;
+  onArchive?: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
   touch: boolean;
   onMore: (chat: ChatSummary) => void;
@@ -20,7 +21,7 @@ export interface SidebarRowProps {
 
 const iconBtn = `grid size-[26px] flex-none place-items-center rounded-md text-muted transition-colors duration-150 hover:bg-bubble ${focusRing}`;
 
-export function SidebarRow({ chat, active, onOpen, onPin, onRename, onDelete, touch, onMore }: SidebarRowProps) {
+export function SidebarRow({ chat, active, onOpen, onPin, onRename, onArchive, onDelete, touch, onMore }: SidebarRowProps) {
   const streaming = useStream((s) => isActiveStream(s.streams[chat.id]));
   const proposing = useProposals((s) => Boolean(s.busy[chat.id]));
   const ready = useNotifications((s) => Boolean(s.unread[chat.id]));
@@ -141,6 +142,18 @@ export function SidebarRow({ chat, active, onOpen, onPin, onRename, onDelete, to
                     Rename
                   </button>
                 </MenuItem>
+                {onArchive && (
+                  <MenuItem>
+                    <button
+                      type="button"
+                      onClick={() => onArchive(chat)}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-text data-[focus]:bg-bubble"
+                    >
+                      <ArchiveIcon size={14} className="text-muted" />
+                      Archive
+                    </button>
+                  </MenuItem>
+                )}
                 <div className="my-1 border-t border-border/70" />
                 <MenuItem>
                   <button

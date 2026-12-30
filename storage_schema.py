@@ -28,7 +28,8 @@ _SCHEMA = [
         context_window INTEGER,
         settings_rev INTEGER NOT NULL DEFAULT 0,
         owner TEXT,
-        pinned_at TEXT
+        pinned_at TEXT,
+        archived_at TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS messages (
         chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,

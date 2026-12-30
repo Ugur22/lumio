@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUp,
   ArrowUpDown,
   BookOpen,
@@ -37,6 +39,7 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Settings,
   Sparkles,
   Sun,
   Ticket,
@@ -95,6 +98,9 @@ export const PencilIcon = lucide(Pencil);
 export const LockIcon = lucide(Lock);
 export const PinIcon = lucide(Pin);
 export const PinOffIcon = lucide(PinOff);
+export const ArchiveIcon = lucide(Archive);
+export const ArchiveRestoreIcon = lucide(ArchiveRestore);
+export const SettingsIcon = lucide(Settings);
 export const TrashIcon = lucide(Trash2);
 export const PlugIcon = lucide(Plug);
 export const RefreshIcon = lucide(RefreshCw);

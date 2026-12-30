@@ -1,5 +1,6 @@
 import { animated } from "@react-spring/web";
 import { useMemo, useRef, useState } from "react";
+import { ArchivedChatBar, ArchiveToast } from "./components/ArchivedChatBar";
 import { ChatDialogs } from "./components/ChatDialogs";
 import { ChatHeader } from "./components/ChatHeader";
 import { ChatMediaContext } from "./components/ChatMediaContext";
@@ -14,6 +15,7 @@ import { Sidebar } from "./components/Sidebar";
 import type { StoryTab } from "./components/StoryDialog";
 import { useChat, useChatContext, useChatList, useCreateChat, useDeleteChat, usePinChat, useRenameChat, useSetChatModel } from "./hooks/useChats";
 import { useAppChrome } from "./hooks/useAppChrome";
+import { useArchiveActions } from "./hooks/useArchiveActions";
 import { useCharacterWorkspace } from "./hooks/useCharacterWorkspace";
 import { useChatMediaViewer } from "./hooks/useChatMediaViewer";
 import { useDockSpring } from "./hooks/useDockSpring";
@@ -60,6 +62,7 @@ export function App() {
   const illustrationToggle = useIllustrateToggle();
   const videoToggle = useVideoToggle();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appSettingsOpen, setAppSettingsOpen] = useState(false);
   const [story, setStory] = useState<{ open: boolean; tab: StoryTab }>({ open: false, tab: "bible" });
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
   const [deleting, setDeleting] = useState<ChatSummary | null>(null);
@@ -69,8 +72,9 @@ export function App() {
 
   const pendingHere = useStream((s) => Boolean(s.streams[streamKey]?.pending));
   const sending = useStream((s) => isActiveStream(s.streams[streamKey]));
+  const isArchived = Boolean(currentId && chat.data?.archived);
   // One Composer instance serves both layouts, so a draft survives the move to the bottom.
-  const blank = !pendingHere && (currentId === null || (chat.isSuccess && chat.data.messages.length === 0));
+  const blank = !isArchived && !pendingHere && (currentId === null || (chat.isSuccess && chat.data.messages.length === 0));
 
   // On a phone the keyboard would cover a centred input, so focusing it docks the layout early.
   const phone = useMediaQuery("(max-width: 720px)");
@@ -127,6 +131,7 @@ export function App() {
     setMenuOpen(false);
     if (id === null) composer.current?.focus();
   };
+  const archive = useArchiveActions(currentId, () => select(null));
 
   function onSend(
     content: string,
@@ -180,14 +185,8 @@ export function App() {
     );
   }
 
-  function openStory() {
-    openPanel(() => setStory({ open: true, tab: "bible" }));
-  }
-
-  function openVisuals() {
-    setMenuOpen(false);
-    openPanel(() => setVisualsOpen(true));
-  }
+  function openStory() { openPanel(() => setStory({ open: true, tab: "bible" })); }
+  function openVisuals() { setMenuOpen(false); openPanel(() => setVisualsOpen(true)); }
 
   function openPanel(open: () => void) {
     if (currentId) return open();
@@ -213,9 +212,7 @@ export function App() {
     });
   }
 
-  const title = currentId
-    ? (chat.data?.title ?? chats.find((c) => c.id === currentId)?.title ?? "")
-    : "New chat";
+  const title = currentId ? (chat.data?.title ?? chats.find((c) => c.id === currentId)?.title ?? "") : "New chat";
   const loadError = list.error ?? chat.error ?? create.error;
 
   const { scrim, mainStyle } = useDrawerMotion(menuOpen, phone);
@@ -231,12 +228,15 @@ export function App() {
         onOpen={select}
         onPin={(c) => pin.mutate({ id: c.id, pinned: !c.pinned })}
         onRename={setRenaming}
+        onArchive={archive.archiveChat}
         onDelete={setDeleting}
         onToggleTheme={toggle}
         onOpenChange={setMenuOpen}
         onVisuals={managed || locked ? undefined : openVisuals}
         onCharacters={managed || locked ? undefined : () => { setMenuOpen(false); charWs.openCharacters(); }}
         onOpenSettings={() => { setMenuOpen(false); setSettingsOpen(true); }}
+        onOpenAppSettings={() => { setMenuOpen(false); setAppSettingsOpen(true); }}
+        archivedCount={archive.archivedCount}
       />
       <ChatDialogs
         currentId={currentId}
@@ -256,6 +256,11 @@ export function App() {
         onCloseSaveCharacter={charWs.closeSaveCharacter}
         settingsOpen={settingsOpen}
         onCloseSettings={() => setSettingsOpen(false)}
+        appSettingsOpen={appSettingsOpen}
+        onCloseAppSettings={() => setAppSettingsOpen(false)}
+        onOpenArchivedChat={select}
+        onRestoreChat={(c) => archive.restoreChat(c.id)}
+        onDeleteArchivedChat={setDeleting}
         renaming={renaming}
         onRenameSubmit={(id, nextTitle) => rename.mutate({ id, title: nextTitle })}
         onCancelRename={() => setRenaming(null)}
@@ -272,6 +277,7 @@ export function App() {
       >
         <ChatHeader
           title={title}
+          archived={isArchived}
           unreadCount={unreadCount}
           mediaCount={media.items.length}
           galleryOpen={media.galleryOpen}
@@ -283,12 +289,7 @@ export function App() {
           onOpenVisuals={openVisuals}
         />
         <FlashNotice onAddProvider={() => setSettingsOpen(true)} />
-        <ReadyToast
-          onOpen={(id) => {
-            pinChatToBottom(id);
-            select(id);
-          }}
-        />
+        <ReadyToast onOpen={(id) => { pinChatToBottom(id); select(id); }} />
         {loadError && (
           <div role="alert" className="px-5 py-2 text-warn-bar">
             Failed: {loadError.message}
@@ -321,6 +322,9 @@ export function App() {
             onAttach={() => composer.current?.openPicker()}
           />
         )}
+        {isArchived && chat.data ? (
+          <ArchivedChatBar chat={chat.data} pending={archive.isPending} onRestore={archive.restoreChat} onDelete={setDeleting} />
+        ) : (
         <animated.div ref={dock} style={dockStyle} className="relative z-[8]" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onTouchStart={dragStart} onTouchMove={dragScroll}>
           <Composer
             ref={composer}
@@ -360,6 +364,8 @@ export function App() {
             onSend={onSend}
           />
         </animated.div>
+        )}
+        <ArchiveToast notice={archive.notice} onUndo={archive.undoArchive} onDismiss={archive.dismissNotice} />
         {(centered || fading) && !locked && !mediaOnly && (
           <Starters
             ref={tiles}
