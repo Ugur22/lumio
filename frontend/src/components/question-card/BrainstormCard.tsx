@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { imageUrl } from "../../api";
 import { useBrainstormSend } from "../../hooks/useBrainstormSend";
 import { cardStage, cardView, shownSteps, type SentAnswer } from "../../lib/brainstorm";
 import { aspectOf, editSourcesOf, withSize, type BrainstormResult } from "../../lib/illustrations";
@@ -99,7 +100,10 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
         )}
         {view === "making" && offer && (
           <Loading title={offer.edit_of ? "Changing your picture" : "Making your picture"} detail="Your description is saved" onStatus={setStatus}>
-            <PictureFrame ratio={ratio ?? aspectOf(withSize(offer, picked).size)} />
+            <PictureFrame
+              ratio={ratio ?? aspectOf(withSize(offer, picked).size)}
+              sourceUrl={editSourcesOf(offer)[0] ? imageUrl(chatId, editSourcesOf(offer)[0]!) : undefined}
+            />
           </Loading>
         )}
         {view === "done" && result?.kind === "image" && (
