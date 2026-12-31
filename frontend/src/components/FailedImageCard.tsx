@@ -4,6 +4,7 @@ import { api } from "../api";
 import { chatKey, visualsKey } from "../hooks/useChats";
 import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { veilNewGeneratedMedia } from "../store/spoilers";
+import { takesReferences } from "../lib/providers";
 import type { Chat, FailedImage } from "../types";
 import { ImageIcon } from "./icons";
 import { Button, ConfirmDialog } from "./ui";
@@ -34,7 +35,7 @@ export function FailedImageCard({ chatId, failure, bare = false }: { chatId: str
       <figcaption className="flex items-center gap-2 font-medium">
         <ImageIcon width={18} height={18} /> Illustration failed {failure.status && `(${failure.status})`}
       </figcaption>
-      <p>{failure.detail} {failure.status === 402 && failure.image_provider !== "modelark" && (
+      <p>{failure.detail} {failure.status === 402 && !takesReferences(failure.image_provider) && (
         <a className="text-accent underline" href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">Manage credits</a>
       )}</p>
       {failure.credits_refunded != null && (
@@ -46,7 +47,7 @@ export function FailedImageCard({ chatId, failure, bare = false }: { chatId: str
         {failure.suggested_prompt && (
           <Button variant="secondary" disabled={busy} loading={retry.isPending} onClick={() => retry.mutate()}>Retry with suggestion</Button>
         )}
-        {failure.recommended_model && profile && profile.image_provider !== "modelark" && profile.image_model !== failure.recommended_model && (
+        {failure.recommended_model && profile && !takesReferences(profile.image_provider) && profile.image_model !== failure.recommended_model && (
           <Button variant="link" disabled={busy} onClick={() => setConfirm(true)}>Switch model to {failure.recommended_model}</Button>
         )}
       </div>

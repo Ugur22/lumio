@@ -1,5 +1,6 @@
 import { Radio, RadioGroup } from "@headlessui/react";
 import { formatUsd } from "../lib/illustrations";
+import { parseBeatapiSize } from "../lib/seedream";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage, VideoRatio } from "../types";
 
@@ -45,6 +46,13 @@ const SHAPES: Record<string, Shape> = {
   "1024x1792": PHONE,
   auto: { name: "Auto", ratio: "Any", use: "The image model chooses the shape" },
 };
+// The shapes of BeatAPI pictures, which are ordered as a resolution and a ratio instead of pixels.
+const RATIO_SHAPES: Record<string, Shape> = {
+  "21:9": CINEMA, "16:9": WIDE, "3:2": PHOTO, "1:1": SQUARE, "2:3": PORTRAIT, "9:16": PHONE,
+  "4:3": { name: "Classic", ratio: "4:3", use: "Classic TV or tablet screen" },
+  "3:4": { name: "Vertical", ratio: "3:4", use: "Tall frame for portraits and social feeds" },
+  auto: { name: "Auto", ratio: "Any", use: "May follow your reference pictures; without them it is square" },
+};
 const shapeOf = (size: string): Shape => SHAPES[size] ?? { name: size, ratio: "", use: "" };
 
 const AREA = 1000;
@@ -77,8 +85,64 @@ function Preview({ spec, isPhone, dashed = false }: { spec: string; isPhone: boo
   );
 }
 
-export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; size: string; disabled: boolean }) {
-  if (offer.sizes.length < 2) return null;
+interface PickerProps {
+  offer: ProposedImage;
+  size: string;
+  disabled: boolean;
+}
+
+const pickSize = (offer: ProposedImage, size: string) => useProposals.setState((s) => ({ sizes: { ...s.sizes, [offer.id]: size } }));
+
+const DETAIL_CLASS =
+  "cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60";
+
+function BeatapiPicker({ offer, size, disabled }: PickerProps) {
+  const current = parseBeatapiSize(size) ?? { resolution: "", ratio: "" };
+  const parsed = offer.sizes.flatMap((s) => {
+    const parts = parseBeatapiSize(s.size);
+    return parts ? [{ ...parts, price: s.price }] : [];
+  });
+  const resolutions = parsed.filter((s) => s.ratio === current.ratio);
+  const ratios = parsed.filter((s) => s.resolution === current.resolution);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p aria-hidden="true" className="text-[13px] font-medium">Shape</p>
+        <div role="group" aria-label="Resolution" className="inline-flex flex-wrap rounded-lg border border-border bg-bg p-0.5 text-xs">
+          {resolutions.map((s) => (
+            <button key={s.resolution} type="button" disabled={disabled} aria-pressed={s.resolution === current.resolution} className={DETAIL_CLASS}
+              onClick={() => pickSize(offer, `${s.resolution} ${current.ratio}`)}>
+              {s.resolution}{s.price !== null ? ` · ${formatUsd(s.price)}` : ""}
+            </button>
+          ))}
+        </div>
+      </div>
+      <RadioGroup aria-label="Shape" value={current.ratio} disabled={disabled} className="flex flex-wrap gap-1.5"
+        onChange={(ratio: string) => pickSize(offer, `${current.resolution} ${ratio}`)}>
+        {ratios.map(({ ratio }) => {
+          const shape = RATIO_SHAPES[ratio] ?? { name: ratio, ratio, use: "" };
+          return (
+            <Radio key={ratio} value={ratio} aria-label={`${shape.name} ${shape.ratio}`} className={TILE_CLASS}>
+              <span className="text-muted group-data-[checked]:text-accent">
+                <Preview spec={ratio} isPhone={shape.name === "Phone"} dashed={ratio === "auto"} />
+              </span>
+              <span className="mt-1 font-medium group-data-[checked]:font-semibold">{shape.name}</span>
+              <span className="text-xs text-muted">{shape.ratio}</span>
+            </Radio>
+          );
+        })}
+      </RadioGroup>
+      <p className="text-[13px] text-muted">{RATIO_SHAPES[current.ratio]?.use}</p>
+    </div>
+  );
+}
+
+export function RatioPicker(props: PickerProps) {
+  if (props.offer.sizes.length < 2) return null;
+  return props.offer.image_provider === "beatapi" ? <BeatapiPicker {...props} /> : <PixelPicker {...props} />;
+}
+
+function PixelPicker({ offer, size, disabled }: PickerProps) {
   const standard = offer.sizes.filter((s) => !shapeOf(s.size).hd);
   const hd = offer.sizes.filter((s) => shapeOf(s.size).hd);
   const hasDetailToggle = standard.length > 0 && hd.length > 0;
@@ -86,8 +150,7 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
   const isHd = hasDetailToggle && Boolean(current.hd);
   const visible = hasDetailToggle ? (isHd ? hd : standard) : offer.sizes;
 
-  const pick = (nextSize: string) =>
-    useProposals.setState((s) => ({ sizes: { ...s.sizes, [offer.id]: nextSize } }));
+  const pick = (nextSize: string) => pickSize(offer, nextSize);
 
   const switchDetail = (wantHd: boolean) => {
     if (wantHd === isHd) return;
@@ -110,7 +173,7 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
               disabled={disabled}
               aria-pressed={!isHd}
               onClick={() => switchDetail(false)}
-              className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60"
+              className={DETAIL_CLASS}
             >
               Standard{stdPrice !== null ? ` · ${formatUsd(stdPrice)}` : ""}
             </button>
@@ -119,7 +182,7 @@ export function RatioPicker({ offer, size, disabled }: { offer: ProposedImage; s
               disabled={disabled}
               aria-pressed={isHd}
               onClick={() => switchDetail(true)}
-              className="cursor-pointer rounded-md px-2.5 py-1 font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60"
+              className={DETAIL_CLASS}
             >
               HD 2K{hdPrice !== null ? ` · ${formatUsd(hdPrice)}` : ""}
             </button>

@@ -205,7 +205,7 @@ describe("ProposedImageCard with character references", () => {
       size: "1536x1536",
       price: 0.028,
       suggested: false,
-      edit_of: null,
+      reference_fee: null, edit_of: null,
       edit_sources: [],
       character_ids: [mira.id],
       character_names: ["Mira"],

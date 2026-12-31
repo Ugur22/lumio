@@ -3,8 +3,9 @@ import { characterImageUrl, imageUrl } from "../api";
 import { useCharacters } from "../hooks/useCharacters";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
-import { aspectOf, editSourcesOf, imageModelName, priceLabel, totalPrice, withOfferCharacters } from "../lib/illustrations";
-import { MODELARK_REF_FEE, seedreamReceipt } from "../lib/receipts";
+import { aspectOf, editSourcesOf, imageModelName, priceLabel, referenceFee, totalPrice, withOfferCharacters } from "../lib/illustrations";
+import { takesReferences } from "../lib/providers";
+import { seedreamReceipt } from "../lib/receipts";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
 import { IllustratingBox } from "./IllustratingBox";
@@ -21,7 +22,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
   const offerCharIds = offer.character_ids ?? [];
   const offerCharNames = offer.character_names ?? [];
   const { data: library } = useCharacters(offerCharIds.length > 0);
-  const canChainAfter = seq !== undefined && offer.image_provider === "modelark" && sources.length === 0;
+  const canChainAfter = seq !== undefined && takesReferences(offer.image_provider) && sources.length === 0;
   const [chainAfter, setChainAfter] = useState(false);
   const [afterPrompt, setAfterPrompt] = useState("");
   const [autoRunAfter, setAutoRunAfter] = useState(true);
@@ -44,7 +45,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
         : "Illustration ready to generate";
 
   const receipt = seedreamReceipt(offer, size, price, totalRefs);
-  const pairPrice = price === null ? null : Math.round((price * 2 + MODELARK_REF_FEE) * 10000) / 10000;
+  const pairPrice = price === null ? null : Math.round((price * 2 + referenceFee(offer)) * 10000) / 10000;
   const pill = `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-text aria-pressed:bg-surface aria-pressed:text-accent aria-pressed:shadow-soft disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`;
 
   return (
@@ -81,14 +82,14 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
                     <UserIcon width={12} height={12} />
                   )}
                   <span>{name}</span>
-                  {char && offer.image_provider === "modelark" && (
+                  {char && takesReferences(offer.image_provider) && (
                     <span className="text-[11px] opacity-75">({char.images.length})</span>
                   )}
                 </button>
               );
             })}
           </div>
-          {offer.image_provider === "modelark" && characterIds.length > 0 && (
+          {takesReferences(offer.image_provider) && characterIds.length > 0 && (
             <p className="text-[11px] text-muted">
               Reference photos and an automatic likeness lock are prepended when generating—just describe the framing, pose, lighting, and setting.
             </p>

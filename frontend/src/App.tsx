@@ -32,7 +32,7 @@ import { useVisuals } from "./hooks/useVisuals";
 import { useVisualViewport } from "./hooks/useVisualViewport";
 import type { Attachment } from "./lib/images";
 import type { VideoAttachment } from "./lib/videoUploads";
-import { canTranscribe, effectiveProfile } from "./lib/providers";
+import { canTranscribe, effectiveProfile, takesReferences } from "./lib/providers";
 import { effectiveVideoProvider, isVideoEnabled, supportsVideoReferences } from "./lib/videos";
 import { referenceClipLimits } from "./lib/videoUploads";
 import { pinChatToBottom } from "./lib/scrollMemory";
@@ -358,7 +358,7 @@ export function App() {
             pinnedCharacterIds={charWs.pinnedIds}
             onTogglePinCharacter={charWs.togglePin}
             onManageCharacters={charWs.openCharacters}
-            locksFace={activeProfile?.image_provider === "modelark"}
+            locksFace={takesReferences(activeProfile?.image_provider)}
             trial={trial}
             onAddProvider={() => setSettingsOpen(true)}
             providerName={activeProfile?.name ?? null}

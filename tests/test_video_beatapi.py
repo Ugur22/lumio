@@ -14,7 +14,7 @@ from test_video_references import upload
 import images
 import profile_store
 import secret_store
-from app import providers, routes_visuals, runtime, video, video_beatapi
+from app import beatapi, providers, routes_visuals, runtime, video, video_beatapi
 from models import HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, LOCAL_USER, WAN3_MODEL, ImageData, Message, UserView
 
 API = video_beatapi.BEATAPI_URL
@@ -373,7 +373,7 @@ def test_a_lost_creation_reply_is_repeated_with_the_same_idempotency_key(beat, m
         return send(url, **kw)
 
     monkeypatch.setattr(httpx2, "post", flaky_post)
-    monkeypatch.setattr(video_beatapi, "CREATE_RETRY_WAIT", 0.0)
+    monkeypatch.setattr(beatapi, "CREATE_RETRY_WAIT", 0.0)
     task_id = video_beatapi.create_task(KEY, HAPPYWAN_MODEL, "HappyWan", "a cat", "480p", "16:9", 5, True, video.VideoError)
 
     assert task_id == "task-1"

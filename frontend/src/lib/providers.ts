@@ -1,5 +1,9 @@
 import type { KeyStore, NewProfileBody, Profile, ProfileList, VideoProvider } from "../types";
-import { HAPPYWAN_MODEL, SEEDANCE_FLASH_MODEL } from "./videos";
+import { DEFAULT_BEATAPI_IMAGE_MODEL, DEFAULT_BEATAPI_SIZE } from "./seedream";
+import { HAPPYWAN_MODEL, SEEDANCE_FLASH_MODEL, effectiveVideoProvider } from "./videos";
+
+export type ImageProvider = Profile["image_provider"];
+export type DirectImageProvider = Exclude<ImageProvider, "profile">;
 
 export interface Preset {
   id: string;
@@ -12,6 +16,7 @@ export interface Preset {
   // Default image-generation model, if the provider has one.
   imageModel?: string;
   imageOnly?: boolean;
+  imageProvider?: DirectImageProvider;
   videoOnly?: boolean;
   videoProvider?: Exclude<VideoProvider, "none">;
   name?: string;
@@ -34,6 +39,7 @@ export const PRESETS: Preset[] = [
   { id: "seedance", label: "Seedance 2.6 (videos only)", name: "Seedance 2.6", baseUrl: "https://ark.ap-southeast.bytepluses.com/api/v3", model: SEEDANCE_FLASH_MODEL, needsKey: true, vision: false, videoOnly: true, videoProvider: "modelark", keyPrefixes: [] },
   { id: "happywan", label: "Alibaba HappyWan / Wan 3.0 (videos only)", name: "HappyWan", baseUrl: "https://eu-central-1.maas.aliyuncs.com", model: HAPPYWAN_MODEL, needsKey: true, vision: false, videoOnly: true, videoProvider: "alibaba", keyPrefixes: [] },
   { id: "beatapi", label: "BeatAPI (videos only)", name: "BeatAPI", baseUrl: "https://api.beatapi.io", model: HAPPYWAN_MODEL, needsKey: true, vision: false, videoOnly: true, videoProvider: "beatapi", keyPrefixes: [] },
+  { id: "beatapi-seedream", label: "BeatAPI Seedream 5.5 (images only)", name: "BeatAPI Seedream", baseUrl: "https://api.beatapi.io", model: DEFAULT_BEATAPI_IMAGE_MODEL, needsKey: true, vision: false, imageOnly: true, imageProvider: "beatapi", keyPrefixes: [] },
   { id: "dolphin", label: "Dolphin", baseUrl: "https://api.dolphinllm.com/v1", model: "uncensored", needsKey: true, vision: false, keyPrefixes: [] },
   { id: "abliteration", label: "Abliteration", baseUrl: "https://api.abliteration.ai/v1", model: "abliterated-model-large-flash-v2", needsKey: true, vision: true, keyPrefixes: ["ak_"] },
   { id: "ollama", label: "Ollama (local)", baseUrl: "http://localhost:11434/v1", model: "llama3.2", needsKey: false, vision: false, keyPrefixes: [] },
@@ -99,13 +105,28 @@ export function keyLabel(p: Profile): string {
 
 export const presetName = (p: Preset) => p.name ?? p.label;
 
-export function illustrationForm(profile: Profile | null, presetModel = "", imageOnly = false) {
-  const direct = imageOnly || profile?.image_provider === "modelark";
+// Whether pictures from this provider can start from other pictures: changes, and characters' portraits.
+export const takesReferences = (provider: ImageProvider | undefined): boolean => provider === "modelark" || provider === "beatapi";
+
+// Whether another profile can borrow this profile's saved key to make pictures.
+export function canShareImageKey(profile: Profile, provider: ImageProvider): boolean {
+  if (provider === "profile") return false;
+  if (profile.image_only) return profile.image_provider === provider && !profile.image_key_profile;
+  return provider === "beatapi" && profile.video_only && effectiveVideoProvider(profile) === "beatapi" && !profile.video_key_profile;
+}
+
+const NEW_SIZE: Record<ImageProvider, Profile["image_size"]> = { profile: "1024x1024", modelark: "1536x1536", beatapi: DEFAULT_BEATAPI_SIZE };
+
+export function illustrationForm(profile: Profile | null, presetModel = "", presetProvider: ImageProvider = "profile") {
+  const provider = profile?.image_provider ?? presetProvider;
+  const direct = provider !== "profile";
   return {
-    direct,
+    provider,
+    beatapiModel: (provider === "beatapi" && profile?.image_model) || DEFAULT_BEATAPI_IMAGE_MODEL,
+    beatapiKey: "",
     model: (direct ? profile?.profile_image_model : profile?.image_model) ?? presetModel,
     arkKey: "",
-    size: profile?.image_size ?? (direct ? "1536x1536" : "1024x1024"),
+    size: profile?.image_size ?? NEW_SIZE[provider],
     moderation: profile?.image_moderation ?? "low",
     budget: String(profile?.image_budget ?? 0),
     confirm: profile?.image_confirm ?? true,
@@ -116,17 +137,20 @@ export function illustrationForm(profile: Profile | null, presetModel = "", imag
   };
 }
 
-type IllustrationForm = ReturnType<typeof illustrationForm>;
+export type IllustrationForm = ReturnType<typeof illustrationForm>;
 
-export const formImageModel = (form: IllustrationForm) => (form.direct ? MODELARK_MODEL : form.model.trim());
+export const formImageModel = (form: IllustrationForm) =>
+  form.provider === "modelark" ? MODELARK_MODEL : form.provider === "beatapi" ? form.beatapiModel : form.model.trim();
 
 export function illustrationBody(form: IllustrationForm) {
   const model = formImageModel(form);
+  const direct = form.provider !== "profile";
   return {
     image_model: model || null,
-    image_provider: form.direct ? "modelark" : "profile",
-    ...(form.direct && { profile_image_model: form.model.trim() || null, image_key_profile: form.keyFrom }),
-    ...(form.direct && !form.keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    image_provider: form.provider,
+    ...(direct && { profile_image_model: form.model.trim() || null, image_key_profile: form.keyFrom }),
+    ...(form.provider === "modelark" && !form.keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    ...(form.provider === "beatapi" && !form.keyFrom && form.beatapiKey.trim() && { beatapi_key: form.beatapiKey.trim() }),
     ...(model && { image_size: form.size, image_moderation: form.moderation, image_budget: Number(form.budget), image_confirm: form.confirm, image_on_request: form.onRequest,
       scene_writer: form.writer, scene_writer_model: form.writerModel.trim() }),
   } satisfies Partial<NewProfileBody>;
@@ -135,9 +159,10 @@ export function illustrationBody(form: IllustrationForm) {
 export function illustrationChanged(form: IllustrationForm, profile: Profile): boolean {
   const model = formImageModel(form);
   return (
-    form.direct !== (profile.image_provider === "modelark") ||
+    form.provider !== profile.image_provider ||
     form.arkKey.trim() !== "" ||
-    (form.direct && form.keyFrom !== profile.image_key_profile) ||
+    form.beatapiKey.trim() !== "" ||
+    (form.provider !== "profile" && form.keyFrom !== profile.image_key_profile) ||
     (model || null) !== (profile.image_model ?? null) ||
     (Boolean(model) &&
       (form.size !== profile.image_size ||

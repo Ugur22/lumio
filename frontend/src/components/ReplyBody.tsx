@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { imageUrl } from "../api";
-import { aspectOf, imageMetaText, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
+import { aspectOf, imageMetaText, isAutoSize, splitReply, type Illustration, type VideoItem } from "../lib/illustrations";
 import type { Brainstorm, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
 import { BrainstormCard, BrainstormPending } from "./question-card/BrainstormCard";
 import { BeforeAfterView } from "./BeforeAfterView";
@@ -154,7 +154,7 @@ function IllustrationItem({
   const [comparing, setComparing] = useState(defaultCompare);
   const label = `Illustration ${n}`;
   const meta = imageMetaText(illustration);
-  const ratio = size && size !== "auto" ? aspectOf(size) : undefined;
+  const ratio = size && !isAutoSize(size) ? aspectOf(size) : undefined;
 
   return (
     <figure data-media-id={id} className={cx("my-4 max-w-[62ch]", arrived && "media-reveal")}>

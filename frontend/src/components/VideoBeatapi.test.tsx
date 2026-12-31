@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HAPPYWAN_MODEL, HAPPYWAN_PRIME_MODEL, WAN3_MODEL } from "../lib/videos";
@@ -53,7 +53,7 @@ it("enables BeatAPI video generation on a chat provider with its own key", async
   const fetch = mockFetch((url) => (url.startsWith("/api/profiles") ? json({ active: "own", profiles: [ownProfile] }) : json({}, 404)));
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   await user.click(await screen.findByRole("button", { name: "Edit" }));
-  await user.click(screen.getByRole("button", { name: "BeatAPI" }));
+  await user.click(within(screen.getByRole("group", { name: "Video provider" })).getByRole("button", { name: "BeatAPI" }));
   expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
   await user.type(screen.getByLabelText("BeatAPI API key"), "stub-beat-chat");
   await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -76,7 +76,7 @@ it("lets a chat provider reuse an existing BeatAPI video-only profile key", asyn
   renderWithClient(<ProvidersDialog open onClose={() => undefined} />);
   const [editOwn] = await screen.findAllByRole("button", { name: "Edit" });
   await user.click(editOwn!);
-  await user.click(screen.getByRole("button", { name: "BeatAPI" }));
+  await user.click(within(screen.getByRole("group", { name: "Video provider" })).getByRole("button", { name: "BeatAPI" }));
   expect(screen.queryByLabelText("BeatAPI API key")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Save changes" }));
 

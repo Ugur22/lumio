@@ -186,13 +186,15 @@ const PROVIDER_TABS: { value: VideoProvider; label: string }[] = [
 ];
 
 interface ChatVideoProps extends Props {
-  illustrateUsesModelArk: boolean;
+  illustrateProvider: Profile["image_provider"];
   configured: boolean;
   alibabaConfigured: boolean;
   beatapiConfigured: boolean;
 }
 
-export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUsesModelArk, configured, alibabaConfigured, beatapiConfigured }: ChatVideoProps) {
+export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateProvider, configured, alibabaConfigured, beatapiConfigured }: ChatVideoProps) {
+  const illustrateUsesModelArk = illustrateProvider === "modelark";
+  const illustrateUsesBeatapi = illustrateProvider === "beatapi";
   const profiles = useProfiles().data?.profiles ?? [];
   const activeProvider = form.provider === "none" ? null : form.provider;
   const sharedKeys = activeProvider ? compatibleSharedKeys(profiles, activeProvider, excludeProfileId) : [];
@@ -203,7 +205,7 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
   const resolutions = RESOLUTIONS_FOR[activeModel];
   const { min, max } = durationBoundsFor(activeModel, activeProvider ?? undefined);
   const ownSaved: Record<ActiveVideoProvider, boolean> = { modelark: configured, alibaba: alibabaConfigured, beatapi: beatapiConfigured };
-  const keyField = form.provider === "alibaba" || form.provider === "beatapi" ? OWN_KEY_FIELDS[form.provider] : null;
+  const keyField = form.provider === "alibaba" || (form.provider === "beatapi" && !illustrateUsesBeatapi) ? OWN_KEY_FIELDS[form.provider] : null;
 
   function selectProvider(next: VideoProvider) {
     if (next === form.provider) return;
@@ -220,7 +222,7 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
     const duration = String(Math.min(bounds.max, Math.max(bounds.min, Number(form.duration) || 5)));
     const nextShared = compatibleSharedKeys(profiles, next, excludeProfileId);
     const hasOwn = ownSaved[next];
-    const keyFrom = next === "modelark" && illustrateUsesModelArk ? "" : (!hasOwn && nextShared[0] ? nextShared[0].value : "");
+    const keyFrom = next === illustrateProvider ? "" : (!hasOwn && nextShared[0] ? nextShared[0].value : "");
     onChange({ ...form, provider: next, model, resolution, duration, arkKey: "", alibabaKey: "", beatapiKey: "", keyFrom });
   }
 
@@ -278,6 +280,10 @@ export function ChatVideoFields({ form, onChange, excludeProfileId, illustrateUs
           onChange={(e) => onChange({ ...form, arkKey: e.target.value, keyFrom: "" })}
           description={SEEDANCE_NOTE}
         />
+      )}
+
+      {form.provider === "beatapi" && illustrateUsesBeatapi && (
+        <p className="text-[12px] text-muted">Uses your BeatAPI API key from Illustrations. {OWN_KEY_FIELDS.beatapi.note}</p>
       )}
 
       {keyField && (
