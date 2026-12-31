@@ -8,7 +8,7 @@ interface Shape {
   name: string;
   ratio: string;
   use: string;
-  hd?: boolean;
+  detail?: "hd" | "3k"; // Standard when missing
 }
 
 const STRIP: Shape = { name: "Strip", ratio: "3:1", use: "Extra wide, fits 4–5 frames in a row" };
@@ -29,13 +29,21 @@ const SHAPES: Record<string, Shape> = {
   "1248x1872": PORTRAIT,
   "1152x2048": PHONE,
   // ModelArk 2K HD ($0.035)
-  "3456x1152": { ...STRIP, hd: true },
-  "3136x1344": { ...CINEMA, hd: true },
-  "2816x1584": { ...WIDE, hd: true },
-  "2496x1664": { ...PHOTO, hd: true },
-  "2048x2048": { ...SQUARE, hd: true },
-  "1664x2496": { ...PORTRAIT, hd: true },
-  "1584x2816": { ...PHONE, hd: true },
+  "3456x1152": { ...STRIP, detail: "hd" },
+  "3136x1344": { ...CINEMA, detail: "hd" },
+  "2816x1584": { ...WIDE, detail: "hd" },
+  "2496x1664": { ...PHOTO, detail: "hd" },
+  "2048x2048": { ...SQUARE, detail: "hd" },
+  "1664x2496": { ...PORTRAIT, detail: "hd" },
+  "1584x2816": { ...PHONE, detail: "hd" },
+  // ModelArk 3K ($0.079)
+  "4896x1632": { ...STRIP, detail: "3k" },
+  "4368x1872": { ...CINEMA, detail: "3k" },
+  "3840x2160": { ...WIDE, detail: "3k" },
+  "3504x2336": { ...PHOTO, detail: "3k" },
+  "2880x2880": { ...SQUARE, detail: "3k" },
+  "2336x3504": { ...PORTRAIT, detail: "3k" },
+  "2160x3840": { ...PHONE, detail: "3k" },
   // Venice / legacy sizes
   "1792x1024": WIDE,
   "1536x1024": PHOTO,
@@ -142,55 +150,44 @@ export function RatioPicker(props: PickerProps) {
   return props.offer.image_provider === "beatapi" ? <BeatapiPicker {...props} /> : <PixelPicker {...props} />;
 }
 
+const DETAILS = [
+  { detail: undefined, label: "Standard", hint: "" },
+  { detail: "hd", label: "HD 2K", hint: " · sharper 2K for multi-frame detail" },
+  { detail: "3k", label: "3K", hint: " · the sharpest, for large screens and prints" },
+] as const;
+
 function PixelPicker({ offer, size, disabled }: PickerProps) {
-  const standard = offer.sizes.filter((s) => !shapeOf(s.size).hd);
-  const hd = offer.sizes.filter((s) => shapeOf(s.size).hd);
-  const hasDetailToggle = standard.length > 0 && hd.length > 0;
+  const groups = DETAILS.map((d) => ({ ...d, sizes: offer.sizes.filter((s) => shapeOf(s.size).detail === d.detail) })).filter((g) => g.sizes.length > 0);
   const current = shapeOf(size);
-  const isHd = hasDetailToggle && Boolean(current.hd);
-  const visible = hasDetailToggle ? (isHd ? hd : standard) : offer.sizes;
+  const active = groups.find((g) => g.detail === current.detail) ?? groups[0];
 
   const pick = (nextSize: string) => pickSize(offer, nextSize);
 
-  const switchDetail = (wantHd: boolean) => {
-    if (wantHd === isHd) return;
-    const pool = wantHd ? hd : standard;
+  const switchDetail = (pool: ProposedImage["sizes"]) => {
     const matched = pool.find((s) => shapeOf(s.size).ratio === current.ratio) ?? pool[0];
     if (matched) pick(matched.size);
   };
-
-  const stdPrice = standard[0]?.price ?? null;
-  const hdPrice = hd[0]?.price ?? null;
 
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p aria-hidden="true" className="text-[13px] font-medium">Shape</p>
-        {hasDetailToggle && (
-          <div role="group" aria-label="Detail" className="inline-flex rounded-lg border border-border bg-bg p-0.5 text-xs">
-            <button
-              type="button"
-              disabled={disabled}
-              aria-pressed={!isHd}
-              onClick={() => switchDetail(false)}
-              className={DETAIL_CLASS}
-            >
-              Standard{stdPrice !== null ? ` · ${formatUsd(stdPrice)}` : ""}
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              aria-pressed={isHd}
-              onClick={() => switchDetail(true)}
-              className={DETAIL_CLASS}
-            >
-              HD 2K{hdPrice !== null ? ` · ${formatUsd(hdPrice)}` : ""}
-            </button>
+        {groups.length > 1 && (
+          <div role="group" aria-label="Detail" className="inline-flex flex-wrap rounded-lg border border-border bg-bg p-0.5 text-xs">
+            {groups.map((g) => {
+              const price = g.sizes[0]?.price ?? null;
+              return (
+                <button key={g.label} type="button" disabled={disabled} aria-pressed={g === active} className={DETAIL_CLASS}
+                  onClick={() => { if (g !== active) switchDetail(g.sizes); }}>
+                  {g.label}{price !== null ? ` · ${formatUsd(price)}` : ""}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
       <RadioGroup aria-label="Shape" value={size} disabled={disabled} className="flex flex-wrap gap-1.5" onChange={pick}>
-        {visible.map((s) => {
+        {active?.sizes.map((s) => {
           const { name, ratio } = shapeOf(s.size);
           return (
             <Radio key={s.size} value={s.size} aria-label={`${name} ${ratio}`.trim()} className={TILE_CLASS}>
@@ -205,7 +202,7 @@ function PixelPicker({ offer, size, disabled }: PickerProps) {
       </RadioGroup>
       <p className="text-[13px] text-muted">
         {current.use}
-        {isHd ? " · sharper 2K for multi-frame detail" : ""}
+        {groups.length > 1 ? active?.hint : ""}
       </p>
     </div>
   );

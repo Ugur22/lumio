@@ -23,6 +23,13 @@ const modelarkSizeOptions: { value: Profile["image_size"]; label: string }[] = [
   { value: "1584x2816", label: "1584x2816 · Phone 9:16 (2K HD)" },
   { value: "3136x1344", label: "3136x1344 · Cinema 21:9 (2K HD)" },
   { value: "3456x1152", label: "3456x1152 · Strip 3:1 (2K HD)" },
+  { value: "2880x2880", label: "2880x2880 · Square 1:1 (3K)" },
+  { value: "3504x2336", label: "3504x2336 · Photo 3:2 (3K)" },
+  { value: "2336x3504", label: "2336x3504 · Portrait 2:3 (3K)" },
+  { value: "3840x2160", label: "3840x2160 · Wide 16:9 (3K)" },
+  { value: "2160x3840", label: "2160x3840 · Phone 9:16 (3K)" },
+  { value: "4368x1872", label: "4368x1872 · Cinema 21:9 (3K)" },
+  { value: "4896x1632", label: "4896x1632 · Strip 3:1 (3K)" },
 ];
 const modelarkSizes = modelarkSizeOptions.map((o) => o.value);
 const legacyModelarkUpgrade: Partial<Record<Profile["image_size"], Profile["image_size"]>> = {
@@ -120,7 +127,7 @@ export function ImageOnlyFields({ excludeProfileId, ...props }: FormProps & { ex
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <p className="text-[13px] text-muted sm:col-span-2">
-        Your message goes straight to Seedream 5.5 at BytePlus, about $0.02 per image (+$0.008 per reference image). It draws only: it can&apos;t chat and doesn&apos;t
+        Your message goes straight to Seedream 5.5 at BytePlus, about $0.02 per image ($0.035 in 2K HD, $0.079 in 3K), +$0.008 per reference image. It draws only: it can&apos;t chat and doesn&apos;t
         see earlier messages, so describe the whole picture each time.
       </p>
       <SizeField {...props} sizes={modelarkSizeOptions} />
@@ -135,7 +142,7 @@ function sharedKeyOptions(profiles: Profile[], provider: ImageProvider, excludeP
 }
 
 const BEATAPI_NOTE = "Seedream 5.5 or 5.5 Beta. BeatAPI receives the picture prompt with matching cast and style, and any reference pictures. Chat stays with your chat provider.";
-const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture ($0.035 in 2K HD), +$0.008 per reference image. BytePlus receives the picture prompt with matching cast and style, and any reference pictures. Chat stays with your chat provider.";
+const SEEDREAM_NOTE = "Seedream 5.5 · about $0.02 per new picture ($0.035 in 2K HD, $0.079 in 3K), +$0.008 per reference image. BytePlus receives the picture prompt with matching cast and style, and any reference pictures. Chat stays with your chat provider.";
 
 interface Props extends FormProps {
   name: string;
