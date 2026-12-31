@@ -19,14 +19,16 @@ describe("smoke journey", () => {
     cy.contains("Hello from the fake upstream.").should("be.visible");
   });
 
-  it("asks for the price, then sends a named character’s appearance and style to the image provider", () => {
-    cy.contains("button", "Visuals").click();
-    cy.get('textarea[aria-label="Style"]').type("Ink wash in cool blues");
-    cy.contains("button", "Add character").click();
-    cy.get('input[aria-label="Character name"]').type("Mira");
-    cy.get('input[aria-label="Appearance"]').type("Silver braid, green coat");
-    cy.contains("button", "Save visuals").click();
-    cy.get('[role="dialog"]').should("not.exist");
+  it("asks for the price, sends saved visuals to the image provider, and jumps from the total gallery", () => {
+    cy.request("POST", "/api/chats").then(({ body: chat }) => {
+      cy.request("PATCH", `/api/chats/${chat.id}`, { title: "Lighthouse story" });
+      cy.request("PUT", `/api/chats/${chat.id}/visuals`, {
+        style: "Ink wash in cool blues",
+        cast: { Mira: "Silver braid, green coat" },
+      });
+    });
+    cy.visit("/");
+    cy.contains("button", "Lighthouse story").click();
     toggleIllustrate();
     send("draw [[fake:visuals]]");
     cy.contains("button", "Generate · about $0.03").should("be.visible");
@@ -36,6 +38,16 @@ describe("smoke journey", () => {
     cy.contains("figcaption", "by the lighthouse").should("exist");
     cy.request("http://127.0.0.1:18765/last-image").its("body.prompt").should("equal",
       "Mira by the lighthouse\nMira: Silver braid, green coat\nStyle: Ink wash in cool blues");
+
+    // Open the cross-chat Gallery from a blank chat and jump straight back to the source chat.
+    cy.contains("button", "New chat").click();
+    cy.contains("button", "Gallery").click();
+    cy.get('[role="dialog"]').contains("Lighthouse story").should("exist");
+    cy.get('[role="dialog"] button[aria-label="Reveal hidden image"]').click();
+    cy.get('[role="dialog"] button[aria-label^="Open Illustration"][aria-label*="Lighthouse story"]').click();
+    cy.get('[role="dialog"][aria-label*="Media viewer"] button[aria-label="Open chat Lighthouse story"]').click();
+    cy.contains("h1", "Lighthouse story").should("be.visible");
+    cy.contains("figcaption", "by the lighthouse").should("exist");
   });
 
   it("works a picture out with questions, from the first answer to the picture, in one card", () => {

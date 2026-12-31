@@ -65,17 +65,17 @@ export function TotalMediaTile({ item, onSelect, onJump }: Props) {
               className="size-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
             />
           )}
-
-          {/* Subtle chat origin label at bottom */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2 pb-1.5 pt-5 text-[11px] font-medium leading-tight text-white/95"
-          >
-            {item.archived && <ArchiveIcon width={11} height={11} className="flex-none opacity-85" />}
-            <span className="truncate">{chatName}</span>
-          </span>
         </button>
       </SpoilerVeil>
+
+      {/* Subtle chat origin label at bottom (stays visible even when veiled) */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center gap-1 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2 pb-1.5 pt-5 text-[11px] font-medium leading-tight text-white/95"
+      >
+        {item.archived && <ArchiveIcon width={11} height={11} className="flex-none opacity-85" />}
+        <span className="truncate">{chatName}</span>
+      </span>
 
       <button
         type="button"
@@ -85,7 +85,7 @@ export function TotalMediaTile({ item, onSelect, onJump }: Props) {
           e.stopPropagation();
           onJump();
         }}
-        className={`absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/65 text-white opacity-0 shadow-soft backdrop-blur-xs transition-opacity duration-150 hover:bg-black/85 group-focus-within:opacity-100 group-hover:opacity-100 max-[720px]:hidden ${focusRing}`}
+        className={`absolute right-1.5 top-1.5 z-20 grid size-7 place-items-center rounded-full bg-black/65 text-white opacity-0 shadow-soft backdrop-blur-xs transition-opacity duration-150 hover:bg-black/85 group-focus-within:opacity-100 group-hover:opacity-100 max-[720px]:hidden ${focusRing}`}
       >
         <JumpIcon width={13} height={13} />
       </button>
