@@ -17,13 +17,13 @@ from app import characters, image_beatapi, providers, runtime, story
 from app.beatapi import BEATAPI_URL
 from app.image_pricing import (  # noqa: F401
     CARD_SIZES,
+    MODELARK_3K_SIZES,
     MODELARK_CARD_SIZES,
     MODELARK_HD_SIZES,
     MODELARK_LEGACY_UPGRADE,
     MODELARK_MODEL,
     MODELARK_SIZES,
     MODELARK_STANDARD_SIZES,
-    MODELARK_TIER1_MAX_PIXELS,
     MODELARK_URL,
     PROMPT_LIMIT,
     REFERENCE_PROVIDERS,
@@ -31,6 +31,7 @@ from app.image_pricing import (  # noqa: F401
     _get_models,
     beatapi_failure,
     image_failure,
+    modelark_base_price,
     modelark_key,
 )
 from app.image_prompt import DIGITS, EDIT
@@ -144,9 +145,7 @@ def price(profile: Profile, key: str | None, edit: bool | int = False) -> float 
     if profile.image_provider == "modelark":
         if profile.image_model != MODELARK_MODEL or profile.image_size not in MODELARK_SIZES:
             return None
-        w, h = (int(part) for part in profile.image_size.split("x"))
-        base = 0.02 if w * h <= MODELARK_TIER1_MAX_PIXELS else 0.035
-        return round(base + 0.008 * int(edit), 4)
+        return round(modelark_base_price(profile.image_size) + 0.008 * int(edit), 4)
     try:
         spec = (catalog(profile, key) or {}).get(profile.image_model)
         pricing = spec["pricing"]

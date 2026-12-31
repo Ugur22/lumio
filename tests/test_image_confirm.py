@@ -203,7 +203,7 @@ def test_a_card_from_before_the_shapes_can_still_be_accepted(api, scene, monkeyp
     assert generate(api, scene, offer).status_code == 200
 
 
-def test_modelark_offers_1_5k_and_2k_shapes_and_venice_refuses_them(api, scene, image_catalog, memory_keyring, monkeypatch):
+def test_modelark_offers_1_5k_2k_and_3k_shapes_and_venice_refuses_them(api, scene, image_catalog, memory_keyring, monkeypatch):
     sdk = providers.get_client(None, None)
     monkeypatch.setattr(providers, "client_for", lambda url, key: sdk)
     monkeypatch.setattr("app.providers.VENICE_HOST", "fake-upstream.test")
@@ -217,6 +217,14 @@ def test_modelark_offers_1_5k_and_2k_shapes_and_venice_refuses_them(api, scene, 
     assert list(prices) == list(illustration.MODELARK_CARD_SIZES)
     assert all(prices[s] == 0.02 for s in illustration.MODELARK_STANDARD_SIZES)
     assert all(prices[s] == 0.035 for s in illustration.MODELARK_HD_SIZES)
+    assert all(prices[s] == 0.079 for s in illustration.MODELARK_3K_SIZES)
+    for size in illustration.MODELARK_3K_SIZES:
+        width, height = map(int, size.split("x"))
+        assert width * height <= 2880**2, f"{size} is over ModelArk's pixel limit"
     assert generate(api, scene, offer, size="3456x1152", price=0.035).status_code == 200
     assert IMAGE_REQUESTS[-1]["size"] == "3456x1152"
     assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.035
+    [offer] = propose(api, scene)["proposed_images"]
+    assert generate(api, scene, offer, size="3840x2160", price=0.079).status_code == 200
+    assert IMAGE_REQUESTS[-1]["size"] == "3840x2160"
+    assert api.get(f"/api/chats/{scene}/visuals").json()["estimated_spend"] == 0.114

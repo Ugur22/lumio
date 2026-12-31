@@ -261,6 +261,14 @@ const SIZE_LABELS: Record<string, { shape: string; tier?: string }> = {
   "2048x2048": { shape: "Square 1:1", tier: "HD 2K" },
   "1664x2496": { shape: "Portrait 2:3", tier: "HD 2K" },
   "1584x2816": { shape: "Phone 9:16", tier: "HD 2K" },
+  // ModelArk 3K
+  "4896x1632": { shape: "Strip 3:1", tier: "3K" },
+  "4368x1872": { shape: "Cinema 21:9", tier: "3K" },
+  "3840x2160": { shape: "Wide 16:9", tier: "3K" },
+  "3504x2336": { shape: "Photo 3:2", tier: "3K" },
+  "2880x2880": { shape: "Square 1:1", tier: "3K" },
+  "2336x3504": { shape: "Portrait 2:3", tier: "3K" },
+  "2160x3840": { shape: "Phone 9:16", tier: "3K" },
   // Venice / legacy
   "1792x1024": { shape: "Wide 16:9" },
   "1536x1024": { shape: "Photo 3:2" },

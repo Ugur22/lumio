@@ -13,9 +13,11 @@ MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
 MODELARK_MODEL = "dola-seedream-5-5-261028"
 VENICE_SIZES = {"auto", "256x256", "512x512", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
 CARD_SIZES = ("1792x1024", "1536x1024", "1024x1024", "1024x1536", "1024x1792")
-# Seedream 5.5 official 1.5K (Tier 1, <= 2.60 MP, $0.02) and 2K (Tier 2, <= 4.62 MP, $0.035) sizes, widest to tallest.
+# Seedream 5.5 sizes by BytePlus price tier, widest to tallest: 1.5K (<= 2.60 MP), 2K (<= 4.62 MP) and 3K (<= 8.29 MP).
 MODELARK_STANDARD_SIZES = ("2688x896", "2352x1008", "2048x1152", "1872x1248", "1536x1536", "1248x1872", "1152x2048")
 MODELARK_HD_SIZES = ("3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816")
+# ModelArk has no 3K preset. The whole tier has one price, so these are close to its limit of 2880x2880 pixels in total.
+MODELARK_3K_SIZES = ("4896x1632", "4368x1872", "3840x2160", "3504x2336", "2880x2880", "2336x3504", "2160x3840")
 MODELARK_LEGACY_UPGRADE = {
     "1792x1024": "2048x1152",
     "1536x1024": "1872x1248",
@@ -23,12 +25,20 @@ MODELARK_LEGACY_UPGRADE = {
     "1024x1536": "1248x1872",
     "1024x1792": "1152x2048",
 }
-MODELARK_CARD_SIZES = (*MODELARK_STANDARD_SIZES, *MODELARK_HD_SIZES)
+MODELARK_CARD_SIZES = (*MODELARK_STANDARD_SIZES, *MODELARK_HD_SIZES, *MODELARK_3K_SIZES)
 MODELARK_SIZES = {*MODELARK_LEGACY_UPGRADE, *MODELARK_CARD_SIZES}
 MODELARK_TIER1_MAX_PIXELS = 2_601_123  # floor(1536**2 * 1.05**2)
+MODELARK_TIER2_MAX_PIXELS = 4_624_220  # floor(2048**2 * 1.05**2)
 PROMPT_LIMIT = MAX_PICTURE_CHARS
 # Providers that take reference pictures: changes to an existing picture, and characters' portraits.
 REFERENCE_PROVIDERS = ("modelark", "beatapi")
+
+
+def modelark_base_price(size: str) -> float:
+    """USD per picture without references (list prices, checked 2026-12-31)."""
+    width, height = (int(part) for part in size.split("x"))
+    pixels = width * height
+    return 0.02 if pixels <= MODELARK_TIER1_MAX_PIXELS else 0.035 if pixels <= MODELARK_TIER2_MAX_PIXELS else 0.079
 
 
 def modelark_key(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str | None:

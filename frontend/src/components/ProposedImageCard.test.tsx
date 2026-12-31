@@ -109,12 +109,14 @@ it("changes the price with the shape and sends both", async () => {
   await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.06, prompt: "scene a", size: "1792x1024" }));
 });
 
-it("switches between Standard 1.5K and HD 2K while keeping the picked shape", async () => {
+it("switches between Standard 1.5K, HD 2K and 3K while keeping the picked shape", async () => {
   const sizes = [
     { size: "2688x896", price: 0.02 },
     { size: "1536x1536", price: 0.02 },
     { size: "3456x1152", price: 0.035 },
     { size: "2048x2048", price: 0.035 },
+    { size: "4896x1632", price: 0.079 },
+    { size: "2880x2880", price: 0.079 },
   ];
   const one = { ...offer("a"), size: "1536x1536", price: 0.02, sizes };
   const { fetch } = show([one]);
@@ -124,8 +126,12 @@ it("switches between Standard 1.5K and HD 2K while keeping the picked shape", as
   await userEvent.click(screen.getByRole("button", { name: "HD 2K · $0.035" }));
   expect(screen.getByText("Seedream 5.5 · 3456x1152")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Strip 3:1" }).getAttribute("aria-checked")).toBe("true");
-  await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.035" }));
-  await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.035, prompt: "scene a", size: "3456x1152" }));
+  await userEvent.click(screen.getByRole("button", { name: "3K · $0.079" }));
+  expect(screen.getByText("Seedream 5.5 · 4896x1632")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Strip 3:1" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  await userEvent.click(screen.getByRole("button", { name: "Generate · about $0.079" }));
+  await waitFor(() => expect(bodyOf(fetch, generatePath(one))).toEqual({ price: 0.079, prompt: "scene a", size: "4896x1632" }));
 });
 
 it("picks a shape with the arrow keys", async () => {

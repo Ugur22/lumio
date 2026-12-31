@@ -42,7 +42,7 @@ export function beatapiReceipt(model: VideoModel, resolution: VideoResolution, d
   };
 }
 
-const IMAGE_HINT = "Each reference picture adds a small fee. Shape doesn't change the price; HD 2K does.";
+const IMAGE_HINT = "Each reference picture adds a small fee. Shape doesn't change the price; HD 2K and 3K do.";
 const BEATAPI_IMAGE_HINT = "Shape doesn't change the price; resolution does.";
 
 export function seedreamReceipt(offer: ProposedImage, size: string, price: number | null, refCount?: number): Receipt | null {
