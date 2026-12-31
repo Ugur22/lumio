@@ -39,3 +39,42 @@ class ImageData(ApiModel):
         if len(raw) > MAX_IMAGE_BYTES:
             raise ValueError(f"Image is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
         return v
+
+
+MediaKind = Literal["image", "video"]
+MediaFilter = Literal["all", "image", "video"]
+MediaSort = Literal["newest", "oldest"]
+
+
+class MediaItem(ApiModel):
+    """One image or video stored in a chat, returned by the cross-chat gallery."""
+
+    id: str
+    kind: MediaKind
+    chat_id: str
+    chat_title: str
+    archived: bool = False
+    role: Literal["user", "assistant"]
+    message_index: int = Field(ge=0)
+    media_type: str
+    created: datetime
+    prompt: str | None = None
+    model: str | None = None
+    size: str | None = None
+    resolution: str | None = None
+    ratio: str | None = None
+    duration: int | None = None
+    audio: bool | None = None
+    edit_of: str | None = None
+    edit_sources: list[str] = []
+    filename: str | None = None
+
+
+class MediaLibraryPage(ApiModel):
+    """Paginated slice of images and videos across all of the caller's chats."""
+
+    items: list[MediaItem]
+    total: int
+    images: int
+    videos: int
+    has_more: bool

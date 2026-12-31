@@ -10,6 +10,7 @@ import {
 import type { Message } from "../types";
 
 export interface JumpTarget {
+  chatId?: string;
   turnIndex: number;
   mediaId: string;
   seq: number;
@@ -22,7 +23,7 @@ export interface LightboxState {
   getOrigin?: () => Origin | null;
 }
 
-export function useChatMediaViewer(chatId: string | null, messages: Message[]) {
+export function useChatMediaViewer(chatId: string | null, messages: Message[], onSwitchChat?: (id: string) => void) {
   const items = useMemo(() => collectChatMedia(chatId, messages), [chatId, messages]);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [filter, setFilter] = useState<MediaFilter>("all");
@@ -35,7 +36,7 @@ export function useChatMediaViewer(chatId: string | null, messages: Message[]) {
     setGalleryOpen(false);
     setFilter("all");
     setLightbox(null);
-    setJumpTarget(null);
+    setJumpTarget((prev) => (prev?.chatId && prev.chatId === chatId ? prev : null));
   }, [chatId]);
 
   const openFromChat = useCallback(
@@ -59,11 +60,16 @@ export function useChatMediaViewer(chatId: string | null, messages: Message[]) {
     [items, filter, sort],
   );
 
-  const jumpToMessage = useCallback((item: ChatMediaItem) => {
-    setLightbox(null);
-    setGalleryOpen(false);
-    setJumpTarget({ turnIndex: item.turnIndex, mediaId: item.id, seq: ++jumpSeq.current });
-  }, []);
+  const jumpToMessage = useCallback(
+    (item: ChatMediaItem) => {
+      setLightbox(null);
+      setGalleryOpen(false);
+      const targetChatId = item.chatId ?? chatId ?? undefined;
+      setJumpTarget({ chatId: targetChatId, turnIndex: item.turnIndex, mediaId: item.id, seq: ++jumpSeq.current });
+      if (targetChatId && targetChatId !== chatId) onSwitchChat?.(targetChatId);
+    },
+    [chatId, onSwitchChat],
+  );
 
   const switchToGallery = useCallback(() => {
     setLightbox(null);

@@ -6,6 +6,7 @@ import { APP_NAME } from "../lib/brand";
 import { mediaDateLabel, type ChatMediaItem } from "../lib/chatMedia";
 import type { Origin } from "./ImageLightbox";
 import {
+  ChatIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -25,6 +26,7 @@ interface Props {
   onIndexChange: (index: number) => void;
   getOrigin?: () => Origin | null;
   showGridButton?: boolean;
+  showChatOrigin?: boolean;
   onOpenGallery?: () => void;
   onSaveAsCharacter?: (item: ChatMediaItem) => void;
   onSaveAsShot?: (prompt: string) => void;
@@ -41,6 +43,7 @@ export function MediaLightbox({
   onIndexChange,
   getOrigin,
   showGridButton = false,
+  showChatOrigin = false,
   onOpenGallery,
   onSaveAsCharacter,
   onSaveAsShot,
@@ -215,11 +218,22 @@ export function MediaLightbox({
         style={{ opacity: chrome.opacity }}
         className="relative z-10 flex items-center justify-between gap-2 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))]"
       >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex-none rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
             {safeIndex + 1} / {items.length}
           </span>
-          <span className="truncate text-xs text-white/75">
+          {showChatOrigin && item.chatTitle && (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(item)}
+              title={`Open "${item.chatTitle}" at this ${item.kind}`}
+              className="inline-flex min-h-9 min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-white/22 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <ChatIcon width={13} height={13} className="flex-none opacity-85" />
+              <span className="truncate">{item.chatTitle}</span>
+            </button>
+          )}
+          <span className={`truncate text-xs text-white/75 ${showChatOrigin && item.chatTitle ? "max-[720px]:hidden" : ""}`}>
             {sender} · {dateLabel}
           </span>
         </div>
@@ -252,13 +266,13 @@ export function MediaLightbox({
           )}
           <button
             type="button"
-            aria-label="Go to message"
-            title="Scroll chat to this message"
+            aria-label={showChatOrigin && item.chatTitle ? `Open chat ${item.chatTitle}` : "Go to message"}
+            title={showChatOrigin && item.chatTitle ? `Open "${item.chatTitle}" at this ${item.kind}` : "Scroll chat to this message"}
             onClick={() => onJumpToMessage(item)}
             className={hudBtn}
           >
             <JumpIcon width={15} height={15} />
-            <span className="max-[640px]:hidden">Go to message</span>
+            <span className="max-[640px]:hidden">{showChatOrigin ? "Open chat" : "Go to message"}</span>
           </button>
 
           {showGridButton && onOpenGallery && (

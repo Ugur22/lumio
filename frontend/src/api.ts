@@ -25,6 +25,7 @@ import type {
   ModelsQuery,
   ModelsResult,
   LoginBody,
+  MediaLibraryPage,
   MediaStats,
   NewProfileBody,
   PasswordChange,
@@ -234,6 +235,16 @@ export const api = {
   sendMessage: streamMessage,
   cancelReply: (id: string) => request<void>(`/chats/${id}/messages/cancel`, { method: "POST" }),
   getMediaStats: () => request<MediaStats>("/media/stats"),
+  listMedia: (params?: { kind?: "all" | "image" | "video"; sort?: "newest" | "oldest"; q?: string; limit?: number; offset?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.kind && params.kind !== "all") search.set("kind", params.kind);
+    if (params?.sort && params.sort !== "newest") search.set("sort", params.sort);
+    if (params?.q?.trim()) search.set("q", params.q.trim());
+    if (params?.limit !== undefined) search.set("limit", String(params.limit));
+    if (params?.offset) search.set("offset", String(params.offset));
+    const qs = search.toString();
+    return request<MediaLibraryPage>(`/media${qs ? `?${qs}` : ""}`);
+  },
   getVisuals: (id: string) => request<Visuals>(`/chats/${id}/visuals`),
   saveVisuals: (id: string, body: VisualBrief) =>
     request<Visuals>(`/chats/${id}/visuals`, { method: "PUT", body: JSON.stringify(body) }),

@@ -2,8 +2,26 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
-from models import Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, MediaStats, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief
+from models import (
+    Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, MediaFilter, MediaItem, MediaLibraryPage,
+    MediaSort, MediaStats, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief,
+)
+
+
+def _parse_dt(value: str) -> datetime:
+    dt = datetime.fromisoformat(value)
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _matches_query(item: MediaItem, needle: str) -> bool:
+    if not needle:
+        return True
+    return any(
+        needle in field.lower()
+        for field in (item.prompt or "", item.chat_title, item.model or "", item.filename or "")
+    )
 
 
 def upgrade_visuals(conn: sqlite3.Connection) -> None:
@@ -140,6 +158,99 @@ class VisualsMixin:
                 for refs in ("m.images", "m.visuals, '$.videos'")
             )
         return MediaStats(images=images, videos=videos)
+
+    def list_media(
+        self,
+        *,
+        owner: str,
+        kind: MediaFilter = "all",
+        sort: MediaSort = "newest",
+        q: str = "",
+        limit: int = 60,
+        offset: int = 0,
+    ) -> MediaLibraryPage:
+        """Returns all images and videos stored across the caller's chats, filtered and paginated."""
+        needle = q.strip().lower()
+        entries: list[tuple[tuple[datetime, str, int, int], MediaItem]] = []
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT c.id AS chat_id, c.title AS chat_title, c.archived_at, "
+                "m.seq, m.role, m.created, m.images, m.visuals "
+                "FROM chats c JOIN messages m ON m.chat_id = c.id "
+                "WHERE c.owner = ? AND (m.images != '[]' OR instr(m.visuals, '\"videos\"') > 0)",
+                (owner,),
+            ).fetchall()
+
+        for row in rows:
+            chat_id = row["chat_id"]
+            chat_title = row["chat_title"]
+            archived = bool(row["archived_at"])
+            seq = row["seq"]
+            role = row["role"]
+            msg_created = row["created"]
+            order = 0
+
+            for ref in json.loads(row["images"] or "[]"):
+                created = _parse_dt(ref.get("created") or msg_created)
+                item = MediaItem(
+                    id=ref["id"],
+                    kind="image",
+                    chat_id=chat_id,
+                    chat_title=chat_title,
+                    archived=archived,
+                    role=role,
+                    message_index=seq,
+                    media_type=ref.get("media_type", "image/png"),
+                    created=created,
+                    prompt=ref.get("prompt"),
+                    model=ref.get("model"),
+                    size=ref.get("size"),
+                    edit_of=ref.get("edit_of"),
+                    edit_sources=ref.get("edit_sources") or [],
+                )
+                if _matches_query(item, needle):
+                    entries.append(((created, chat_id, seq, order), item))
+                order += 1
+
+            visuals = json.loads(row["visuals"] or "{}")
+            for ref in visuals.get("videos", ()):
+                created = _parse_dt(ref.get("created") or msg_created)
+                item = MediaItem(
+                    id=ref["id"],
+                    kind="video",
+                    chat_id=chat_id,
+                    chat_title=chat_title,
+                    archived=archived,
+                    role=role,
+                    message_index=seq,
+                    media_type=ref.get("media_type", "video/mp4"),
+                    created=created,
+                    prompt=ref.get("prompt"),
+                    model=ref.get("model"),
+                    resolution=ref.get("resolution"),
+                    ratio=ref.get("ratio"),
+                    duration=ref.get("duration"),
+                    audio=ref.get("audio"),
+                    filename=ref.get("filename"),
+                )
+                if _matches_query(item, needle):
+                    entries.append(((created, chat_id, seq, order), item))
+                order += 1
+
+        entries.sort(key=lambda pair: pair[0], reverse=(sort == "newest"))
+        matched = [item for _, item in entries]
+        images_count = sum(1 for item in matched if item.kind == "image")
+        videos_count = len(matched) - images_count
+        filtered = matched if kind == "all" else [item for item in matched if item.kind == kind]
+        total = len(filtered)
+        page = filtered[offset : offset + limit]
+        return MediaLibraryPage(
+            items=page,
+            total=total,
+            images=images_count,
+            videos=videos_count,
+            has_more=offset + len(page) < total,
+        )
 
     def replace_video_placeholder(
         self, lease, seq: int, video_id: str, result: VideoRef | FailedVideo | ProposedVideo | None, note: str | None = None, *, remove: bool = False,
