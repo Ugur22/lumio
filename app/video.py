@@ -3,14 +3,13 @@
 import threading
 import time
 import uuid
-from urllib.parse import urljoin
 
 import httpx2
 from fastapi import HTTPException
 
 import profile_store
 import secret_store
-from app import illustration, providers, runtime, story, video_alibaba, video_beatapi, video_files
+from app import downloads, illustration, image_beatapi, providers, runtime, story, video_alibaba, video_beatapi, video_files
 from app.logs import log
 from app.video_catalog import (
     DEFAULT_MODEL_FOR,
@@ -51,7 +50,6 @@ BEATAPI_POLL_TIMEOUT = 3600.0
 # Alibaba makes the same 45 s HappyWan clips, so it needs the same wait.
 ALIBABA_POLL_TIMEOUT = 3600.0
 MAX_GENERATED_VIDEO_BYTES = 100 * 1024 * 1024
-MAX_REDIRECTS = 3
 
 
 def video_provider(profile: Profile) -> VideoProvider:
@@ -90,7 +88,7 @@ def _shared_source(profile: Profile, user: UserView, mine: list[Profile] | None 
             p for p in mine
             if p.id == profile.video_key_profile
             and (
-                (vp == "modelark" and (p.image_only or (p.video_only and video_provider(p) == "modelark" and not p.video_key_profile)))
+                (vp == "modelark" and ((p.image_only and p.image_provider == "modelark") or (p.video_only and video_provider(p) == "modelark" and not p.video_key_profile)))
                 or (vp in ("alibaba", "beatapi") and p.video_only and video_provider(p) == vp and not p.video_key_profile)
             )
         ),
@@ -142,6 +140,8 @@ def video_key(profile: Profile, user: UserView, mine: list[Profile] | None = Non
     if video_provider(profile) == "alibaba":
         return secret_store.get_key(profile_store.alibaba_account(user, profile.id))
     if video_provider(profile) == "beatapi":
+        if profile.image_provider == "beatapi":
+            return image_beatapi.api_key(profile, user, mine)
         return secret_store.get_key(profile_store.beatapi_account(user, profile.id))
     return illustration.modelark_key(profile, user, mine)
 
@@ -211,28 +211,10 @@ sniff_video = video_files.sniff_video
 
 
 def download_video(video_url: str, key: str | None = None) -> bytes:
-    current = video_url
-    for _ in range(MAX_REDIRECTS + 1):
-        providers.ensure_public_url(current)
-        with httpx2.stream("GET", current, timeout=60, follow_redirects=False) as resp:
-            if resp.status_code in (301, 302, 303, 307, 308):
-                location = resp.headers.get("location")
-                if not location:
-                    raise VideoError("Video download redirect was missing a destination.", status=502)
-                current = urljoin(current, location)
-                continue
-            if resp.status_code >= 400:
-                raise VideoError(f"Could not download the generated video (HTTP {resp.status_code}).", status=502)
-            buf = bytearray()
-            for chunk in resp.iter_bytes():
-                buf.extend(chunk)
-                if len(buf) > MAX_GENERATED_VIDEO_BYTES:
-                    raise VideoError(f"The generated video exceeded {MAX_GENERATED_VIDEO_BYTES // (1024 * 1024)} MB.", status=502)
-            raw = bytes(buf)
-            if not sniff_mp4(raw):
-                raise VideoError("The provider returned an unsupported video format.", status=502)
-            return raw
-    raise VideoError("Too many redirects while downloading the generated video.", status=502)
+    raw = downloads.fetch(video_url, MAX_GENERATED_VIDEO_BYTES, VideoError, "video")
+    if not sniff_mp4(raw):
+        raise VideoError("The provider returned an unsupported video format.", status=502)
+    return raw
 
 
 def _download_paid(video_url: str, key: str, provider: VideoProvider) -> bytes:

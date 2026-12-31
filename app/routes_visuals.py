@@ -104,14 +104,13 @@ def require_editable(profile: Profile, chat: Chat, picture_ids: str | list[str])
 
 
 def illustrator(chat_id: str, profile: Profile, user: UserView, session: str, brief: VisualBrief) -> illustration.Illustrator:
-    return illustration.Illustrator.for_chat(providers.get_client(profile, user), profile, providers.profile_key(profile, user),
-                                             user, brief, chat_id, session)
+    client, key = illustration.chat_client(profile, user)
+    return illustration.Illustrator.for_chat(client, profile, key, user, brief, chat_id, session)
 
 
 def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageData | FailedImage | None, prompt: str,
                  worker: illustration.Illustrator, offer: ProposedImage | None = None, character_ids: list[str] | None = None) -> Chat:
     if isinstance(result, ImageData):
-        sent_size = worker.profile.image_size if (worker.profile.image_provider == "modelark" or providers.is_venice(worker.profile)) else None
         extra = {}
         if offer:
             extra = {
@@ -122,7 +121,7 @@ def store_result(lease: storage.Lease, seq: int, image_id: str, result: ImageDat
                 "created": utcnow(),
             }
         result = images.save_images(runtime.settings, lease.chat_id, [result])[0].model_copy(
-            update={"prompt": prompt, "model": worker.profile.image_model, "size": sent_size} | extra
+            update={"prompt": prompt, "model": worker.profile.image_model, "size": illustration.sent_size(worker.profile)} | extra
         )
     budget = worker.profile.image_budget
     try:
@@ -216,7 +215,9 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
         result = worker.generate(prompt, offer.edit_of, suggested=offer.suggested, edit_sources=sources, active_characters=chosen_chars)
         if result is None:
             raise HTTPException(409, illustration.BUDGET_REACHED)
-        if isinstance(result, FailedImage) and not result.suggested_prompt:
+        # A picture that is or may be paid for replaces its card, so its link or task id stays and Generate cannot bill it twice.
+        paid = profile.image_provider == "beatapi" and isinstance(result, FailedImage) and (result.credits_refunded is False or result.status == 504)
+        if isinstance(result, FailedImage) and not result.suggested_prompt and not paid:
             raise HTTPException(502, failure_text(result))
         return store_result(lease, seq, image_id, result, prompt, worker, offer, character_ids=[c.id for c in chosen_chars])
 

@@ -3,7 +3,7 @@ import { useChat } from "../hooks/useChats";
 import { useProfiles } from "../hooks/useProfiles";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { animateKey, useVideoActions, videoSceneKey } from "../hooks/useVideoActions";
-import { effectiveProfile } from "../lib/providers";
+import { effectiveProfile, takesReferences } from "../lib/providers";
 import { isVideoEnabled } from "../lib/videos";
 import { sceneKey, useProposals } from "../store/proposals";
 import { ImageIcon, PencilIcon, SparklesIcon, VideoIcon } from "./icons";
@@ -73,7 +73,7 @@ export function MakeAfterPicture({ chatId, seq, imageId }: { chatId: string; seq
   const error = useProposals((s) => s.errors[sceneKey(chatId, seq)]);
   const [open, setOpen] = useState(false);
   const [change, setChange] = useState("");
-  if (!profile || profile.image_provider !== "modelark") return null;
+  if (!profile || !takesReferences(profile.image_provider)) return null;
 
   if (!open) {
     return (

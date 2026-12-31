@@ -74,8 +74,8 @@ describe("video helpers", () => {
     const form = { ...videoForm(null, "beatapi"), duration: "2", workspace: "left-over", beatapiKey: " stub " };
     expect(form.model).toBe(HAPPYWAN_MODEL);
     expect(videoBody(form)).toMatchObject({ video_provider: "beatapi", video_duration: 4, video_workspace: "" });
-    expect(chatVideoBody(form, false)).toMatchObject({ video_provider: "beatapi", beatapi_key: "stub", video_workspace: "" });
-    expect(chatVideoBody({ ...form, keyFrom: "ba" }, false)).not.toHaveProperty("beatapi_key");
+    expect(chatVideoBody(form, "profile")).toMatchObject({ video_provider: "beatapi", beatapi_key: "stub", video_workspace: "" });
+    expect(chatVideoBody({ ...form, keyFrom: "ba" }, "profile")).not.toHaveProperty("beatapi_key");
     expect(videoChanged(videoForm(beatapiProfile), beatapiProfile)).toBe(false);
     expect(videoChanged({ ...videoForm(beatapiProfile), beatapiKey: "new" }, beatapiProfile)).toBe(true);
     expect(videoChanged(videoForm(null, "beatapi"), ownProfile)).toBe(true);

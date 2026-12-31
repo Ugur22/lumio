@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 import profile_store
 import secret_store
-from app import providers, runtime
+from app import image_beatapi, providers, runtime
 from models import MAX_PICTURE_CHARS, FailedImage, Profile, UserView
 
 MODELARK_URL = "https://ark.ap-southeast.bytepluses.com/api/v3"
@@ -27,15 +27,19 @@ MODELARK_CARD_SIZES = (*MODELARK_STANDARD_SIZES, *MODELARK_HD_SIZES)
 MODELARK_SIZES = {*MODELARK_LEGACY_UPGRADE, *MODELARK_CARD_SIZES}
 MODELARK_TIER1_MAX_PIXELS = 2_601_123  # floor(1536**2 * 1.05**2)
 PROMPT_LIMIT = MAX_PICTURE_CHARS
+# Providers that take reference pictures: changes to an existing picture, and characters' portraits.
+REFERENCE_PROVIDERS = ("modelark", "beatapi")
 
 
 def modelark_key(profile: Profile, user: UserView, mine: list[Profile] | None = None) -> str | None:
     if profile.image_only:
+        if profile.image_provider != "modelark":
+            return None
         return providers.profile_key(profile, user)
-    if profile.image_key_profile:
+    if profile.image_provider == "modelark" and profile.image_key_profile:
         if mine is None:
             mine = profile_store.load_store(runtime.settings, user).profiles
-        shared = next((p for p in mine if p.id == profile.image_key_profile and p.image_only), None)
+        shared = next((p for p in mine if p.id == profile.image_key_profile and p.image_only and p.image_provider == "modelark"), None)
         return providers.profile_key(shared, user) if shared else None
     return secret_store.get_key(profile_store.modelark_account(user, profile.id))
 
@@ -48,6 +52,13 @@ def _get_models(url: str, key: str | None, direct: bool) -> list:
         raise HTTPException(422, "ModelArk rejected the API key. Check your BytePlus key.")
     response.raise_for_status()
     return response.json()["data"]
+
+
+def beatapi_failure(error: image_beatapi.BeatImageError, profile: Profile, prompt: str) -> FailedImage:
+    # BeatAPI answers 400 to a request it will never accept, which every other provider here answers with 422.
+    status = 422 if error.status == 400 else error.status
+    return FailedImage(id=uuid.uuid4().hex, profile_id=profile.id, image_provider=profile.image_provider, prompt=prompt, status=status,
+                       detail=error.detail, credits_refunded=False if error.billed else None)
 
 
 def image_failure(error: Exception, profile: Profile, key: str | None, prompt: str) -> FailedImage:

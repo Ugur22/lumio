@@ -1,7 +1,6 @@
 import hashlib
 import itertools
 import math
-import re
 import threading
 import time
 import uuid
@@ -11,11 +10,11 @@ from types import SimpleNamespace
 
 import httpx2
 from fastapi import HTTPException
-from markdown_it import MarkdownIt
 from openai import OpenAI, OpenAIError
 
 import images
-from app import characters, providers, runtime, story
+from app import characters, image_beatapi, providers, runtime, story
+from app.beatapi import BEATAPI_URL
 from app.image_pricing import (  # noqa: F401
     CARD_SIZES,
     MODELARK_CARD_SIZES,
@@ -27,11 +26,16 @@ from app.image_pricing import (  # noqa: F401
     MODELARK_TIER1_MAX_PIXELS,
     MODELARK_URL,
     PROMPT_LIMIT,
+    REFERENCE_PROVIDERS,
     VENICE_SIZES,
     _get_models,
+    beatapi_failure,
     image_failure,
     modelark_key,
 )
+from app.image_prompt import DIGITS, EDIT
+from app.image_prompt import ROOM_KEPT_FOR_DIRECTIVE as ROOM_KEPT_FOR_DIRECTIVE
+from app.image_prompt import compose_prompt as compose_prompt
 from app.image_usage import BUDGET_REACHED as BUDGET_REACHED
 from app.image_usage import SessionUsage, session
 from app.image_usage import forget as forget
@@ -41,62 +45,11 @@ from models import MAX_EDIT_SOURCES, Brainstorm, Character, FailedImage, ImageDa
 _catalogs: dict[tuple[str, str, bytes], tuple[float, dict]] = {}
 _cache_lock = threading.Lock()
 
-EDIT_UNSUPPORTED = "Only Seedream through ModelArk can change an existing picture. Choose ModelArk under Illustrations in Providers."
-_SEP = r"(?:\s*,\s*(?:and\s+)?|\s+(?:and|\+|&)\s+|\s*[+&]\s*)"
-_HASH_NUMBERS = rf"(#\s*\d{{1,6}}(?:(?:{_SEP}|\s+)#\s*\d{{1,6}})*)\b[\s:;,.–—-]*"
-_BARE_NUMBERS_WITH_COLON = rf"(\d{{1,6}}(?:{_SEP}\d{{1,6}})*)\s*:\s*"
-_EDIT = re.compile(rf"edit\s*(?:{_HASH_NUMBERS}|{_BARE_NUMBERS_WITH_COLON})(.*)", re.I | re.S)
-_DIGITS = re.compile(r"\d{1,6}")
-ROOM_KEPT_FOR_DIRECTIVE = 600
-_markdown = MarkdownIt().enable("strikethrough")
-
-
-def fit(lines: list[str], room: int) -> list[str]:
-    room -= len(lines)
-    sizes = {}
-    for done, i in enumerate(sorted(range(len(lines)), key=lambda i: len(lines[i]))):
-        sizes[i] = min(len(lines[i]), max(room, 0) // (len(lines) - done))
-        room -= sizes[i]
-    return [line[: sizes[i]] for i, line in enumerate(lines)]
-
-
-def compose_prompt(
-    directive: str,
-    brief: VisualBrief,
-    limit: int = PROMPT_LIMIT,
-    extra_lines: list[str] = (),
-    prefix_lines: list[str] = (),
-) -> str:
-    pieces = []
-    for token in _markdown.parse(directive):
-        if token.type in ("fence", "code_block"):
-            pieces.append(token.content)
-        if token.type == "inline":
-            pieces.append("".join(
-                " " if t.type in ("softbreak", "hardbreak") else t.content
-                for t in token.children if t.type in ("text", "code_inline", "image", "softbreak", "hardbreak")
-            ))
-    text = " ".join(" ".join(pieces).split())
-    prefixes = [line for line in prefix_lines if line.strip()]
-    look = list(extra_lines)
-    for name, appearance in brief.cast.items():
-        if appearance.strip() and story.lore_matches(name, text):
-            look.append(f"{name}: {appearance.strip()}")
-    if brief.style.strip():
-        look.append(f"Style: {brief.style.strip()}")
-    all_meta = [*prefixes, *look]
-    full = len("\n".join([*prefixes, text, *look]))
-    fitted_meta = fit(all_meta, limit - min(len(text), ROOM_KEPT_FOR_DIRECTIVE))
-    fitted_prefixes = fitted_meta[: len(prefixes)]
-    fitted_look = fitted_meta[len(prefixes) :]
-    text = text[: limit - sum(len(line) + 1 for line in fitted_meta)]
-    if full > limit:
-        log.debug("Illustration prompt truncated, dropped %d characters", full - limit)
-    return "\n".join([*fitted_prefixes, text, *fitted_look])
+EDIT_UNSUPPORTED = "Only Seedream through ModelArk or BeatAPI can change an existing picture. Choose one under Illustrations in Providers."
 
 
 def supports_edits(profile: Profile) -> bool:
-    return profile.image_provider == "modelark"
+    return profile.image_provider in REFERENCE_PROVIDERS
 
 
 def require_edits(profile: Profile) -> None:
@@ -120,10 +73,14 @@ def source_ids(edit_of: str | None = None, edit_sources: list[str] | tuple[str, 
 
 
 def pin_image_only(profile: Profile) -> None:
-    profile.base_url, profile.model = MODELARK_URL, MODELARK_MODEL
-    profile.image_provider, profile.image_model = "modelark", MODELARK_MODEL
+    if profile.image_provider == "beatapi":
+        profile.image_model = profile.image_model or image_beatapi.DEFAULT_MODEL
+        profile.base_url, profile.model = BEATAPI_URL, profile.image_model
+    else:
+        profile.base_url, profile.model = MODELARK_URL, MODELARK_MODEL
+        profile.image_provider, profile.image_model = "modelark", MODELARK_MODEL
+        profile.image_key_profile = ""
     profile.needs_key, profile.vision, profile.context_window = True, False, None
-    profile.image_key_profile = ""
     profile.video_only, profile.video_provider, profile.video_model, profile.video_key_profile, profile.video_workspace = False, "none", None, "", ""
 
 
@@ -144,7 +101,22 @@ class DirectReply:
         pass
 
 
+def sent_size(profile: Profile) -> str | None:
+    """The size to record with a picture; None for a provider that is never sent one."""
+    return profile.image_size if profile.image_provider in REFERENCE_PROVIDERS or providers.is_venice(profile) else None
+
+
+def chat_client(profile: Profile, user: UserView) -> tuple[OpenAI | None, str | None]:
+    """The client and key for the profile's chat model. An images-only BeatAPI profile has neither a chat model nor, when
+    it borrows a key, one of its own."""
+    if profile.image_only and profile.image_provider == "beatapi":
+        return None, None
+    return providers.get_client(profile, user), providers.profile_key(profile, user)
+
+
 def catalog(profile: Profile, key: str | None) -> dict | None:
+    if profile.image_provider == "beatapi":  # its key must never reach the chat provider's URL
+        return None
     url = MODELARK_URL if profile.image_provider == "modelark" else profile.base_url
     cache_key = (profile.image_provider, url, hashlib.sha256((key or "").encode()).digest())
     with _cache_lock:
@@ -167,6 +139,8 @@ def catalog(profile: Profile, key: str | None) -> dict | None:
 
 
 def price(profile: Profile, key: str | None, edit: bool | int = False) -> float | None:
+    if profile.image_provider == "beatapi":
+        return image_beatapi.price(profile.image_model, profile.image_size, int(edit))
     if profile.image_provider == "modelark":
         if profile.image_model != MODELARK_MODEL or profile.image_size not in MODELARK_SIZES:
             return None
@@ -190,7 +164,7 @@ def price(profile: Profile, key: str | None, edit: bool | int = False) -> float 
 
 def prompt_limit(profile: Profile, key: str | None) -> int:
     """Venice publishes a limit per image model and refuses a longer prompt."""
-    if profile.image_provider == "modelark":
+    if profile.image_provider in REFERENCE_PROVIDERS:
         return PROMPT_LIMIT
     try:
         limit = int((catalog(profile, key) or {})[profile.image_model]["constraints"]["promptCharacterLimit"])
@@ -201,10 +175,10 @@ def prompt_limit(profile: Profile, key: str | None) -> int:
 
 def size_offers(profile: Profile, key: str | None, edit: bool | int) -> list[SizeOffer]:
     """The shapes to choose from with their prices; none for a provider that is never sent a size."""
-    if profile.image_provider != "modelark" and not providers.is_venice(profile):
+    if profile.image_provider not in REFERENCE_PROVIDERS and not providers.is_venice(profile):
         return []
     own = profile.image_size
-    base = MODELARK_CARD_SIZES if profile.image_provider == "modelark" else CARD_SIZES
+    base = {"modelark": MODELARK_CARD_SIZES, "beatapi": image_beatapi.sizes(profile.image_model)}.get(profile.image_provider, CARD_SIZES)
     sizes = [own if size == "1024x1024" and own in ("256x256", "512x512") else size for size in base]
     if own == "auto":
         sizes.insert(0, own)
@@ -237,6 +211,7 @@ def proposal(
         model=profile.image_model,
         size=size,
         price=price(priced, key, total_refs),
+        reference_fee=image_beatapi.reference_fee(profile.image_model) if profile.image_provider == "beatapi" else None,
         suggested=suggested,
         edit_of=primary,
         edit_sources=sources,
@@ -249,7 +224,7 @@ def proposal(
 
 @dataclass
 class Illustrator:
-    client: OpenAI
+    client: OpenAI | None
     profile: Profile
     key: str | None
     owner: str
@@ -267,19 +242,23 @@ class Illustrator:
     start_brainstorm: Callable[..., Brainstorm] | None = None
 
     @classmethod
-    def for_chat(cls, client: OpenAI, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, chat_id: str, session_id: str):
+    def for_chat(cls, client: OpenAI | None, profile: Profile, key: str | None, user: UserView, brief: VisualBrief, chat_id: str, session_id: str):
         if profile.image_provider == "modelark":
             key = modelark_key(profile, user)
             if not key:
                 raise HTTPException(409, "Add your ModelArk API key under Illustrations in Providers.")
             client = providers.client_for(MODELARK_URL, key)
+        elif profile.image_provider == "beatapi":
+            client, key = None, image_beatapi.api_key(profile, user)
+            if not key:
+                raise HTTPException(409, "Add your BeatAPI API key under Illustrations in Providers.")
         return cls(client, profile, key, user.id, brief, session(chat_id, session_id), chat_id=chat_id)
 
     def edit_request(self, text: str) -> tuple[list[int], str, list[str | None]] | None:
-        match = _EDIT.fullmatch(text)
+        match = EDIT.fullmatch(text)
         if not match:
             return None
-        numbers = list(dict.fromkeys(int(n) for n in _DIGITS.findall(match[1] or match[2])))
+        numbers = list(dict.fromkeys(int(n) for n in DIGITS.findall(match[1] or match[2])))
         ids = [self.pictures[n - 1].id if 1 <= n <= len(self.pictures) else None for n in numbers]
         return numbers, match[3].strip(), ids
 
@@ -372,7 +351,7 @@ class Illustrator:
             # Editing an existing picture keeps its style; prepend character bindings if characters were added too.
             prompt = "\n".join([*char_lines, directive])[:limit] if char_lines else directive[:limit]
         else:
-            # New scene: lead with identity-lock reference lines on ModelArk so Seedream locks onto the face first,
+            # New scene: lead with identity-lock reference lines so Seedream locks onto the face first,
             # while still applying chat style and cast.
             selected_names = {c.name.lower() for c in selected}
             dedup_brief = VisualBrief(
@@ -392,10 +371,17 @@ class Illustrator:
                 if self.cancelled.is_set():
                     return None
                 try:
-                    data = providers.generate_image(self.client, self.profile, prompt, self.owner, sources or None)
-                except (OpenAIError, ValueError, TypeError, IndexError, AttributeError) as error:
-                    failure = image_failure(error, self.profile, self.key, directive)
-                    if failure.credits_refunded is False:
+                    if self.profile.image_provider == "beatapi":
+                        data = image_beatapi.generate(self.key or "", self.profile, prompt, sources, self.cancelled)
+                        if data is None:
+                            return None
+                    else:
+                        data = providers.generate_image(self.client, self.profile, prompt, self.owner, sources or None)
+                except (image_beatapi.BeatImageError, OpenAIError, ValueError, TypeError, IndexError, AttributeError) as error:
+                    beat = isinstance(error, image_beatapi.BeatImageError)
+                    failure = beatapi_failure(error, self.profile, directive) if beat else image_failure(error, self.profile, self.key, directive)
+                    # A BeatAPI task that ran out of time is most likely still billed, so it counts as spent.
+                    if failure.credits_refunded is False or (beat and failure.status == 504):
                         self.usage.charge(cost, generated=False)
                     if not attempt and (failure.retryable or failure.status in (429, 503)):
                         if failure.status in (429, 503):

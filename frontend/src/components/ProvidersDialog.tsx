@@ -3,6 +3,7 @@ import { DialogTitle } from "@headlessui/react";
 import { useProfileActions, useProfiles } from "../hooks/useProfiles";
 import { useTrial } from "../hooks/useTrial";
 import { formatTokens } from "../lib/context";
+import { directImageLabel } from "../lib/illustrations";
 import { hostOf, keyLabel, profileLabel } from "../lib/providers";
 import { effectiveVideoProvider, isVideoEnabled, videoModelName, videoProviderLabel } from "../lib/videos";
 import { bannerText, trialActive, trialBanner, TRIAL_LOCKED } from "../lib/trial";
@@ -92,7 +93,7 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
                     {p.model} · {banner ? bannerText(banner) : "Included with your account"}
                   </>
                 ) : p.image_only ? (
-                  `Images only · ${keyLabel(p)}`
+                  `Images only · ${p.image_key_profile ? "Shared BeatAPI key" : keyLabel(p)}`
                 ) : p.video_only ? (
                   `Videos only · ${p.video_key_profile ? `Shared ${videoProviderLabel(effectiveVideoProvider(p))} key` : keyLabel(p)}`
                 ) : (
@@ -104,9 +105,9 @@ function ProfileListView({ onAdd, onEdit, onClose }: ListProps) {
               </div>
               {p.image_model && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  {p.image_provider === "modelark" && <span>ModelArk · Seedream 5.5</span>}
+                  {directImageLabel(p) && <span>{directImageLabel(p)}</span>}
                   <span>{p.image_size}</span>
-                  {p.image_provider !== "modelark" && p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
+                  {p.image_provider === "profile" && p.image_size.includes("1792") && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn-bar">2K · higher cost</span>}
                 </div>
               )}
               {isVideoEnabled(p) && (

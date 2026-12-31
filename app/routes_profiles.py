@@ -11,7 +11,7 @@ from openai import OpenAI, OpenAIError
 
 import profile_store
 import secret_store
-from app import auth, illustration, profile_video, providers, runtime, video
+from app import auth, illustration, image_beatapi, profile_video, providers, runtime, video
 from app.logs import log
 from models import (
     LOCAL_HOSTS,
@@ -71,6 +71,9 @@ def view(profile: Profile, user: UserView, mine: list[Profile]) -> ProfileView:
             beatapi_configured=configured if vp == "beatapi" else False,
         )
     configured = key is not None or not profile.needs_key
+    if profile.image_only and profile.image_key_profile:
+        # Its own key, if one is left over, is not the key in use.
+        key, source, configured = None, None, image_beatapi.api_key(profile, user, mine) is not None
     last4 = key[-4:] if key and len(key) >= 12 else None
     return ProfileView(
         **profile.model_dump(),
@@ -78,7 +81,7 @@ def view(profile: Profile, user: UserView, mine: list[Profile]) -> ProfileView:
         last4=last4,
         source=source,
         key_store=secret_store.store_kind(),
-        **profile_video.configured_flags(profile, user, mine, key),
+        **profile_video.configured_flags(profile, user, mine),
     )
 
 
@@ -141,9 +144,11 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
     new_image_key, where = ark_key, " under Illustrations"
     if profile.image_only:
         illustration.pin_image_only(profile)
-        key, ark_key, ali_key, beat_key = key or ark_key, None, None, None
+        key = key or (beat_key if profile.image_provider == "beatapi" else ark_key)
+        ark_key, ali_key, beat_key = None, None, None
         new_image_key, where = key, ""
     direct = profile.image_provider == "modelark"
+    beat = profile.image_provider == "beatapi"
     if direct:
         if profile.image_model != illustration.MODELARK_MODEL:
             raise HTTPException(422, [{"loc": ["body", "image_model"], "msg": "Image model must be Seedream 5.5 for ModelArk."}])
@@ -154,19 +159,31 @@ def save_profile(user: UserView, store, profile: Profile, body: NewProfile | Edi
         image_key = new_image_key or illustration.modelark_key(profile, user, store.profiles)
         if not image_key:
             raise HTTPException(422, f"Enter your ModelArk API key{where}.")
+    elif beat:
+        if ark_key and profile.video_provider != "modelark":
+            raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
+        image_beatapi.validate(profile)
+        typed = key if profile.image_only else beat_key
+        if typed:
+            profile.image_key_profile = ""
+        if not (typed or image_beatapi.api_key(profile, user, store.profiles)):
+            raise HTTPException(422, f"Enter your BeatAPI API key{where}.")
     else:
         if ark_key and profile.video_provider != "modelark":
             raise HTTPException(422, "Select ModelArk before saving a ModelArk key.")
+        if " " in profile.image_size:  # left over from BeatAPI
+            profile.image_size = "1024x1024"
         if providers.is_venice(profile) and profile.image_size not in illustration.VENICE_SIZES:
             raise HTTPException(422, "Venice supports sizes up to 1792×1024 (16:9).")
         profile.profile_image_model = None
         profile.image_key_profile = ""
     if ali_key and profile.video_provider != "alibaba":
         raise HTTPException(422, "Select Alibaba Cloud before saving an Alibaba Cloud key.")
-    if beat_key and profile.video_provider != "beatapi":
+    if beat_key and profile.video_provider != "beatapi" and not beat:
         raise HTTPException(422, "Select BeatAPI before saving a BeatAPI key.")
     warning = None
-    if profile.image_model and (direct or urlsplit(profile.base_url).scheme == "https"):
+    # BeatAPI's models are fixed in image_beatapi.py, so there is no catalog to check them against.
+    if profile.image_model and not beat and (direct or urlsplit(profile.base_url).scheme == "https"):
         if not direct:
             image_key = key or providers.profile_key(profile, user)
         models = illustration.catalog(profile, image_key)
@@ -222,11 +239,15 @@ def edit_profile(profile_id: ProfileId, body: EditProfile, user: CurrentUser):
         refuse_key_redirect(profile, body.base_url)
     if body.base_url is not None:
         providers.ensure_public_url(body.base_url)
-    if body.image_provider == "modelark" and profile.image_provider == "profile":
+    if body.image_provider in ("modelark", "beatapi") and profile.image_provider == "profile":
         profile.profile_image_model = profile.image_model
+    image_provider = profile.image_provider
     old_vp = video.video_provider(profile) if profile.video_only else None
     for field, value in body.model_dump(exclude={"key", "modelark_key", "alibaba_key", "beatapi_key"}, exclude_none=True, exclude_unset=True).items():
         setattr(profile, field, value)
+    if profile.image_only:
+        # Its saved key belongs to this provider, so it must not be sent to another one.
+        profile.image_provider = image_provider
     if old_vp and profile.video_only:
         vp = video.video_provider(profile)
         # The saved key belongs to the old provider, so it must not be sent to the new one.

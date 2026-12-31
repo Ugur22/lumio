@@ -150,6 +150,7 @@ const baseOffer: ProposedImage = {
   model: MODELARK_MODEL,
   size: "1536x1536",
   price: 0.02,
+  reference_fee: null,
   suggested: false,
   edit_of: null,
   edit_sources: [],

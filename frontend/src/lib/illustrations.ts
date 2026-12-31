@@ -1,5 +1,6 @@
-import type { Brainstorm, Character, FailedImage, FailedVideo, ProposedImage, ProposedVideo } from "../types";
-import { MODELARK_MODEL } from "./providers";
+import type { Brainstorm, Character, FailedImage, FailedVideo, Profile, ProposedImage, ProposedVideo } from "../types";
+import { MODELARK_MODEL, takesReferences } from "./providers";
+import { beatapiImageModel, parseBeatapiSize } from "./seedream";
 
 // Splits a reply into text, stored illustrations/videos and pending placeholders.
 // The model writes `[[image: ...]]`; the server swaps each for `[[img:<id>]]` once the picture exists (or `[[vid:<id>]]` for videos).
@@ -151,10 +152,15 @@ function cardResult(content: string, storm: Brainstorm | null, images: Map<strin
   return failure ? { kind: "failed", failure } : null;
 }
 
-// "1792x1024" as a CSS aspect ratio; sizes without both sides fall back to square.
+// Whether the provider picks the shape, so it is not known until the picture is there.
+export const isAutoSize = (size: string) => size === "auto" || parseBeatapiSize(size)?.ratio === "auto";
+
+// "1792x1024" or BeatAPI's "2K 16:9" as a CSS aspect ratio; sizes without both sides fall back to square.
 export function aspectOf(size: string): string {
   const found = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(size.trim());
-  return found && Number(found[1]) && Number(found[2]) ? `${found[1]} / ${found[2]}` : "1 / 1";
+  if (found && Number(found[1]) && Number(found[2])) return `${found[1]} / ${found[2]}`;
+  const ratio = parseBeatapiSize(size)?.ratio;
+  return ratio && ratio !== "auto" ? ratio.replace(":", " / ") : "1 / 1";
 }
 
 // What "Copy" puts on the clipboard: the story text without markers or placeholders.
@@ -165,8 +171,12 @@ export function copyText(content: string): string {
 export const formatUsd = (usd: number) =>
   usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 
-const MODELARK_REF_FEE_USD = 0.008;
-const MAX_MODELARK_REFS = 10;
+// Seedream's charge at ModelArk for each input picture, already included in the prices the server sends.
+const MODELARK_REF_FEE = 0.008;
+const MAX_REFS = 10;
+
+export const referenceFee = (offer: ProposedImage): number =>
+  offer.reference_fee ?? (offer.image_provider === "modelark" ? MODELARK_REF_FEE : 0);
 
 // The offer at the size the user picked, with the price of that size.
 export function withSize(offer: ProposedImage, picked: string | undefined): ProposedImage {
@@ -174,7 +184,7 @@ export function withSize(offer: ProposedImage, picked: string | undefined): Prop
   return choice ? { ...offer, ...choice } : offer;
 }
 
-// Recomputes reference count & ModelArk price when the user toggles character references on a price card.
+// Recomputes reference count & price when the user toggles character references on a price card.
 export function withOfferCharacters(
   offer: ProposedImage,
   pickedSize: string | undefined,
@@ -194,9 +204,9 @@ export function withOfferCharacters(
     };
   }
   const byId = new Map((library ?? []).map((c) => [c.id, c]));
-  const room = Math.max(MAX_MODELARK_REFS - editCount, 0);
+  const room = Math.max(MAX_REFS - editCount, 0);
   const nextCharRefs =
-    offer.image_provider === "modelark"
+    takesReferences(offer.image_provider)
       ? Math.min(
           pickedCharacterIds.reduce((sum, id) => sum + (byId.get(id)?.images.length ?? 0), 0),
           room,
@@ -204,8 +214,8 @@ export function withOfferCharacters(
       : 0;
   const deltaRefs = nextCharRefs - origCharRefs;
   const adjustedPrice =
-    offer.image_provider === "modelark" && sized.price !== null
-      ? Math.round((sized.price + deltaRefs * MODELARK_REF_FEE_USD) * 10000) / 10000
+    sized.price !== null
+      ? Math.round((sized.price + deltaRefs * referenceFee(offer)) * 10000) / 10000
       : sized.price;
   return {
     size: sized.size,
@@ -221,7 +231,18 @@ export function totalPrice(offers: ProposedImage[]): number | null {
 
 export const priceLabel = (usd: number | null) => (usd === null ? "price unavailable" : `about ${formatUsd(usd)}`);
 
-export const imageModelName = (model: string) => (model === MODELARK_MODEL ? "Seedream 5.5" : model);
+export const imageModelName = (model: string) => (model === MODELARK_MODEL ? "Seedream 5.5" : (beatapiImageModel(model)?.label ?? model));
+
+// Where a profile's pictures come from, or null when that is its chat provider.
+export function directImageLabel(profile: Pick<Profile, "image_provider" | "image_model">): string | null {
+  if (!takesReferences(profile.image_provider)) return null;
+  return `${profile.image_provider === "beatapi" ? "BeatAPI" : "ModelArk"} · ${imageModelName(profile.image_model ?? "")}`;
+}
+
+// BeatAPI ratios by name, as the shape picker shows them.
+export const RATIO_NAMES: Record<string, string> = {
+  "21:9": "Cinema", "16:9": "Wide", "3:2": "Photo", "4:3": "Classic", "1:1": "Square", "3:4": "Vertical", "2:3": "Portrait", "9:16": "Phone", auto: "Auto",
+};
 
 const SIZE_LABELS: Record<string, { shape: string; tier?: string }> = {
   // ModelArk 1.5K Standard
@@ -251,14 +272,17 @@ const SIZE_LABELS: Record<string, { shape: string; tier?: string }> = {
   auto: { shape: "Auto" },
 };
 
-export const imageTier = (size: string): string | undefined => SIZE_LABELS[size]?.tier;
+export const imageTier = (size: string): string | undefined => SIZE_LABELS[size]?.tier ?? parseBeatapiSize(size)?.resolution;
 
 export function imageMetaText(illustration: Pick<Illustration, "model" | "size" | "editOf" | "editSources">): string {
   const parts: string[] = [];
   if (illustration.model) parts.push(imageModelName(illustration.model));
   if (illustration.size) {
     const info = SIZE_LABELS[illustration.size];
-    if (info) {
+    const beatapi = parseBeatapiSize(illustration.size);
+    if (beatapi) {
+      parts.push([RATIO_NAMES[beatapi.ratio], beatapi.ratio].filter((p) => p && p !== "auto").join(" "), beatapi.resolution);
+    } else if (info) {
       parts.push(info.shape);
       if (info.tier) parts.push(info.tier);
       if (illustration.size !== "auto") parts.push(illustration.size.replace("x", "×"));

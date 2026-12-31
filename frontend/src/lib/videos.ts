@@ -212,7 +212,7 @@ export function videoProviderLabel(provider: VideoProvider): string {
 
 // Whether a chat or video profile can borrow this profile's saved key for the provider.
 export function canShareVideoKey(profile: Profile, provider: ActiveVideoProvider): boolean {
-  if (provider === "modelark" && profile.image_only) return true;
+  if (provider === "modelark" && profile.image_only) return profile.image_provider === "modelark";
   return profile.video_only && effectiveVideoProvider(profile) === provider && !profile.video_key_profile;
 }
 
@@ -292,18 +292,20 @@ export function videoBody(form: VideoForm) {
   } satisfies Partial<NewProfileBody>;
 }
 
-export function chatVideoBody(form: VideoForm, reuseIllustrateArk: boolean) {
+// `illustrateProvider`: when videos and pictures come from the same service, they share the key set under Illustrations.
+export function chatVideoBody(form: VideoForm, illustrateProvider: Profile["image_provider"]) {
   if (form.provider === "none") {
     return { video_provider: "none" as const, video_key_profile: "", video_workspace: "" } satisfies Partial<NewProfileBody>;
   }
   const provider = form.provider;
-  const keyFrom = provider === "modelark" && reuseIllustrateArk ? "" : form.keyFrom;
+  const reuse = provider === illustrateProvider;
+  const keyFrom = reuse ? "" : form.keyFrom;
   return {
     ...videoParams(form, provider),
     video_key_profile: keyFrom,
-    ...(provider === "modelark" && !reuseIllustrateArk && !keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
+    ...(provider === "modelark" && !reuse && !keyFrom && form.arkKey.trim() && { modelark_key: form.arkKey.trim() }),
     ...(provider === "alibaba" && !keyFrom && form.alibabaKey.trim() && { alibaba_key: form.alibabaKey.trim() }),
-    ...(provider === "beatapi" && !keyFrom && form.beatapiKey.trim() && { beatapi_key: form.beatapiKey.trim() }),
+    ...(provider === "beatapi" && !reuse && !keyFrom && form.beatapiKey.trim() && { beatapi_key: form.beatapiKey.trim() }),
   } satisfies Partial<NewProfileBody>;
 }
 

@@ -4,12 +4,17 @@ from pydantic import Field, StringConstraints
 
 from api_model import ApiModel
 
-ImageProvider = Literal["profile", "modelark"]
+ImageProvider = Literal["profile", "modelark", "beatapi"]
 ImageSize = Literal[
     "auto", "256x256", "512x512",
     "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792",
     "2688x896", "2352x1008", "2048x1152", "1872x1248", "1536x1536", "1248x1872", "1152x2048",
     "3456x1152", "3136x1344", "2816x1584", "2496x1664", "2048x2048", "1664x2496", "1584x2816",
+    # BeatAPI takes a resolution and a ratio instead of pixels; not every model has every resolution.
+    "1K 21:9", "1K 16:9", "1K 3:2", "1K 4:3", "1K 1:1", "1K 3:4", "1K 2:3", "1K 9:16", "1K auto",
+    "1.5K 21:9", "1.5K 16:9", "1.5K 3:2", "1.5K 4:3", "1.5K 1:1", "1.5K 3:4", "1.5K 2:3", "1.5K 9:16", "1.5K auto",
+    "2K 21:9", "2K 16:9", "2K 3:2", "2K 4:3", "2K 1:1", "2K 3:4", "2K 2:3", "2K 9:16", "2K auto",
+    "3K 21:9", "3K 16:9", "3K 3:2", "3K 4:3", "3K 1:1", "3K 3:4", "3K 2:3", "3K 9:16", "3K auto",
 ]
 MAX_PICTURE_CHARS = 5000
 MAX_EDIT_SOURCES = 10
@@ -45,6 +50,8 @@ class ProposedImage(ApiModel):
     size: str
     # USD per image; None when the provider publishes no price. An estimate: free quota is not visible to us.
     price: float | None
+    # What each reference picture adds to `price`; None on cards of providers whose fee the app knows itself.
+    reference_fee: float | None = None
     suggested: bool = False
     edit_of: str | None = None
     edit_sources: list[str] = []

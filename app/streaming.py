@@ -12,7 +12,7 @@ import storage
 from app import providers, runtime, threads, video_chat
 from app.brainstorm import idea_of
 from app.directives import DirectiveFilter
-from app.illustration import Illustrator
+from app.illustration import Illustrator, sent_size
 from app.logs import log
 from app.story import OPENER, context_info, scan_directives, strip_directives, tidy, unclosed_reason
 from app.stream_helpers import StopReport, append_turn, make_title, save_failure, sse  # noqa: F401
@@ -81,14 +81,14 @@ async def stream_reply(
         if data is None or isinstance(data, ProposedImage):
             return data
         if isinstance(data, FailedImage):
-            if illustrate.profile.image_only or data.status in (401, 402, 403, 410, 422, 429, 503):
+            # A BeatAPI failure can name a task or a paid picture's link, so it is always kept.
+            if illustrate.profile.image_only or illustrate.profile.image_provider == "beatapi" or data.status in (401, 402, 403, 410, 422, 429, 503):
                 ready.append(sse("illustration_failed", data.model_dump()))
                 return data
             ready.append(sse("illustration_failed", data.model_dump(include={"prompt", "status", "detail"})))
             return None
-        sent_size = illustrate.profile.image_size if (illustrate.profile.image_provider == "modelark" or providers.is_venice(illustrate.profile)) else None
         ref = images.save_images(runtime.settings, chat.id, [data])[0].model_copy(
-            update={"prompt": prompt, "model": illustrate.profile.image_model, "size": sent_size, "edit_of": edit_of, "edit_sources": sources,
+            update={"prompt": prompt, "model": illustrate.profile.image_model, "size": sent_size(illustrate.profile), "edit_of": edit_of, "edit_sources": sources,
                     "character_ids": [c.id for c in selected_chars]})
         stored.append(ref)
         ready.append(sse("image", ref.model_dump()))

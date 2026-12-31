@@ -92,6 +92,7 @@ export function useProposalActions(chatId: string) {
         useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));
 
       try {
+        const failuresBefore = qc.getQueryData<Chat>(chatKey(chatId))?.messages[seq]?.failed_images?.length ?? 0;
         const prevIds = new Set(qc.getQueryData<Chat>(chatKey(chatId))?.messages[seq]?.images.map((r) => r.id) ?? []);
         const { edits, sizes, characters } = useProposals.getState();
         const pickedSize = sizes[offer.id];
@@ -115,6 +116,8 @@ export function useProposalActions(chatId: string) {
           clearWorking(offer.id);
         }
 
+        // The Before failed and is shown as a failure: there is nothing new to change.
+        if ((afterBefore.messages[seq]?.failed_images?.length ?? 0) > failuresBefore) return;
         const imgs = afterBefore.messages[seq]?.images ?? [];
         const beforeRef = imgs.find((r) => !prevIds.has(r.id)) ?? imgs[imgs.length - 1];
         if (!beforeRef) return;

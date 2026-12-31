@@ -50,6 +50,23 @@ Lumio uses the [BytePlus ModelArk endpoint](https://docs.byteplus.com/en/docs/mo
 
 Standard 1.5K sizes (up to 2.60 MP, from `1536x1536` through `2688x896` 3:1) fall in the first [BytePlus output price tier](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) ($0.02 per new image, $0.028 per edit), and HD 2K sizes (up to 4.62 MP, from `2048x2048` through `3456x1152`) fall in the second tier ($0.035 per new image, $0.043 per edit). Actual charges can vary with pricing changes and account discounts. Switching providers keeps the same session count and spend.
 
+## Seedream 5.5 via BeatAPI
+
+In **Providers → Edit → Illustration provider**, choose **BeatAPI** and an image model. It uses the BeatAPI key already saved on this profile, borrows one from a BeatAPI videos-only profile, or takes a new one. When pictures and videos both use BeatAPI, they share the key set under Illustrations. **BeatAPI Seedream 5.5 (images only)** is also a preset.
+
+Both models use `POST https://api.beatapi.io/v1/images/tasks`, make one picture per task and take up to 10 reference pictures. Checked against the docs for [Seedream 5.5](https://beatapi.io/docs/api-reference/image-api/seedream-5-5) and [Seedream 5.5 Beta](https://beatapi.io/docs/api-reference/image-api/seedream-5-5-beta) on 2026-12-31:
+
+| | `seedream-5.5` | `seedream-5.5-beta` |
+| --- | --- | --- |
+| 1K / 1.5K / 2K / 3K | $0.0149 / $0.0149 / $0.0264 / not available | $0.017 / $0.025 / $0.025 / $0.06 |
+| Each reference picture | $0.0057 | free |
+| Split a picture into layers | yes (not used by Lumio) | no |
+
+- Both accept the ratios 21:9, 16:9, 3:2, 4:3, 1:1, 3:4, 2:3, 9:16 and `auto`. `auto` gives a square without references and may follow the references with them.
+- BeatAPI takes a resolution and a ratio, not pixels, so sizes look like `2K 16:9`. The file can have more pixels than its resolution suggests (1K can come back at 2K size); it is billed as ordered.
+- Prices are in `MODELS` in `app/image_beatapi.py` and reach the app with every price card. They are list prices; an account discount is not visible to Lumio.
+- Lumio waits up to 15 minutes. A failed task is refunded, and one that BeatAPI calls retryable is repeated once. After Stop or a timeout, a task that already started is still billed; a timeout counts towards the session's estimated spend.
+
 ## Requirements
 
 - An OpenAI-compatible `/chat/completions` endpoint with streaming.

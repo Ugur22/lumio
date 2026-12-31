@@ -1,6 +1,7 @@
 import type { ReceiptRow } from "../components/PriceReceipt";
 import type { ProposedImage, VideoModel, VideoResolution } from "../types";
-import { editSourcesOf, formatUsd, imageTier } from "./illustrations";
+import { editSourcesOf, formatUsd, imageTier, referenceFee } from "./illustrations";
+import { takesReferences } from "./providers";
 import { SEEDANCE_25_FLASH_MODEL, SEEDANCE_25_MODEL, SEEDANCE_FLASH_MODEL, SEEDANCE_PRO_MODEL, beatapiRates, videoPrice } from "./videos";
 
 export interface Receipt {
@@ -8,9 +9,6 @@ export interface Receipt {
   total: string;
   hint: string;
 }
-
-// Seedream's charge for each input picture, already included in the prices the server sends.
-export const MODELARK_REF_FEE = 0.008;
 
 const toCents = (usd: number) => Math.round(usd * 100) / 100;
 const formatCents = (usd: number) => usd.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -45,16 +43,18 @@ export function beatapiReceipt(model: VideoModel, resolution: VideoResolution, d
 }
 
 const IMAGE_HINT = "Each reference picture adds a small fee. Shape doesn't change the price; HD 2K does.";
+const BEATAPI_IMAGE_HINT = "Shape doesn't change the price; resolution does.";
 
 export function seedreamReceipt(offer: ProposedImage, size: string, price: number | null, refCount?: number): Receipt | null {
   const refs = refCount ?? (editSourcesOf(offer).length + (offer.character_ref_count ?? 0));
-  if (offer.image_provider !== "modelark" || refs === 0 || price === null) return null;
+  if (!takesReferences(offer.image_provider) || refs === 0 || price === null) return null;
+  const fee = referenceFee(offer);
   return {
     rows: [
-      { label: "New picture", detail: imageTier(size) ?? "", amount: formatUsd(price - MODELARK_REF_FEE * refs) },
-      { label: refs === 1 ? "Reference picture" : "Reference pictures", detail: `${refs} × ${formatUsd(MODELARK_REF_FEE)}`, amount: formatUsd(MODELARK_REF_FEE * refs) },
+      { label: "New picture", detail: imageTier(size) ?? "", amount: formatUsd(price - fee * refs) },
+      { label: refs === 1 ? "Reference picture" : "Reference pictures", detail: fee ? `${refs} × ${formatUsd(fee)}` : `${refs} included`, amount: fee ? formatUsd(fee * refs) : "Free" },
     ],
     total: formatUsd(price),
-    hint: IMAGE_HINT,
+    hint: offer.image_provider === "beatapi" ? BEATAPI_IMAGE_HINT : IMAGE_HINT,
   };
 }

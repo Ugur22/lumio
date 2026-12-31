@@ -4,21 +4,22 @@ from fastapi import HTTPException
 
 import profile_store
 import secret_store
-from app import illustration, video, video_alibaba
+from app import illustration, image_beatapi, video, video_alibaba
 from models import Profile, UserView
 
 
-def configured_flags(profile: Profile, user: UserView, mine: list[Profile], key: str | None) -> dict[str, bool]:
-    """The `*_configured` fields of a chat or image profile; `key` is the profile's own key."""
+def configured_flags(profile: Profile, user: UserView, mine: list[Profile]) -> dict[str, bool]:
+    """The `*_configured` fields of a chat or image profile."""
 
     def attached(provider: str) -> bool:
         return profile.video_provider == provider and bool(video.video_key(profile, user, mine))
 
-    ark = key if profile.image_only else illustration.modelark_key(profile, user, mine) or attached("modelark")
+    beat_images = profile.image_provider == "beatapi" and image_beatapi.api_key(profile, user, mine)
+    ark = illustration.modelark_key(profile, user, mine) or attached("modelark")
     return {
         "modelark_configured": bool(ark),
         "alibaba_configured": bool(secret_store.get_key(profile_store.alibaba_account(user, profile.id)) or attached("alibaba")),
-        "beatapi_configured": bool(secret_store.get_key(profile_store.beatapi_account(user, profile.id)) or attached("beatapi")),
+        "beatapi_configured": bool(beat_images or secret_store.get_key(profile_store.beatapi_account(user, profile.id)) or attached("beatapi")),
     }
 
 

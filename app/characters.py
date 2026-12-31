@@ -2,6 +2,7 @@
 
 import images
 from app import runtime, story
+from app.image_pricing import REFERENCE_PROVIDERS
 from models import MAX_EDIT_SOURCES, Character, Profile, VisualBrief
 
 
@@ -37,7 +38,7 @@ def select_for_directive(
 
 def reference_image_count(characters: list[Character], profile: Profile, existing_sources: int = 0) -> int:
     """How many character portrait images will be sent to the image provider (0 when it does not accept references)."""
-    if profile.image_provider != "modelark" or not characters:
+    if profile.image_provider not in REFERENCE_PROVIDERS or not characters:
         return 0
     room = max(MAX_EDIT_SOURCES - existing_sources, 0)
     total = sum(len(c.images) for c in characters)

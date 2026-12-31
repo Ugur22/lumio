@@ -5,7 +5,7 @@ import { api, characterImageUrl } from "../api";
 import { useChatCharacters } from "../hooks/useCharacters";
 import { visualsKey } from "../hooks/useChats";
 import { useProfileActions } from "../hooks/useProfiles";
-import { formatUsd } from "../lib/illustrations";
+import { directImageLabel, formatUsd } from "../lib/illustrations";
 import { bibleNames } from "../lib/visuals";
 import type { Profile, Visuals } from "../types";
 import { PlusIcon, TrashIcon, UserIcon } from "./icons";
@@ -123,7 +123,7 @@ function Editor({ visuals, bible, chatId, profile, onClose, onOpenCharacters }: 
       </section>
       <section className="space-y-3 rounded-xl border border-border p-3">
         {profile?.image_model && <p className="text-[13px] font-medium">
-          Illustrations via {profile.image_provider === "modelark" ? "ModelArk · Seedream 5.5" : profile.name}
+          Illustrations via {directImageLabel(profile) ?? profile.name}
         </p>}
         <div className="flex flex-wrap justify-between gap-1 text-[13px] tabular-nums">
           <span>{visuals.images_generated} images this session</span>

@@ -61,8 +61,7 @@ def prepare_reply(
         if body.videos and not (want_video and video.supports_video_references(profile)):
             raise HTTPException(422, "Reference videos require ModelArk Seedance or BeatAPI with Video enabled.")
         uploaded_videos = video_prepare.resolve_uploaded_videos(chat_id, body.videos, user) if body.videos else []
-        client = providers.get_client(profile, user)
-        key = providers.profile_key(profile, user)
+        client, key = illustration.chat_client(profile, user)
         edits = illustrate and illustration.can_edit(profile)
         uploaded = [f"data:{i.media_type};base64,{i.data}" for i in body.images]
         upload_refs = [ImageRef(id=uuid.uuid4().hex, media_type=i.media_type) for i in body.images]
