@@ -1,5 +1,5 @@
 import { imageUrl, videoUrl } from "../api";
-import type { ImageRef, Message, Role, VideoRef } from "../types";
+import type { ImageRef, MediaItem, Message, Role, VideoRef } from "../types";
 import { imageMetaText } from "./illustrations";
 import { videoModelName } from "./videos";
 
@@ -14,6 +14,9 @@ export interface ChatMediaItem {
   kind: MediaKind;
   url: string;
   role: Role;
+  chatId?: string;
+  chatTitle?: string;
+  archived?: boolean;
   turnIndex: number;
   messageIndex: number;
   created: string;
@@ -67,6 +70,7 @@ function imageItem(chatId: string, ref: ImageRef, msg: Message, messageIndex: nu
     kind: "image",
     url: imageUrl(chatId, ref.id),
     role: msg.role,
+    chatId,
     turnIndex: Math.floor(messageIndex / 2),
     messageIndex,
     created: ref.created ?? msg.created,
@@ -96,6 +100,7 @@ function videoItem(chatId: string, ref: VideoRef, msg: Message, messageIndex: nu
     kind: "video",
     url: videoUrl(chatId, ref.id),
     role: msg.role,
+    chatId,
     turnIndex: Math.floor(messageIndex / 2),
     messageIndex,
     created: ref.created ?? msg.created,
@@ -178,6 +183,67 @@ export function mediaDateLabel(iso: string, now = new Date()): string {
   if (t >= today - DAY_MS) return "Yesterday";
   if (t >= today - 7 * DAY_MS) return "Previous 7 days";
   return parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+export function toGalleryItem(item: MediaItem): ChatMediaItem {
+  const prompt = item.prompt?.trim() ? item.prompt.trim() : null;
+  if (item.kind === "video") {
+    const ext = EXT_BY_MIME[item.media_type] ?? "mp4";
+    const parts = [
+      item.model ? videoModelName(item.model) : null,
+      item.resolution,
+      item.ratio,
+      item.duration ? `${item.duration}s` : null,
+      item.model ? (item.audio === false ? "Silent" : "Audio") : null,
+    ].filter(Boolean);
+    const roleLabel = item.role === "user" ? "Attached video" : "Generated video";
+    return {
+      key: `video:${item.chat_id}:${item.id}:${item.message_index}`,
+      id: item.id,
+      kind: "video",
+      url: videoUrl(item.chat_id, item.id),
+      role: item.role,
+      chatId: item.chat_id,
+      chatTitle: item.chat_title,
+      archived: item.archived,
+      turnIndex: Math.floor(item.message_index / 2),
+      messageIndex: item.message_index,
+      created: item.created,
+      prompt,
+      meta: parts.join(" · ") || (item.role === "user" ? "Uploaded video" : ""),
+      duration: item.duration ?? null,
+      ratio: item.ratio ?? null,
+      filename: item.filename?.trim() || `lumio-${item.id.slice(0, 8)}.${ext}`,
+      label: prompt ? `${roleLabel}: ${prompt.slice(0, 80)}` : roleLabel,
+    };
+  }
+  const ext = EXT_BY_MIME[item.media_type] ?? "png";
+  const generatedMeta = imageMetaText({
+    model: item.model,
+    size: item.size,
+    editOf: item.edit_of,
+    editSources: item.edit_sources,
+  });
+  const roleLabel = item.role === "user" ? "Attached image" : "Illustration";
+  return {
+    key: `image:${item.chat_id}:${item.id}:${item.message_index}`,
+    id: item.id,
+    kind: "image",
+    url: imageUrl(item.chat_id, item.id),
+    role: item.role,
+    chatId: item.chat_id,
+    chatTitle: item.chat_title,
+    archived: item.archived,
+    turnIndex: Math.floor(item.message_index / 2),
+    messageIndex: item.message_index,
+    created: item.created,
+    prompt,
+    meta: generatedMeta || (item.role === "user" ? "Uploaded image" : ""),
+    duration: null,
+    ratio: null,
+    filename: `lumio-${item.id.slice(0, 8)}.${ext}`,
+    label: prompt ? `${roleLabel}: ${prompt.slice(0, 80)}` : roleLabel,
+  };
 }
 
 export function groupMediaByDate(items: ChatMediaItem[], now = new Date()): MediaGroup[] {

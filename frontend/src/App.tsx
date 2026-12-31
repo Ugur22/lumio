@@ -58,6 +58,7 @@ export function App() {
   const chat = useChat(currentId);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [totalGalleryOpen, setTotalGalleryOpen] = useState(false);
   const [visualsOpen, setVisualsOpen] = useState(false);
   const illustrationToggle = useIllustrateToggle();
   const videoToggle = useVideoToggle();
@@ -107,16 +108,10 @@ export function App() {
   const mediaOnly = imageOnly || videoOnly;
   const context = useChatContext(mediaOnly ? null : currentId);
 
-  const showHint = (illustrationToggle[0] || imageOnly) && Boolean(activeProfile?.image_model) && !managed;
-  const visuals = useVisuals(currentId, visualsOpen || showHint);
+  const visuals = useVisuals(currentId, visualsOpen);
   const setChatModel = useSetChatModel();
   const messages = useMemo(() => (currentId ? (chat.data?.messages ?? []) : []), [currentId, chat.data?.messages]);
-  const media = useChatMediaViewer(currentId, messages);
   const charWs = useCharacterWorkspace(currentId, !locked && !managed);
-  const chatMediaActions = useMemo(
-    () => ({ ...media.chatActions, saveAsCharacter: managed ? undefined : charWs.openSaveCharacter }),
-    [media.chatActions, managed, charWs.openSaveCharacter],
-  );
 
   const select = (id: string | null) => {
     const store = useStream.getState();
@@ -131,6 +126,11 @@ export function App() {
     setMenuOpen(false);
     if (id === null) composer.current?.focus();
   };
+  const media = useChatMediaViewer(currentId, messages, select);
+  const chatMediaActions = useMemo(
+    () => ({ ...media.chatActions, saveAsCharacter: managed ? undefined : charWs.openSaveCharacter }),
+    [media.chatActions, managed, charWs.openSaveCharacter],
+  );
   const archive = useArchiveActions(currentId, () => select(null));
 
   function onSend(
@@ -232,7 +232,7 @@ export function App() {
         onDelete={setDeleting}
         onToggleTheme={toggle}
         onOpenChange={setMenuOpen}
-        onVisuals={managed || locked ? undefined : openVisuals}
+        onGallery={locked ? undefined : () => { setMenuOpen(false); setTotalGalleryOpen(true); }}
         onCharacters={managed || locked ? undefined : () => { setMenuOpen(false); charWs.openCharacters(); }}
         onOpenSettings={() => { setMenuOpen(false); setSettingsOpen(true); }}
         onOpenAppSettings={() => { setMenuOpen(false); setAppSettingsOpen(true); }}
@@ -269,6 +269,8 @@ export function App() {
         onCancelDelete={() => setDeleting(null)}
         story={story}
         onCloseStory={() => setStory((s) => ({ ...s, open: false }))}
+        totalGalleryOpen={totalGalleryOpen}
+        onCloseTotalGallery={() => setTotalGalleryOpen(false)}
         media={media}
       />
       <animated.main
@@ -281,7 +283,7 @@ export function App() {
           unreadCount={unreadCount}
           mediaCount={media.items.length}
           galleryOpen={media.galleryOpen}
-          showNoStyleHint={showHint && (!currentId || Boolean(visuals.data && !visuals.data.style.trim()))}
+          showNoStyleHint={false}
           creatingChat={create.isPending}
           onOpenMenu={() => setMenuOpen(true)}
           onOpenGallery={() => media.setGalleryOpen((v) => !v)}

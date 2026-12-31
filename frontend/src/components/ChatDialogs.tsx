@@ -9,6 +9,7 @@ import { SaveCharacterModal, type SaveCharacterSource } from "./SaveCharacterMod
 import { SettingsDialog } from "./SettingsDialog";
 import { ShotsDialog } from "./ShotsDialog";
 import { StoryDialog, type StoryTab } from "./StoryDialog";
+import { TotalGalleryModal } from "./TotalGalleryModal";
 import { ConfirmDialog, PromptDialog } from "./ui";
 import { VisualsPanel } from "./VisualsPanel";
 
@@ -43,6 +44,8 @@ interface Props {
   onCancelDelete: () => void;
   story: { open: boolean; tab: StoryTab };
   onCloseStory: () => void;
+  totalGalleryOpen?: boolean;
+  onCloseTotalGallery?: () => void;
   media: ReturnType<typeof useChatMediaViewer>;
 }
 
@@ -77,6 +80,8 @@ export function ChatDialogs({
   onCancelDelete,
   story,
   onCloseStory,
+  totalGalleryOpen = false,
+  onCloseTotalGallery,
   media,
 }: Props) {
   return (
@@ -135,6 +140,14 @@ export function ChatDialogs({
         onCancel={onCancelDelete}
       />
       <StoryDialog open={story.open} chatId={currentId} tab={story.tab} onClose={onCloseStory} />
+      {onCloseTotalGallery && (
+        <TotalGalleryModal
+          open={totalGalleryOpen}
+          onClose={onCloseTotalGallery}
+          onOpenChatMedia={media.jumpToMessage}
+          onSaveAsCharacter={onOpenSaveCharacter}
+        />
+      )}
       <MediaGalleryPanel
         open={media.galleryOpen}
         suspended={media.lightbox !== null}

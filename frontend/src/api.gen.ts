@@ -792,6 +792,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Media */
+        get: operations["list_media_api_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media/stats": {
         parameters: {
             query?: never;
@@ -1717,6 +1734,81 @@ export interface components {
             keys: string[];
             /** Name */
             name: string;
+        };
+        /**
+         * MediaItem
+         * @description One image or video stored in a chat, returned by the cross-chat gallery.
+         */
+        MediaItem: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Audio */
+            audio: boolean | null;
+            /** Chat Id */
+            chat_id: string;
+            /** Chat Title */
+            chat_title: string;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /** Duration */
+            duration: number | null;
+            /** Edit Of */
+            edit_of: string | null;
+            /**
+             * Edit Sources
+             * @default []
+             */
+            edit_sources: string[];
+            /** Filename */
+            filename: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /** Media Type */
+            media_type: string;
+            /** Message Index */
+            message_index: number;
+            /** Model */
+            model: string | null;
+            /** Prompt */
+            prompt: string | null;
+            /** Ratio */
+            ratio: string | null;
+            /** Resolution */
+            resolution: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Size */
+            size: string | null;
+        };
+        /**
+         * MediaLibraryPage
+         * @description Paginated slice of images and videos across all of the caller's chats.
+         */
+        MediaLibraryPage: {
+            /** Has More */
+            has_more: boolean;
+            /** Images */
+            images: number;
+            /** Items */
+            items: components["schemas"]["MediaItem"][];
+            /** Total */
+            total: number;
+            /** Videos */
+            videos: number;
         };
         /**
          * MediaStats
@@ -4299,6 +4391,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Visuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_media_api_media_get: {
+        parameters: {
+            query?: {
+                kind?: "all" | "image" | "video";
+                sort?: "newest" | "oldest";
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaLibraryPage"];
                 };
             };
             /** @description Validation Error */

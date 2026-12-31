@@ -46,8 +46,12 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
   // Follow the stream only while the reader is at the bottom; scrolling up lets go.
   const stick = useRef(true);
   const restoredFor = useRef<string | null>(null);
+  const appliedJumpSeq = useRef<number | null>(null);
   const streaming = pending?.status === "streaming";
   const turnCount = Math.ceil(messages.length / 2) + (pending ? 1 : 0);
+  const hasPendingJump = Boolean(
+    jumpTarget && (!jumpTarget.chatId || jumpTarget.chatId === chatId) && appliedJumpSeq.current !== jumpTarget.seq,
+  );
 
   // Restore saved reading position on chat switch (or jump straight to the bottom if none / previously at bottom).
   useLayoutEffect(() => {
@@ -59,6 +63,11 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
       stick.current = true;
       return;
     }
+    if (hasPendingJump) {
+      stick.current = false;
+      restoredFor.current = key;
+      return;
+    }
     const saved = scrollMemory.get(key);
     if (!saved || saved.atBottom) {
       stick.current = true;
@@ -68,7 +77,7 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
       el.scrollTop = Math.min(saved.top, el.scrollHeight);
     }
     restoredFor.current = key;
-  }, [key, turnCount]);
+  }, [key, turnCount, hasPendingJump]);
 
   // Not cancelled when a new token arrives: that would turn the once-per-frame throttle into a debounce and
   // the list would only follow the reply when tokens pause.
@@ -80,7 +89,7 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
       scrollMemory.delete(key);
     }
     const el = ref.current;
-    if (!el || !stick.current || restoredFor.current !== key) return;
+    if (!el || !stick.current || hasPendingJump || restoredFor.current !== key) return;
     if (!streaming) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       return;
@@ -90,7 +99,7 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
       frame.current = 0;
       if (stick.current) el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
     });
-  }, [key, messages, pending, streaming]);
+  }, [key, messages, pending, streaming, hasPendingJump]);
 
   // The thinking block grows as reasoning streams in, and images load late, so the list's height changes without
   // `messages` or `pending` changing. Watching the content keeps the reader at the bottom through all of it.
@@ -109,20 +118,22 @@ export function MessageList({ messages, chatId, streamKey, jumpTarget = null, on
   // Jump straight to a turn or media item chosen from the gallery, releasing auto-scroll stickiness.
   useEffect(() => {
     if (!jumpTarget) return;
+    if (jumpTarget.chatId && jumpTarget.chatId !== chatId) return;
+    if (appliedJumpSeq.current === jumpTarget.seq) return;
     const container = ref.current;
     if (!container) return;
-    stick.current = false;
     const target =
       container.querySelector<HTMLElement>(`[data-media-id="${jumpTarget.mediaId}"]`) ??
       container.querySelector<HTMLElement>(`[data-turn-index="${jumpTarget.turnIndex}"]`);
-    if (target) {
-      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView?.({ behavior: calm ? "auto" : "smooth", block: "center" });
-    }
+    if (!target) return;
+    appliedJumpSeq.current = jumpTarget.seq;
+    stick.current = false;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView?.({ behavior: calm ? "auto" : "smooth", block: "center" });
     setHighlightedTurn(jumpTarget.turnIndex);
     const timer = setTimeout(() => setHighlightedTurn(null), 1700);
     return () => clearTimeout(timer);
-  }, [jumpTarget]);
+  }, [jumpTarget, chatId, messages.length]);
 
   // Messages alternate user/assistant, so pairing them gives one visual turn each.
   const turns: { question: string; images: string[]; videos: string[]; reply: Reply; sources: SourceRef[]; notes: string[]; query: string | null; failures: IllustrationFailure[] }[] = [];

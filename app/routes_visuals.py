@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 from openai import OpenAIError
@@ -11,7 +11,10 @@ import images
 import storage
 from app import auth, characters, illustration, jobs, providers, runtime, scene, story
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
-from models import AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaStats, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow
+from models import (
+    AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaFilter, MediaLibraryPage,
+    MediaSort, MediaStats, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow,
+)
 
 router = APIRouter(dependencies=[Depends(auth.require_same_origin)])
 
@@ -21,6 +24,18 @@ ImageId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
 @router.get("/api/media/stats")
 def media_stats(user: CurrentUser) -> MediaStats:
     return runtime.db.media_stats(owner=user.id)
+
+
+@router.get("/api/media")
+def list_media(
+    user: CurrentUser,
+    kind: MediaFilter = "all",
+    sort: MediaSort = "newest",
+    q: Annotated[str, Query(max_length=200)] = "",
+    limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> MediaLibraryPage:
+    return runtime.db.list_media(owner=user.id, kind=kind, sort=sort, q=q, limit=limit, offset=offset)
 
 
 @router.get("/api/chats/{chat_id}/visuals")
