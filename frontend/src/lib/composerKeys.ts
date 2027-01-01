@@ -2,6 +2,14 @@ import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 import { continueList, shiftList, type Edit } from "./lists";
 import { detectVideoMediaType } from "./videoUploads";
 
+export const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+
+export function fitTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 export function handleComposerKey(
   e: KeyboardEvent<HTMLTextAreaElement>,
   apply: (edit: Edit | null) => boolean,
@@ -56,7 +64,7 @@ export function handleComposerDrop(
   addFiles: (f: File[]) => unknown,
   addVideoFiles: (f: File[]) => unknown,
 ) {
-  if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+  if (!hasFiles(e)) return;
   e.preventDefault();
   setDragging(false);
   if (locked) return;

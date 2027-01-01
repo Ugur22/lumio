@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { chatKey } from "../hooks/useChats";
 import { useNotifications } from "../store/notifications";
 import { useStream } from "../store/stream";
 import { json, mockFetch, ownProfile, renderWithClient, stubMatchMedia, stubResizeObserver } from "../test/helpers";
@@ -89,8 +90,8 @@ function setupApp(mediaItems: MediaItem[], chatsById: Record<string, unknown> = 
     return json({ now });
   });
 
-  renderWithClient(<App />);
-  return fetched;
+  const { client } = renderWithClient(<App />);
+  return { fetched, client };
 }
 
 describe("Total Media Gallery", () => {
@@ -271,5 +272,26 @@ describe("Total Media Gallery", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Gallery" })).toBeNull());
     expect(await screen.findByRole("heading", { name: "Harbour story" })).toBeTruthy();
     await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalled());
+  });
+
+  it("picks up a new picture with one request when a chat changes", async () => {
+    const picture = (id: string): MediaItem => ({
+      id, kind: "image", media_type: "image/png", chat_id: "c1", chat_title: "Harbour story", archived: false,
+      role: "assistant", message_index: 1, created: new Date().toISOString(), edit_sources: [],
+    } as unknown as MediaItem);
+    const mediaItems = [picture(IMG_1)];
+    const { fetched, client } = setupApp(mediaItems);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Gallery" }));
+    const dialog = await screen.findByRole("dialog", { name: "Gallery" });
+    await within(dialog).findByText("1 item");
+    const listed = () => fetched.mock.calls.filter(([url]) => String(url).includes("/api/media?")).length;
+    const before = listed();
+
+    mediaItems.push(picture(IMG_2));
+    act(() => {
+      client.setQueryData(chatKey("c1"), { id: "c1", messages: [] });
+    });
+    expect(await within(dialog).findByText("2 items")).toBeTruthy();
+    expect(listed()).toBe(before + 1);
   });
 });

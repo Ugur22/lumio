@@ -21,9 +21,9 @@ export function mockFetch(handler: Handler) {
 }
 
 // jsdom has no matchMedia; useTheme and the sidebar ask for it.
-export function stubMatchMedia() {
+export function stubMatchMedia(phone = false) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
+    matches: phone && query === "(max-width: 720px)",
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,

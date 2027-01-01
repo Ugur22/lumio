@@ -3,7 +3,7 @@ import { routeMixedFiles } from "../lib/composerKeys";
 import { ACCEPT_ATTR } from "../lib/images";
 import { VIDEO_ACCEPT_ATTR } from "../lib/videoUploads";
 import { phoneCircleBtn } from "./ComposerParts";
-import { PaperclipIcon, PlusIcon, UsersIcon } from "./icons";
+import { GalleryIcon, PaperclipIcon, PlusIcon, UsersIcon } from "./icons";
 import { PressButton } from "./ui";
 
 interface FileInputsProps {
@@ -43,23 +43,23 @@ interface PhoneButtonsProps {
   showCharacters: boolean;
   attachVideoOnly: boolean;
   locked: boolean;
-  onAdd: () => void;
-  onAttach: () => void;
+  onOpenSheet: () => void;
+  onFromChats: () => void;
   onCharacters: () => void;
   onAttachVideo: () => void;
 }
 
 // The round buttons left of the input on a phone; a provider with one job gets its own button instead of the "+" sheet.
-export function PhoneLeadingButtons({ plain, imageOnly, showCharacters, attachVideoOnly, locked, onAdd, onAttach, onCharacters, onAttachVideo }: PhoneButtonsProps) {
+export function PhoneLeadingButtons({ plain, imageOnly, showCharacters, attachVideoOnly, locked, onOpenSheet, onFromChats, onCharacters, onAttachVideo }: PhoneButtonsProps) {
   return (
     <>
       {!plain && (
-        <PressButton type="button" aria-label="Add to message" aria-haspopup="dialog" disabled={locked} onClick={onAdd} className={phoneCircleBtn}>
+        <PressButton type="button" aria-label="Add to message" aria-haspopup="dialog" disabled={locked} onClick={onOpenSheet} className={phoneCircleBtn}>
           <PlusIcon />
         </PressButton>
       )}
       {imageOnly && (
-        <PressButton type="button" aria-label="Attach images" disabled={locked} onClick={onAttach} className={phoneCircleBtn}>
+        <PressButton type="button" aria-label="Attach images" aria-haspopup="dialog" disabled={locked} onClick={onOpenSheet} className={phoneCircleBtn}>
           <PaperclipIcon />
         </PressButton>
       )}
@@ -71,6 +71,11 @@ export function PhoneLeadingButtons({ plain, imageOnly, showCharacters, attachVi
       {attachVideoOnly && (
         <PressButton type="button" aria-label="Attach reference videos" disabled={locked} onClick={onAttachVideo} className={phoneCircleBtn}>
           <PaperclipIcon />
+        </PressButton>
+      )}
+      {attachVideoOnly && (
+        <PressButton type="button" aria-label="Attach from your chats" disabled={locked} onClick={onFromChats} className={phoneCircleBtn}>
+          <GalleryIcon />
         </PressButton>
       )}
     </>

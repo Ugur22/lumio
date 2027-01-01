@@ -4,7 +4,7 @@ import { clipLimitsLabel, DEFAULT_CLIP_LIMITS, type ReferenceClipLimits } from "
 import type { Character } from "../types";
 import { CharacterPickerButton } from "./CharacterPicker";
 import { Tip, toolBase, toolGhost, toolOn } from "./ComposerParts";
-import { BrushIcon, CheckIcon, CloseIcon, GlobeIcon, PaperclipIcon, PlusIcon, VideoIcon } from "./icons";
+import { BrushIcon, CheckIcon, CloseIcon, GalleryIcon, GlobeIcon, PaperclipIcon, PlusIcon, VideoIcon } from "./icons";
 import { PressButton, focusRing } from "./ui";
 
 interface Props {
@@ -32,6 +32,7 @@ interface Props {
   onTogglePinCharacter?: (id: string) => void;
   onManageCharacters?: () => void;
   onAttach: () => void;
+  onFromChats: () => void;
   onAttachVideo?: () => void;
 }
 
@@ -87,6 +88,7 @@ export function ComposerTools({
   onTogglePinCharacter,
   onManageCharacters,
   onAttach,
+  onFromChats,
   onAttachVideo,
 }: Props) {
   const mediaOnly = imageOnly || videoOnly;
@@ -130,6 +132,25 @@ export function ComposerTools({
                   ? `Choose up to ${MAX_IMAGES} reference images (or a first frame to animate), or paste or drop them here for your video.`
                   : `Choose up to ${MAX_IMAGES} reference images, or paste or drop them here. Seedream uses them as visual references (+$0.008 each).`
                 : unsupported}
+            </Tip>
+          </div>
+        )}
+        {vision && (
+          <div className="group/tip flex-none">
+            <PressButton
+              type="button"
+              aria-label="Attach from your chats"
+              disabled={locked}
+              aria-describedby="from-chats-tip"
+              onClick={onFromChats}
+              hover={1.04}
+              press={0.94}
+              className={`${toolBase} ${toolGhost} w-8 disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <GalleryIcon size={16} />
+            </PressButton>
+            <Tip id="from-chats-tip" title="From your chats">
+              Pick pictures that are already in this chat or any other.
             </Tip>
           </div>
         )}
@@ -193,6 +214,21 @@ export function ComposerTools({
                     {!vision && <span className="block text-[11px] leading-snug text-muted">{unsupported}</span>}
                   </span>
                 </button>
+
+                {vision && (
+                  <button
+                    type="button"
+                    aria-label="Attach from your chats"
+                    onClick={() => {
+                      close();
+                      onFromChats();
+                    }}
+                    className={`${menuRow} text-text`}
+                  >
+                    <GalleryIcon size={16} className="flex-none text-muted" />
+                    <span className="min-w-0 flex-1 font-medium">From your chats</span>
+                  </button>
+                )}
 
                 {canAttachVideo && onAttachVideo && (
                   <button
