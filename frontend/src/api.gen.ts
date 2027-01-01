@@ -429,7 +429,8 @@ export interface paths {
         get: operations["get_image_api_chats__chat_id__images__image_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Image */
+        delete: operations["delete_image_api_chats__chat_id__images__image_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -714,7 +715,8 @@ export interface paths {
         get: operations["get_video_api_chats__chat_id__videos__video_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Video */
+        delete: operations["delete_video_api_chats__chat_id__videos__video_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3730,6 +3732,38 @@ export interface operations {
             };
         };
     };
+    delete_image_api_chats__chat_id__images__image_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     generate_image_api_chats__chat_id__images__image_id__generate_post: {
         parameters: {
             query?: never;
@@ -4223,6 +4257,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_video_api_chats__chat_id__videos__video_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
                 };
             };
             /** @description Validation Error */

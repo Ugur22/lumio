@@ -24,18 +24,19 @@ export interface State {
   storm?: Partial<Brainstorm>;
   offers?: ProposedImage[];
   images?: ImageRef[];
+  uploads?: ImageRef[];
   failures?: FailedImage[];
 }
 
 // A chat whose second message holds the card; `markers` are the ids after the card's own, in order.
-export function chatWith({ storm, offers = [], images = [], failures = [] }: State): Chat {
+export function chatWith({ storm, offers = [], images = [], uploads = [], failures = [] }: State): Chat {
   const markers = [id, ...[...images, ...offers, ...failures].map((m) => m.id)];
   const reply = {
     role: "assistant", content: `Let's see.\n\n${markers.map((m) => `[[img:${m}]]`).join("\n\n")}`, images,
     proposed_images: offers, failed_images: failures,
     brainstorm: { id, idea: "a keeper", edit_of: null, edit_sources: [], steps: [], offer_id: null, description_due: false, ...storm },
   };
-  return { id: "c", profile_id: null, messages: [{ role: "user", content: "q" }, reply] } as unknown as Chat;
+  return { id: "c", profile_id: null, messages: [{ role: "user", content: "q", images: uploads }, reply] } as unknown as Chat;
 }
 
 type Reply = (url: string, init?: RequestInit) => Response | Promise<Response>;

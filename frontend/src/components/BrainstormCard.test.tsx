@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { answered, button, chatWith, extras, id, moment, offer, posts, reset, show } from "../test/brainstorm";
+import { answered, button, chatWith, extras, id, moment, offer, picture, posts, reset, show } from "../test/brainstorm";
 import { json } from "../test/helpers";
 
 beforeEach(reset);
@@ -118,7 +118,7 @@ it("keeps a changed answer open when the change was not saved", async () => {
 
 it("shows which picture is being improved", () => {
   const source = "a".repeat(32);
-  show({ storm: { steps: [moment], edit_of: source } });
+  show({ storm: { steps: [moment], edit_of: source }, uploads: [{ ...picture("a"), id: source }] });
   expect(screen.getByAltText("The picture that will be changed").getAttribute("src")).toBe(`/api/chats/c/images/${source}`);
   // jsdom has no layout; without this class the card's flex column stretches the picture out of shape.
   expect(screen.getByAltText("The picture that will be changed").classList.contains("self-start")).toBe(true);

@@ -12,7 +12,7 @@ import images
 import storage
 from app import auth, illustration, providers, runtime, scene, story, video, video_chat, video_files
 from app.routes_chats import ChatId, CurrentUser, SessionId, load_chat
-from app.routes_visuals import OWN_WORDS, chat_edit
+from app.routes_visuals import OWN_WORDS, chat_edit, delete_media
 from models import (
     MAX_UPLOADED_VIDEO_BYTES,
     VIDEO_EXTENSIONS,
@@ -226,6 +226,11 @@ def propose_video(chat_id: ChatId, body: RedoVideoRequest, user: CurrentUser, se
             profile, video.clean_prompt(prompt), source_images=img_ids, note=note, source_videos=body.source_videos, chat_id=chat_id,
         )
         return runtime.db.add_video_proposal(lease, body.seq, offer)
+
+
+@router.delete("/api/chats/{chat_id}/videos/{video_id}")
+def delete_video(chat_id: ChatId, video_id: VideoId, user: CurrentUser) -> Chat:
+    return delete_media(chat_id, "video", video_id, user)
 
 
 @router.get("/api/chats/{chat_id}/videos/{video_id}")

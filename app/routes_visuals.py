@@ -10,9 +10,10 @@ from openai import OpenAIError
 import images
 import storage
 from app import auth, characters, illustration, jobs, providers, runtime, scene, story
+from app.logs import log
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
 from models import (
-    AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaFilter, MediaLibraryPage,
+    AcceptImage, CastUpdate, Chat, FailedImage, ImageData, ImageRef, MediaFilter, MediaKind, MediaLibraryPage,
     MediaSort, MediaStats, Profile, ProposedImage, SceneRequest, UserView, VisualBrief, Visuals, utcnow,
 )
 
@@ -281,6 +282,25 @@ def skip_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser) -> Chat:
     with chat_edit(chat_id, user) as lease:
         seq, _ = find_placeholder(load_chat(chat_id, user), "proposed_images", image_id)
         return runtime.db.replace_placeholder(lease, seq, image_id, None, remove=True)
+
+
+def delete_media(chat_id: str, kind: MediaKind, media_id: str, user: UserView) -> Chat:
+    """Deletes a stored picture or video for good. Later edits made from it stay and keep naming an id that is gone."""
+    with chat_edit(chat_id, user) as lease:
+        chat, refs = runtime.db.delete_media(lease, kind, media_id)
+        if not refs:
+            raise HTTPException(404, f"This {'picture' if kind == 'image' else 'video'} is no longer in the chat.")
+        try:
+            (images.delete_images if kind == "image" else images.delete_videos)(runtime.settings, chat_id, refs)
+        except OSError:
+            # The record is already gone, so an error here would report a deletion that did happen as failed.
+            log.warning("Could not remove the file of deleted %s %s in chat %s", kind, media_id, chat_id)
+        return chat
+
+
+@router.delete("/api/chats/{chat_id}/images/{image_id}")
+def delete_image(chat_id: ChatId, image_id: ImageId, user: CurrentUser) -> Chat:
+    return delete_media(chat_id, "image", image_id, user)
 
 
 @router.get("/api/chats/{chat_id}/images/{image_id}")

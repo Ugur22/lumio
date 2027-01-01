@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { imageUrl } from "../../api";
 import { useBrainstormSend } from "../../hooks/useBrainstormSend";
+import { useDeletedPictures } from "../../hooks/useDeletedPictures";
 import { cardStage, cardView, shownSteps, type SentAnswer } from "../../lib/brainstorm";
 import { aspectOf, editSourcesOf, withSize, type BrainstormResult } from "../../lib/illustrations";
 import { useProposals } from "../../store/proposals";
@@ -66,18 +67,28 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
   const stage = cardStage(view, madeBefore);
   const saved = storm.steps.filter((s) => s.answers.length > 0);
   const rows = shownSteps(storm.steps, writing ? sent : null).filter((s) => view !== "question" || s.index !== current);
-  const step = view === "question" ? storm.steps[current] : undefined;
+  const sources = editSourcesOf(storm);
+  const sourceDeleted = useDeletedPictures(chatId, sources).length > 0;
+  // The server refuses every further answer about a picture that is gone, so none of the controls for one are offered.
+  const stuck = sourceDeleted && !madeBefore && ["question", "question-failed", "description-failed", "dismissed"].includes(view);
+  const step = view === "question" && !stuck ? storm.steps[current] : undefined;
   const mayDescribe = saved.some((s) => s !== step) && !madeBefore;
   const describe = () => void send({ finish: true });
   const holds = view === "question" || view === "asking" || view === "describing";
 
   return (
     <CardFrame cardRef={card} stage={stage} status={status}>
-      <AnswerRows key={stage >= 2 ? "folded" : "open"} steps={rows} disabled={busy} folded={stage >= 2} arriving={writing ? sent?.step : null} onEdit={edit} />
+      <AnswerRows key={stage >= 2 ? "folded" : "open"} steps={rows} disabled={busy} folded={stage >= 2} arriving={writing ? sent?.step : null} onEdit={sourceDeleted ? undefined : edit} />
       <div ref={area} className="flex flex-col gap-3 empty:hidden" style={{ minHeight: holds ? kept?.height : undefined }}>
+        {stuck && (
+          <>
+            <SourcePicture chatId={chatId} ids={sources} />
+            <p role="status" className="text-warn-bar">The picture you wanted to change was deleted, so this can't go on. Ask for a new picture in the chat.</p>
+          </>
+        )}
         {step && (
           <>
-            {editSourcesOf(storm).length > 0 && <SourcePicture chatId={chatId} ids={editSourcesOf(storm)} />}
+            {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
             <Question key={`${current}:${step.question}`} step={step} restore={draft?.step === current ? draft.answers : undefined}
               disabled={busy} canFinish={mayDescribe} focus={acted}
               onAnswer={(answers) => void send({ step: current, answers })}
@@ -91,7 +102,7 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
             {view === "asking" ? <OptionsSkeleton /> : <TextSkeleton />}
           </Loading>
         )}
-        {(view === "question-failed" || view === "description-failed") && (
+        {!stuck && (view === "question-failed" || view === "description-failed") && (
           <Failure missing={view === "question-failed" ? "question" : "description"} error={error} answers={saved.length} disabled={busy} focus={acted}
             onRetry={() => void send({})} onDescribe={view === "question-failed" && mayDescribe ? describe : undefined} />
         )}
@@ -110,7 +121,7 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
           <Result chatId={chatId} seq={seq} illustration={result.illustration} ratio={ratio} focus={acted} />
         )}
         {view === "image-failed" && result?.kind === "failed" && <FailedImageCard chatId={chatId} failure={result.failure} bare />}
-        {view === "dismissed" && (
+        {view === "dismissed" && !stuck && (
           <>
             {error && <p role="alert" className="text-warn-bar">{error}</p>}
             {mayDescribe && <Button variant="secondary" className="min-h-[44px] self-start" disabled={busy} onClick={describe}>Describe it now</Button>}
