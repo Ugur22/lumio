@@ -8,7 +8,7 @@ export const mediaLibraryKey = ["media-library"] as const;
 const PAGE_SIZE = 60;
 const watched: unknown[] = [chatKey("")[0], chatsKey[0]];
 
-export function useMediaLibrary(open: boolean, kind: MediaFilter, sort: MediaSort, query: string) {
+export function useMediaLibraryInvalidation() {
   const qc = useQueryClient();
 
   useEffect(
@@ -19,7 +19,9 @@ export function useMediaLibrary(open: boolean, kind: MediaFilter, sort: MediaSor
       }),
     [qc],
   );
+}
 
+export function useMediaLibrary(open: boolean, kind: MediaFilter, sort: MediaSort, query: string) {
   const result = useInfiniteQuery({
     queryKey: [...mediaLibraryKey, kind, sort, query] as const,
     initialPageParam: 0,
@@ -54,6 +56,7 @@ export function useMediaLibrary(open: boolean, kind: MediaFilter, sort: MediaSor
     videos: firstPage?.videos ?? 0,
     hasMore: Boolean(lastPage?.has_more),
     loadMore: result.fetchNextPage,
+    retry: result.refetch,
     isLoading: result.isLoading,
     isFetching: result.isFetching,
     isFetchingNextPage: result.isFetchingNextPage,

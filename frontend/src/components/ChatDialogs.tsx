@@ -1,4 +1,5 @@
 import type { useChatMediaViewer } from "../hooks/useChatMediaViewer";
+import { useMediaLibraryInvalidation } from "../hooks/useMediaLibrary";
 import { openNewShot } from "../store/shots";
 import type { ChatSummary, Profile, Visuals } from "../types";
 import { CharactersDialog } from "./CharactersDialog";
@@ -84,6 +85,7 @@ export function ChatDialogs({
   onCloseTotalGallery,
   media,
 }: Props) {
+  useMediaLibraryInvalidation();
   return (
     <>
       {currentId && (

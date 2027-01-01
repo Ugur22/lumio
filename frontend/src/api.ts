@@ -180,6 +180,11 @@ async function streamMessage(id: string, content: string, opts: StreamOptions): 
 }
 
 export const imageUrl = (chatId: string, imageId: string) => `/api/chats/${chatId}/images/${imageId}`;
+export async function fetchImage(chatId: string, imageId: string, signal: AbortSignal): Promise<Blob> {
+  const res = await fetch(imageUrl(chatId, imageId), { signal });
+  if (!res.ok) throw await apiFailure(res, true);
+  return res.blob();
+}
 export const videoUrl = (chatId: string, videoId: string) => `/api/chats/${chatId}/videos/${videoId}`;
 export const characterImageUrl = (characterId: string, imageId: string) =>
   `/api/characters/${characterId}/images/${imageId}`;

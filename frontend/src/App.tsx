@@ -353,6 +353,7 @@ export function App() {
               />
             }
             chatKey={streamKey}
+            chatId={currentId}
             popoverPlacement={centered ? "down" : "up"}
             characters={charWs.characters}
             pinnedCharacterIds={charWs.pinnedIds}

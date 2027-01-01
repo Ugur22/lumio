@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { prepareImage, rejectReason, type Attachment } from "../lib/images";
+import type { ChatMediaItem } from "../lib/chatMedia";
+import { MAX_IMAGES, TOO_MANY_IMAGES, prepareImage, rejectReason, type Attachment } from "../lib/images";
+import { prepareStoredImages, storedFailureText } from "../lib/storedImages";
 import { prepareVideo, rejectVideoReason, type ReferenceClipLimits, type VideoAttachment } from "../lib/videoUploads";
 
 interface Options {
@@ -21,6 +23,7 @@ export function useComposerAttachments({ locked, canAttach, canAttachVideoNow, u
   const [preparing, setPreparing] = useState(0);
   const [preparingVideos, setPreparingVideos] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [chatsOpen, setChatsOpen] = useState(false);
   // Mirrors state so addFiles/addVideoFiles can count items added earlier in the same batch.
   const count = useRef(0);
   const videoCount = useRef(0);
@@ -98,6 +101,35 @@ export function useComposerAttachments({ locked, canAttach, canAttachVideoNow, u
       setAttachments((list) => [...list, item]),
     );
 
+  const room = Math.max(0, MAX_IMAGES - attachments.length - preparing);
+
+  function openChats() {
+    if (locked) return;
+    if (!canAttach) setNotice(unsupported);
+    else if (room === 0) setNotice(TOO_MANY_IMAGES);
+    else setChatsOpen(true);
+  }
+
+  async function addStored(items: readonly ChatMediaItem[]) {
+    if (!chatsOpen) return;
+    setChatsOpen(false);
+    const stored = items.flatMap(({ chatId, id }) => (chatId ? [{ chatId, id }] : [])).slice(0, room);
+    if (stored.length === 0 || locked || !canAttach) return;
+    setNotice(null);
+    setPreparing((n) => n + stored.length);
+    const errors = await prepareStoredImages(stored, (item) => {
+      if (!mounted.current) {
+        if (item) revokeUrl(item.preview);
+        return;
+      }
+      setPreparing((n) => n - 1);
+      if (item) setAttachments((list) => [...list, item]);
+    });
+    if (mounted.current && errors.length > 0) setNotice(storedFailureText(errors));
+  }
+
+  const chatPicker = { open: chatsOpen, freePlaces: room, onAdd: addStored, onClose: () => setChatsOpen(false) };
+
   const addVideoFiles = (files: File[]) =>
     queueFiles(files, canAttachVideoNow, unsupportedVideo, videoCount, rejectVideoReason, prepareClip, setPreparingVideos, (item) => {
       // Ahead of the re-render, so the next clip of the same batch counts toward the total.
@@ -126,5 +158,5 @@ export function useComposerAttachments({ locked, canAttach, canAttachVideoNow, u
     setNotice(null);
   }
 
-  return { attachments, videoAttachments, preparing, preparingVideos, notice, setNotice, addFiles, addVideoFiles, remove, removeVideo, clear };
+  return { attachments, videoAttachments, preparing, preparingVideos, notice, setNotice, addFiles, openChats, chatPicker, addVideoFiles, remove, removeVideo, clear };
 }
