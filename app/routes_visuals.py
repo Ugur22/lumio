@@ -9,7 +9,7 @@ from openai import OpenAIError
 
 import images
 import storage
-from app import auth, characters, illustration, jobs, providers, runtime, scene, story
+from app import after_shot, auth, characters, illustration, jobs, providers, runtime, scene, story
 from app.logs import log
 from app.routes_chats import ChatId, CurrentUser, SessionId, acquire_chat, chat_gone, load_chat
 from models import (
@@ -182,7 +182,8 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
             illustration.require_edits(profile)
         worker = illustrator(chat_id, profile, user, session, runtime.db.get_visuals(chat_id, owner=user.id))
         offer_chars = runtime.db.get_characters_by_ids(offer.character_ids, owner=user.id) if offer.character_ids else []
-        current = illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=offer_chars).model_copy(
+        quoted = after_shot.with_offered_size(profile, worker.key, offer.size) if sources else profile
+        current = illustration.proposal(quoted, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=offer_chars).model_copy(
             update={"id": offer.id, "note": offer.note, "scene": offer.scene})
         if current.price is None and offer.price is not None and illustration.catalog(profile, worker.key) is None:
             raise HTTPException(503, "Could not check the current price. Nothing was generated; try again in a moment.")
@@ -197,7 +198,7 @@ def generate_image(chat_id: ChatId, image_id: ImageId, body: AcceptImage, user: 
             else offer_chars
         )
         priced_offer = (
-            illustration.proposal(profile, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=chosen_chars)
+            illustration.proposal(quoted, worker.key, offer.prompt, offer.suggested, offer.edit_of, sources, chars=chosen_chars)
             if body.character_ids is not None and [c.id for c in chosen_chars] != offer.character_ids
             else offer
         )
@@ -257,6 +258,8 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
         sources = requested or (illustration.source_ids(repeated.edit_of, repeated.edit_sources) if repeated else [])
         if sources:
             require_editable(profile, chat, sources)
+        is_after = len(sources) == 1 and not repeated
+        before = next((ref for ref in story.pictures(chat) if ref.id == sources[0]), None) if is_after else None
         worker = illustrator(chat_id, profile, user, session, VisualBrief())
         worker.usage.require_room(profile.image_budget)
         if not prompt:
@@ -270,9 +273,16 @@ def picture_scene(chat_id: ChatId, body: SceneRequest, user: CurrentUser, sessio
         if body.character_ids is not None:
             selected_chars = runtime.db.get_characters_by_ids(body.character_ids, owner=user.id)
         else:
+            # A character picked on one message is remembered only by the picture made from it.
+            origin = repeated or before
+            kept = runtime.db.get_characters_by_ids(origin.character_ids, owner=user.id) if origin and origin.character_ids else []
             pinned_chars = runtime.db.get_chat_characters(chat_id, owner=user.id)
-            selected_chars = characters.select_for_directive(prompt, pinned_chars, [], image_only=profile.image_only, is_edit=bool(sources))
-        offer = illustration.proposal(profile, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_sources=sources, chars=selected_chars).model_copy(
+            selected_chars = characters.select_for_directive(prompt, pinned_chars, kept, image_only=profile.image_only, is_edit=bool(sources))
+        quoted = profile
+        if before:
+            quoted = after_shot.with_shape_of(profile, worker.key, before)
+            prompt = after_shot.change_prompt(prompt)
+        offer = illustration.proposal(quoted, worker.key, prompt[: illustration.PROMPT_LIMIT], edit_sources=sources, chars=selected_chars).model_copy(
             update={"note": note, "scene": repeated.scene if repeated else True})
         return runtime.db.add_proposal(lease, body.seq, offer)
 
