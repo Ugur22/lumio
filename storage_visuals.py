@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from models import (
-    Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, MediaFilter, MediaItem, MediaLibraryPage,
+    Brainstorm, Chat, FailedImage, FailedVideo, ImageRef, MediaFilter, MediaItem, MediaKind, MediaLibraryPage,
     MediaSort, MediaStats, Message, ProposedImage, ProposedVideo, VideoRef, VisualBrief,
 )
 
@@ -54,6 +54,28 @@ def drop_waiting_card(msg: Message, offer_id: str) -> None:
         msg.content = msg.content.replace(f"[[img:{offer_id}]]", "").rstrip()
 
 
+def drop_media(msg: Message, kind: MediaKind, media_id: str) -> list[ImageRef] | list[VideoRef]:
+    """Takes a stored picture or video and its marker out of a message and returns the records it held. Cards stay."""
+    field, tag = ("images", "img") if kind == "image" else ("videos", "vid")
+    refs = getattr(msg, field)
+    dropped = [r for r in refs if r.id == media_id]
+    if dropped:
+        setattr(msg, field, [r for r in refs if r.id != media_id])
+    marker = f"[[{tag}:{media_id}]]"
+    if marker in msg.content:
+        msg.content = msg.content.replace(marker, "").rstrip().lstrip("\n")
+    if kind == "image" and msg.brainstorm and msg.brainstorm.offer_id == media_id:
+        msg.brainstorm = msg.brainstorm.model_copy(update={"offer_id": msg.brainstorm.id})  # as when its proposal is turned down
+    return dropped
+
+
+def store_message(conn: sqlite3.Connection, chat_id: str, seq: int, msg: Message) -> None:
+    conn.execute(
+        "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
+        (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat_id, seq),
+    )
+
+
 class VisualsMixin:
     @staticmethod
     def _brief(conn, chat_id: str, owner: str) -> VisualBrief:
@@ -93,10 +115,26 @@ class VisualsMixin:
                 raise LeaseLost()
             msg = chat.messages[seq]
             yield chat, msg
-            conn.execute(
-                "UPDATE messages SET content=?, images=?, visuals=? WHERE chat_id=? AND seq=?",
-                (msg.content, json.dumps([i.model_dump(mode="json") for i in msg.images]), message_visuals(msg), chat.id, seq),
-            )
+            store_message(conn, chat.id, seq, msg)
+
+    def delete_media(self, lease, kind: MediaKind, media_id: str) -> tuple[Chat, list[ImageRef] | list[VideoRef]]:
+        """Removes a stored picture or video from every message of the chat. Messages stay, so positions do not shift.
+
+        Returns the records removed, whose files the caller unlinks; none means the chat holds no such picture or video."""
+        from storage import LeaseLost
+
+        removed = []
+        with self._tx() as conn:
+            chat, _ = self._load(conn, lease.chat_id, lease.owner)
+            if not lease.holds(conn):
+                raise LeaseLost()
+            if any(ref.id == media_id for m in chat.messages for ref in (m.images if kind == "image" else m.videos)):
+                for seq, msg in enumerate(chat.messages):
+                    before = msg.model_copy()
+                    removed += drop_media(msg, kind, media_id)
+                    if msg != before:
+                        store_message(conn, chat.id, seq, msg)
+        return chat, removed
 
     def replace_placeholder(
         self, lease, seq: int, image_id: str, result: ImageRef | FailedImage | ProposedImage | None, note: str | None = None, *, remove: bool = False,

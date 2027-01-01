@@ -127,6 +127,8 @@ HISTORY_WEB_CHARS = 24_000
 MAX_REQUEST_IMAGES = 12
 
 IMAGE_GONE = "[image no longer available]"
+ATTACHMENT_DELETED = "[attachment deleted by the user]"
+VIDEO_ATTACHED = "[video attached]"
 IMAGE_OMITTED = "[earlier image omitted]"
 IMAGE_UNSUPPORTED = "[image omitted: this provider cannot read images]"
 _parts = TypeAdapter(list[ContentPart])
@@ -317,6 +319,9 @@ def history_for(
                 content = f"{content.rstrip()}\n\n(Picture worked out with the user so far: {note})".strip()
             history.append({"role": m.role, "content": content})
             continue
+        if not content.strip() and not m.images:
+            # Sent without text, and providers refuse an empty message. Videos themselves never go to the chat model.
+            content = VIDEO_ATTACHED if m.videos else ATTACHMENT_DELETED
         if m.sources:
             cost = len(web.build_context(m.sources))
             if cost <= budget:
