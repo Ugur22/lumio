@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { imageUrl } from "../api";
+import { useDeletedPictures } from "../hooks/useDeletedPictures";
 import { useVideoActions } from "../hooks/useVideoActions";
 import { sourceImagesOf, sourceVideosOf } from "../lib/illustrations";
 import { beatapiReceipt, videoPriceLabel } from "../lib/receipts";
@@ -60,6 +61,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
   }
 
   const sourceImages = sourceImagesOf(offer);
+  const sourceDeleted = useDeletedPictures(chatId, sourceImages).length > 0;
   const firstFrameOnly = sourceImages.length === 1 && sourceVideos.length === 0;
 
   if (working === "generating") {
@@ -98,6 +100,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
       {sourceImages.length > 0 && <SourcePicture chatId={chatId} ids={sourceImages} />}
+      {sourceDeleted && <p role="status" className="text-warn-bar">A picture this needs was deleted, so it can't be made. Choose Skip to remove this card.</p>}
       {sourceVideos.length > 0 && <SourceVideo chatId={chatId} ids={sourceVideos} />}
 
       <div className="space-y-1">
@@ -200,7 +203,7 @@ export function ProposedVideoCard({ chatId, offer }: { chatId: string; offer: Pr
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
-          disabled={busy || !prompt.trim() || mixedInputs}
+          disabled={busy || !prompt.trim() || mixedInputs || sourceDeleted}
           onClick={() =>
             void generate(offer.id, {
               price: estPrice,

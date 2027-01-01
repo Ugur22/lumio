@@ -164,7 +164,7 @@ it("does not offer to describe again when a picture already stands under the car
 });
 
 it("words the description of a change as a change", () => {
-  show({ storm: { ...offered.storm, edit_of: "a".repeat(32) }, offers: [{ ...offer, edit_of: "a".repeat(32) }] });
+  show({ storm: { ...offered.storm, edit_of: "a".repeat(32) }, offers: [{ ...offer, edit_of: "a".repeat(32) }], uploads: [picture("a")] });
   expect(screen.getByRole("heading", { name: "Here is your change in words" })).toBeTruthy();
   expect(button("Make the change · about $0.04")).toBeTruthy();
   expect(screen.getByAltText("The picture that will be changed")).toBeTruthy();

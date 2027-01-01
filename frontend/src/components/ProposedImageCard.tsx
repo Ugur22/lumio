@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { characterImageUrl, imageUrl } from "../api";
 import { useCharacters } from "../hooks/useCharacters";
+import { useDeletedPictures } from "../hooks/useDeletedPictures";
 import { useProposal } from "../hooks/useProposal";
 import { useProposalActions } from "../hooks/useProposalActions";
 import { aspectOf, editSourcesOf, imageModelName, priceLabel, referenceFee, totalPrice, withOfferCharacters } from "../lib/illustrations";
@@ -19,6 +20,7 @@ import { Button, CheckboxField, fieldClass, focusRing } from "./ui";
 export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?: number; offer: ProposedImage }) {
   const { busy, working, error, prompt, size, price, characterIds, totalRefs, toggleCharacter, generate, generatePair, skip } = useProposal(chatId, offer);
   const sources = editSourcesOf(offer);
+  const sourceDeleted = useDeletedPictures(chatId, sources).length > 0;
   const offerCharIds = offer.character_ids ?? [];
   const offerCharNames = offer.character_names ?? [];
   const { data: library } = useCharacters(offerCharIds.length > 0);
@@ -55,6 +57,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
       </figcaption>
       {offer.note && <p className="text-muted">{offer.note}</p>}
       {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
+      {sourceDeleted && <p role="status" className="text-warn-bar">A picture this needs was deleted, so it can't be made. Choose Skip to remove this card.</p>}
       {offerCharIds.length > 0 && (
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted">Character references (click to toggle for this picture)</p>
@@ -148,7 +151,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
             {autoRunAfter ? `Generate pair · ${priceLabel(pairPrice)}` : `Generate Before · ${priceLabel(price)}`}
           </Button>
         ) : (
-          <Button variant="primary" disabled={busy || !prompt.trim()} onClick={() => void generate()}>Generate · {priceLabel(price)}</Button>
+          <Button variant="primary" disabled={busy || sourceDeleted || !prompt.trim()} onClick={() => void generate()}>Generate · {priceLabel(price)}</Button>
         )}
         <Button disabled={busy} loading={working === "skipping"} onClick={() => void skip()}>Skip</Button>
       </div>
@@ -157,8 +160,10 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
   );
 }
 
-export function GenerateAll({ chatId, offers }: { chatId: string; offers: ProposedImage[] }) {
+export function GenerateAll({ chatId, offers: waiting }: { chatId: string; offers: ProposedImage[] }) {
   const { busy, generate } = useProposalActions(chatId);
+  const deleted = useDeletedPictures(chatId, waiting.flatMap(editSourcesOf));
+  const offers = waiting.filter((o) => !editSourcesOf(o).some((id) => deleted.includes(id)));
   const sizes = useProposals((s) => s.sizes);
   const characters = useProposals((s) => s.characters);
   const { data: library } = useCharacters(offers.some((o) => (o.character_ids?.length ?? 0) > 0));
@@ -167,6 +172,7 @@ export function GenerateAll({ chatId, offers }: { chatId: string; offers: Propos
     const res = withOfferCharacters(o, sizes[o.id], characters[o.id], library);
     return { ...o, size: res.size, price: res.price };
   });
+  if (offers.length < 2) return null;
   return (
     <Button variant="secondary" className="my-2" disabled={busy || blank} onClick={() => void generate(offers)}>
       Generate all {offers.length} · {priceLabel(totalPrice(adjusted))}

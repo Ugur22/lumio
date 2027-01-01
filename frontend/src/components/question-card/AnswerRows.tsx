@@ -35,7 +35,8 @@ interface Props {
   // One summary row until asked for the rest.
   folded: boolean;
   arriving?: number | null;
-  onEdit: (index: number) => void;
+  // Left out when the answers can no longer be changed.
+  onEdit?: (index: number) => void;
 }
 
 export function AnswerRows({ steps, disabled, folded, arriving, onEdit }: Props) {
@@ -45,17 +46,21 @@ export function AnswerRows({ steps, disabled, folded, arriving, onEdit }: Props)
     <ul aria-label="Your answers">
       {folded && !open ? (
         <Row topic="Your answers" answer={steps.map((s) => s.answers.join(", ")).join(", ")} truncate>
-          <Button variant="bare" className={change} disabled={disabled} aria-expanded={false} aria-label="Change your answers" onClick={() => setOpen(true)}>
-            Change
-          </Button>
+          {onEdit && (
+            <Button variant="bare" className={change} disabled={disabled} aria-expanded={false} aria-label="Change your answers" onClick={() => setOpen(true)}>
+              Change
+            </Button>
+          )}
         </Row>
       ) : (
         steps.map((s, i) => (
           <Row key={s.index} topic={s.topic} answer={s.answers.join(", ")} arriving={arriving === s.index}>
             {/* The button that unfolded the rows is gone, so the focus moves to the first of them. */}
-            <Button variant="bare" autoFocus={folded && i === 0} className={change} disabled={disabled} aria-label={`Change ${s.topic}: ${s.answers.join(", ")}`} onClick={() => onEdit(s.index)}>
-              Change
-            </Button>
+            {onEdit && (
+              <Button variant="bare" autoFocus={folded && i === 0} className={change} disabled={disabled} aria-label={`Change ${s.topic}: ${s.answers.join(", ")}`} onClick={() => onEdit(s.index)}>
+                Change
+              </Button>
+            )}
           </Row>
         ))
       )}
