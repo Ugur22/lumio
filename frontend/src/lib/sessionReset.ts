@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { resetScrollMemory } from "./scrollMemory";
+import { useCharacterPicks } from "../store/characterPicks";
 import { useNotifications } from "../store/notifications";
 import { useStream } from "../store/stream";
 import { clearUserStorage } from "./auth";
@@ -10,6 +11,7 @@ export function resetClientState(qc: QueryClient) {
   void qc.cancelQueries();
   qc.clear();
   useStream.getState().clearAll();
+  useCharacterPicks.getState().clearAll();
   useNotifications.getState().clear();
   resetScrollMemory();
   clearUserStorage();

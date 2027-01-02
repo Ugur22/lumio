@@ -65,7 +65,7 @@ export const posts = (fetch: ReturnType<typeof mockFetch>) =>
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });
 export const card = () => screen.getByRole("region", { name: "Picture brainstorm" });
 export const stage = () => card().querySelector('[aria-current="step"]')?.textContent ?? null;
-export const reset = () => useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, busy: {} });
+export const reset = () => useProposals.setState({ working: {}, errors: {}, edits: {}, sizes: {}, characters: {}, busy: {} });
 
 export function deferred() {
   let resolve: (response: Response) => void = () => undefined;

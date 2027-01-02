@@ -17,7 +17,8 @@ export function FailedImageCard({ chatId, failure, bare = false }: { chatId: str
   const actions = useProfileActions();
   const [confirm, setConfirm] = useState(false);
   const retry = useMutation({
-    mutationFn: () => api.retryImage(chatId, failure.id, profile?.image_confirm ?? true),
+    // The question card adds its characters to an offer, so there a retry always makes one first.
+    mutationFn: () => api.retryImage(chatId, failure.id, bare || (profile?.image_confirm ?? true)),
     onSuccess: (chat) => {
       const prevChat = qc.getQueryData<Chat>(chatKey(chat.id));
       veilNewGeneratedMedia(prevChat, chat);

@@ -107,7 +107,7 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
             onRetry={() => void send({})} onDescribe={view === "question-failed" && mayDescribe ? describe : undefined} />
         )}
         {view === "proposed" && offer && (
-          <Description chatId={chatId} offer={offer} focus={acted} onAct={() => { setRatio(aspectOf(withSize(offer, picked).size)); act(); }} />
+          <Description chatId={chatId} cardId={storm.id} offer={offer} focus={acted} onAct={() => { setRatio(aspectOf(withSize(offer, picked).size)); act(); }} />
         )}
         {view === "making" && offer && (
           <Loading title={offer.edit_of ? "Changing your picture" : "Making your picture"} detail="Your description is saved" onStatus={setStatus}>
