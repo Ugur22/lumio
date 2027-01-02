@@ -17,15 +17,16 @@ export function useProposalActions(chatId: string) {
   const working = useProposals((s) => Boolean(s.busy[chatId]));
   const replying = useStream((s) => isActiveStream(s.streams[chatId]));
 
-  async function run(kind: "generating" | "skipping" | "writing", steps: { key: string; call: () => Promise<Chat>; settled?: () => void }[]) {
+  async function run(kind: "generating" | "skipping" | "writing", steps: { key: string; call: () => Promise<Chat>; settled?: () => void; onSaved?: (chat: Chat) => void }[]) {
     if (useProposals.getState().busy[chatId]) return;
     useProposals.setState((s) => ({ busy: { ...s.busy, [chatId]: true } }));
-    for (const { key, call, settled } of steps) {
+    for (const { key, call, settled, onSaved } of steps) {
       useProposals.setState((s) => ({ working: { ...s.working, [key]: kind }, errors: without(s.errors, key) }));
       let failed = false;
       try {
         const prevChat = qc.getQueryData<Chat>(chatKey(chatId));
         const updated = await call();
+        onSaved?.(updated);
         if (kind === "generating") veilNewGeneratedMedia(prevChat, updated);
         qc.setQueryData(chatKey(chatId), updated);
         useProposals.setState((s) => ({ edits: without(s.edits, key), sizes: without(s.sizes, key), characters: without(s.characters, key) }));
@@ -33,8 +34,8 @@ export function useProposalActions(chatId: string) {
       } catch (err) {
         failed = true;
         useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));
-        // A 409 on the price can mean that a character's photos changed elsewhere.
-        if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: charactersKey });
+        const characterPhotosMayHaveChanged = err instanceof ApiError && err.status === 409;
+        if (characterPhotosMayHaveChanged) void qc.invalidateQueries({ queryKey: charactersKey });
         await qc.invalidateQueries({ queryKey: chatKey(chatId) });
       }
       // TanStack Query notifies on a timer; without this wait one render shows the old chat as no longer working.
@@ -50,16 +51,16 @@ export function useProposalActions(chatId: string) {
 
   return {
     busy: working || replying,
-    // `onSaved` runs only for a call that went through: not for one that failed, nor for a click while another is running.
     generate: (offers: ProposedImage[], chosen?: string[], onSaved?: (chat: Chat) => void) =>
       run("generating", offers.map((o) => ({
         key: o.id,
-        call: async () => {
+        onSaved,
+        call: () => {
           const { edits, sizes, characters } = useProposals.getState();
           const library = qc.getQueryData<Character[]>(charactersKey);
           const pickedChars = chosen ?? characters[o.id];
           const { size, price } = withOfferCharacters(o, sizes[o.id], pickedChars, library);
-          const chat = await api.generateImage(
+          return api.generateImage(
             chatId,
             o.id,
             price,
@@ -67,19 +68,10 @@ export function useProposalActions(chatId: string) {
             size === o.size ? undefined : size,
             pickedChars,
           );
-          onSaved?.(chat);
-          return chat;
         },
       }))),
     skip: (offer: ProposedImage, onSaved?: (chat: Chat) => void) =>
-      run("skipping", [{
-        key: offer.id,
-        call: async () => {
-          const chat = await api.skipImage(chatId, offer.id);
-          onSaved?.(chat);
-          return chat;
-        },
-      }]),
+      run("skipping", [{ key: offer.id, onSaved, call: () => api.skipImage(chatId, offer.id) }]),
     brainstorm: (seq: number, id: string, body: Omit<BrainstormAnswerBody, "seq" | "id" | "stepwise">, settled?: () => void) =>
       run("writing", [{
         key: id,

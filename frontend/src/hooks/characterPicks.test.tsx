@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Composer } from "../components/Composer";
@@ -26,7 +26,7 @@ it("forgets the picks of a deleted chat, and all of them on sign-out", async () 
   mockFetch(() => noContent());
   const client = new QueryClient();
   const Delete = () => { const remove = useDeleteChat(); return <button onClick={() => remove.mutate("c1")}>Delete</button>; };
-  render(<QueryClientProvider client={client}><Delete /></QueryClientProvider>);
+  renderWithClient(<Delete />, client);
   await userEvent.click(screen.getByText("Delete"));
   await waitFor(() => expect(picks()).toEqual({ c2: ["ada"] }));
   act(() => resetClientState(client));

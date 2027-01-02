@@ -76,8 +76,8 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         frame: 0,
       };
       runs.current.set(initialKey, run);
-      // Only a send that uses the picks takes them: a starter or "ask about this run" goes out without them.
-      if (extras?.characterIds?.length) useCharacterPicks.getState().holdSent(initialKey);
+      const usesComposerPicks = Boolean(extras?.characterIds?.length);
+      if (usesComposerPicks) useCharacterPicks.getState().holdSent(initialKey);
 
       // Reasoning is not smoothed, but it can arrive faster than frames, so it is applied once per frame.
       const flushReasoning = () => {
@@ -99,6 +99,17 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         run.smoother.flush();
         flushReasoning();
         if (runs.current.get(run.key) === run) runs.current.delete(run.key);
+      };
+
+      const rekey = (to: string, boundChatId: string | null) => {
+        const from = run.key;
+        if (runs.current.get(from) === run) {
+          runs.current.delete(from);
+          runs.current.set(to, run);
+        }
+        run.key = to;
+        useStream.getState().bind(from, to, boundChatId);
+        useCharacterPicks.getState().move(from, to);
       };
 
       const videoAttachments = extras?.videoAttachments ?? [];
@@ -125,24 +136,11 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         model,
         signal: controller.signal,
         onCreated: (created) => {
-          if (runs.current.get(run.key) === run) {
-            runs.current.delete(run.key);
-            runs.current.set(created.id, run);
-          }
-          const prevKey = run.key;
-          run.key = created.id;
-          useStream.getState().bind(prevKey, created.id, created.id);
-          useCharacterPicks.getState().move(prevKey, created.id);
+          rekey(created.id, created.id);
           extras?.onCreated?.(created);
         },
         onDropped: (droppedId) => {
-          if (runs.current.get(run.key) === run) {
-            runs.current.delete(run.key);
-            runs.current.set(initialKey, run);
-          }
-          run.key = initialKey;
-          useStream.getState().bind(droppedId, initialKey, null);
-          useCharacterPicks.getState().move(droppedId, initialKey);
+          rekey(initialKey, null);
           extras?.onDropped?.(droppedId);
         },
         onDelta: (text) => run.smoother.push(text),

@@ -120,7 +120,7 @@ export function BrainstormCard({ chatId, seq, storm, result, pictureAfter }: Pro
         {view === "done" && result?.kind === "image" && (
           <Result chatId={chatId} seq={seq} illustration={result.illustration} ratio={ratio} focus={acted} />
         )}
-        {view === "image-failed" && result?.kind === "failed" && <FailedImageCard chatId={chatId} failure={result.failure} bare />}
+        {view === "image-failed" && result?.kind === "failed" && <FailedImageCard chatId={chatId} failure={result.failure} bare alwaysConfirmRetry />}
         {view === "dismissed" && !stuck && (
           <>
             {error && <p role="alert" className="text-warn-bar">{error}</p>}

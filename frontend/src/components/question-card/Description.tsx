@@ -15,7 +15,7 @@ import { Heading } from "./Heading";
 
 export function Description({ chatId, cardId, offer, focus, onAct }: { chatId: string; cardId: string; offer: ProposedImage; focus: boolean; onAct: () => void }) {
   const characters = useQuestionCharacters(chatId, cardId, offer);
-  const { busy, working, error, prompt, size, price, characterIds, totalRefs, generate, skip } = useProposal(chatId, offer, characters.chosen, characters.onSaved);
+  const { busy, working, error, prompt, size, price, characterIds, totalRefs, toggleCharacter, generate, skip } = useProposal(chatId, offer, characters);
   const sources = editSourcesOf(offer);
   const sourceDeleted = useDeletedPictures(chatId, sources).length > 0;
   const receipt = seedreamReceipt(offer, size, price, totalRefs);
@@ -30,9 +30,9 @@ export function Description({ chatId, cardId, offer, focus, onAct }: { chatId: s
       <CharacterToggles
         items={characters.items.map((c) => ({ id: c.id, name: c.name, character: c }))}
         activeIds={characterIds}
-        references={takesReferences(offer.image_provider)}
+        providerTakesPhotos={takesReferences(offer.image_provider)}
         disabled={busy}
-        onToggle={characters.toggle}
+        onToggle={toggleCharacter}
       />
       {characters.failed && (
         <p role="alert" className="text-warn-bar">

@@ -39,6 +39,12 @@ export function chatWith({ storm, offers = [], images = [], uploads = [], failur
   return { id: "c", profile_id: null, messages: [{ role: "user", content: "q", images: uploads }, reply] } as unknown as Chat;
 }
 
+export function renderTurn(chat: Chat) {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(chatKey("c"), chat);
+  return renderWithClient(<LiveTurn />, client);
+}
+
 type Reply = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 // Each POST takes the next reply; a Chat in it also becomes what a refetch returns.
@@ -53,9 +59,7 @@ export function show(state: State, ...replies: (State | Reply)[]) {
     server = chatWith(next);
     return json(server);
   });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(chatKey("c"), server);
-  const view = renderWithClient(<LiveTurn />, client);
+  const view = renderTurn(server);
   return { fetch, ...view, serve: (next: State) => { server = chatWith(next); } };
 }
 

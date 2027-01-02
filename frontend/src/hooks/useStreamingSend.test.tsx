@@ -8,7 +8,8 @@ import { Turn } from "../components/Turn";
 import type { TrialFailure } from "../lib/trial";
 import { useCharacterPicks } from "../store/characterPicks";
 import { DRAFT_KEY, useStream } from "../store/stream";
-import { json, mockFetch } from "../test/helpers";
+import { deferred } from "../test/brainstorm";
+import { json, mockFetch, noContent } from "../test/helpers";
 import { useStreamingSend } from "./useStreamingSend";
 import { trialKey } from "./useTrial";
 
@@ -260,17 +261,15 @@ describe("useStreamingSend and the picked characters", () => {
   const done = (...messages: unknown[]) =>
     new Response(sse("done", { ...doneChat, messages }), { headers: { "Content-Type": "text/event-stream" } });
 
-  // The reply waits until `finish` is called, so picks can change while it is on its way.
   function sending(chatId: string | null, characterIds = ["ada"]) {
-    let finish: (r: Response) => void = () => undefined;
-    const reply = new Promise<Response>((resolve) => { finish = resolve; });
+    const reply = deferred();
     const fetch = mockFetch((url, init) => {
-      if (url.endsWith("/messages")) return reply;
-      return init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(doneChat);
+      if (url.endsWith("/messages")) return reply.reply();
+      return init?.method === "DELETE" ? noContent() : json(doneChat);
     });
     const { hook } = setup();
     act(() => hook.result.current.send(chatId, "draw her", [], false, true, () => undefined, undefined, false, false, { draftKey: DRAFT, characterIds }));
-    return { fetch, finish: (r: Response) => act(async () => finish(r)) };
+    return { fetch, finish: (r: Response) => act(async () => reply.resolve(r)) };
   }
 
   it("brings them back when the reply starts questions, with one picked meanwhile", async () => {
@@ -286,17 +285,17 @@ describe("useStreamingSend and the picked characters", () => {
     pick("c1", "ada");
     const { finish } = sending("c1");
     await finish(done(plain));
-    await waitFor(() => expect(state().sent).toEqual({}));
-    expect(state()).toMatchObject({ picks: {}, kept: {} });
+    await waitFor(() => expect(state().inFlight).toEqual({}));
+    expect(state()).toMatchObject({ picks: {}, heldForCard: {} });
   });
 
   it("keeps them for the card when another message goes out during the questions, and not for later questions", async () => {
     pick("c1", "ada");
     await sending("c1").finish(done(asks(), plain));
-    await waitFor(() => expect(state().kept).toEqual({ c1: ["ada"] }));
+    await waitFor(() => expect(state().heldForCard).toEqual({ c1: ["ada"] }));
     expect(state().picks).toEqual({});
     await sending("c1", []).finish(done(asks(), plain, asks("s2")));
-    await waitFor(() => expect(state().kept).toEqual({}));
+    await waitFor(() => expect(state().heldForCard).toEqual({}));
     expect(state().picks).toEqual({});
   });
 
@@ -304,7 +303,7 @@ describe("useStreamingSend and the picked characters", () => {
     pick(DRAFT, "ada");
     const { fetch, finish } = sending(null);
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/c1/messages"))).toBe(true));
-    expect(state().sent).toEqual({ c1: ["ada"] });
+    expect(state().inFlight).toEqual({ c1: ["ada"] });
     await finish(done(asks()));
     await waitFor(() => expect(state().picks).toEqual({ c1: ["ada"] }));
   });
@@ -313,7 +312,7 @@ describe("useStreamingSend and the picked characters", () => {
     pick(key, "ada");
     await sending(chatId).finish(json({ detail: "No." }, 500));
     await waitFor(() => expect(state().picks).toEqual({ [key]: ["ada"] }));
-    expect(state().sent).toEqual({});
+    expect(state().inFlight).toEqual({});
   });
 
   it("leaves them alone on a send that does not use them", async () => {

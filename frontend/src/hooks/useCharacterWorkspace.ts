@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { SaveCharacterSource } from "../components/SaveCharacterModal";
+import { toggleId } from "../lib/toggleId";
 import { useCharacterActions, useCharacters, useChatCharacters } from "./useCharacters";
 
 export function useCharacterWorkspace(currentId: string | null, enabled: boolean) {
@@ -17,7 +18,7 @@ export function useCharacterWorkspace(currentId: string | null, enabled: boolean
   );
 
   function togglePin(id: string) {
-    const next = pinnedIds.includes(id) ? pinnedIds.filter((c) => c !== id) : [...pinnedIds, id];
+    const next = toggleId(pinnedIds, id);
     if (currentId) {
       actions.setPinned.mutate({ chatId: currentId, characterIds: next });
     } else {
