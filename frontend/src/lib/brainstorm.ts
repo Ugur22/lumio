@@ -1,4 +1,4 @@
-import type { Brainstorm, BrainstormAnswerBody, BrainstormStep } from "../types";
+import type { Brainstorm, BrainstormAnswerBody, BrainstormStep, Chat } from "../types";
 import type { BrainstormResult } from "./illustrations";
 
 export const NOTHING_ELSE = "Nothing else";
@@ -9,6 +9,27 @@ export type CardView =
   | "question" | "asking" | "question-failed"
   | "describing" | "description-failed" | "proposed" | "dismissed"
   | "making" | "image-failed" | "done";
+
+// The question card the composer's picks are for. Older cards must not follow what is picked for something newer.
+export const latestQuestions = (chat: Pick<Chat, "messages"> | undefined): Brainstorm | null =>
+  chat?.messages.findLast((m) => m.brainstorm)?.brainstorm ?? null;
+
+// Whether a card can still lead to a picture. A refused one counts: it can be retried, or described again.
+export function awaitsPicture(chat: Pick<Chat, "messages">, storm: Brainstorm): boolean {
+  if (!storm.offer_id || storm.description_due) return true;
+  return chat.messages.some((m) => [...(m.proposed_images ?? []), ...(m.failed_images ?? [])].some((o) => o.id === storm.offer_id));
+}
+
+// Where a message's picks go once its reply is in: back to the composer when it starts questions, to the newest card
+// when that still waits for its picture, or nowhere.
+export type PicksGoTo = "composer" | "card" | "nowhere";
+
+export function picksAfterReply(chat: Pick<Chat, "messages">): PicksGoTo {
+  const started = chat.messages.at(-1)?.brainstorm;
+  if (started && !started.offer_id) return "composer";
+  const storm = latestQuestions(chat);
+  return storm && awaitsPicture(chat, storm) ? "card" : "nowhere";
+}
 
 interface ViewInput {
   storm: Brainstorm;

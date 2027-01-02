@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import { ApiError } from "../api";
 import { createSmoother } from "../lib/smoother";
+import { useCharacterPicks } from "../store/characterPicks";
 import { DRAFT_KEY, useStream } from "../store/stream";
 import type { Attachment } from "../lib/images";
 import type { VideoAttachment } from "../lib/videoUploads";
+import { picksAfterReply } from "../lib/brainstorm";
 import { trialFailure, type TrialFailure } from "../lib/trial";
 import type { Chat, ChatModelBody } from "../types";
 import { useSendMessage } from "./useChats";
@@ -74,6 +76,8 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
         frame: 0,
       };
       runs.current.set(initialKey, run);
+      // Only a send that uses the picks takes them: a starter or "ask about this run" goes out without them.
+      if (extras?.characterIds?.length) useCharacterPicks.getState().holdSent(initialKey);
 
       // Reasoning is not smoothed, but it can arrive faster than frames, so it is applied once per frame.
       const flushReasoning = () => {
@@ -128,6 +132,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
           const prevKey = run.key;
           run.key = created.id;
           useStream.getState().bind(prevKey, created.id, created.id);
+          useCharacterPicks.getState().move(prevKey, created.id);
           extras?.onCreated?.(created);
         },
         onDropped: (droppedId) => {
@@ -137,6 +142,7 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
           }
           run.key = initialKey;
           useStream.getState().bind(droppedId, initialKey, null);
+          useCharacterPicks.getState().move(droppedId, initialKey);
           extras?.onDropped?.(droppedId);
         },
         onDelta: (text) => run.smoother.push(text),
@@ -151,10 +157,12 @@ export function useStreamingSend({ onTrialRefused, blocked = false }: Options = 
             run.key = saved.id;
           }
           useStream.getState().clear(run.key);
+          useCharacterPicks.getState().settleSent(run.key, picksAfterReply(saved));
           onSaved(saved);
         },
         (err: Error) => {
           endStream();
+          useCharacterPicks.getState().restoreSent(run.key);
           // Stopping before any text arrives surfaces as an abort error; that is the user's choice, not a failure.
           if (controller.signal.aborted) {
             useStream.getState().fail(run.key, "Stopped. Nothing was generated.", true);

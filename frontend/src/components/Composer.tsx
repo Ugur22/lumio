@@ -26,9 +26,13 @@ import { ComposerFileInputs, PhoneLeadingButtons } from "./ComposerInputs";
 import { ComposerTools } from "./ComposerTools";
 import { ShotChips } from "./ShotChips";
 import { SendButton } from "./SendButton";
+import { useCharacterPicks } from "../store/characterPicks";
 import { selectShot, useShotsStore } from "../store/shots";
+import { streamKeyFor } from "../store/stream";
 import type { Character, TrialStatus } from "../types";
 import { VoiceButton } from "./VoiceButton";
+
+const NO_IDS: string[] = [];
 
 export interface ComposerHandle {
   focus: () => void;
@@ -93,7 +97,8 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   const [illustrate, setIllustrate] = illustrationToggle ?? localToggle;
   const localVideoToggle = useState(false);
   const [videoOn, setVideoOn] = videoToggle ?? localVideoToggle;
-  const [pickedCharIds, setPickedCharIds] = useState<string[]>([]);
+  const picksKey = streamKeyFor(chatId, chatKey);
+  const pickedCharIds = useCharacterPicks((s) => s.picks[picksKey]) ?? NO_IDS;
   const selectedShot = useShotsStore((s) => s.selected);
   const [charSheet, setCharSheet] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -106,9 +111,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
   useEffect(() => {
     input.current?.focus();
   }, [disabled]);
-  useEffect(() => {
-    setPickedCharIds([]);
-  }, [chatKey]);
   // Signing out unmounts the composer; the next account must not inherit the scene.
   useEffect(() => () => selectShot(null), []);
 
@@ -210,8 +212,7 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     sendText(value.trim());
   }
 
-  const togglePickChar = (id: string) =>
-    setPickedCharIds((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]));
+  const togglePickChar = (id: string) => useCharacterPicks.getState().toggle(picksKey, id);
 
   function sendText(typed: string) {
     if (!hasContent(typed)) return;
@@ -220,7 +221,6 @@ export function Composer({ ref, disabled, vision, providerName, canIllustrate = 
     const sendingVideos = videoAttachments;
     const sendingChars = pickedCharIds;
     setValue("");
-    setPickedCharIds([]);
     clear();
     const wantVideo = !plain && canVideo && videoOn;
     if (sendingChars.length > 0) onSend(text, sending, webOn, wantIllustrate, wantVideo, sendingVideos, sendingChars);

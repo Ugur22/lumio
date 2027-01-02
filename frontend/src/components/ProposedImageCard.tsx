@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { characterImageUrl, imageUrl } from "../api";
+import { imageUrl } from "../api";
 import { useCharacters } from "../hooks/useCharacters";
 import { useDeletedPictures } from "../hooks/useDeletedPictures";
 import { useProposal } from "../hooks/useProposal";
@@ -9,8 +9,9 @@ import { takesReferences } from "../lib/providers";
 import { seedreamReceipt } from "../lib/receipts";
 import { useProposals } from "../store/proposals";
 import type { ProposedImage } from "../types";
+import { CharacterToggles } from "./CharacterToggles";
 import { IllustratingBox } from "./IllustratingBox";
-import { ImageIcon, UserIcon } from "./icons";
+import { ImageIcon } from "./icons";
 import { PriceReceipt } from "./PriceReceipt";
 import { PromptField } from "./PromptField";
 import { RatioPicker } from "./RatioPicker";
@@ -22,7 +23,6 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
   const sources = editSourcesOf(offer);
   const sourceDeleted = useDeletedPictures(chatId, sources).length > 0;
   const offerCharIds = offer.character_ids ?? [];
-  const offerCharNames = offer.character_names ?? [];
   const { data: library } = useCharacters(offerCharIds.length > 0);
   const canChainAfter = seq !== undefined && takesReferences(offer.image_provider) && sources.length === 0;
   const [chainAfter, setChainAfter] = useState(false);
@@ -58,47 +58,16 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
       {offer.note && <p className="text-muted">{offer.note}</p>}
       {sources.length > 0 && <SourcePicture chatId={chatId} ids={sources} />}
       {sourceDeleted && <p role="status" className="text-warn-bar">A picture this needs was deleted, so it can't be made. Choose Skip to remove this card.</p>}
-      {offerCharIds.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted">Character references (click to toggle for this picture)</p>
-          <div className="flex flex-wrap gap-1.5">
-            {offerCharIds.map((cid, idx) => {
-              const char = library?.find((c) => c.id === cid);
-              const name = char?.name ?? offerCharNames[idx] ?? "Character";
-              const active = characterIds.includes(cid);
-              return (
-                <button
-                  key={cid}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={busy}
-                  onClick={() => toggleCharacter(cid)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-accent/50 bg-accent/10 text-accent"
-                      : "border-border bg-surface text-muted line-through opacity-70"
-                  } ${focusRing}`}
-                >
-                  {char?.images[0] ? (
-                    <img src={characterImageUrl(char.id, char.images[0].id)} alt="" className="size-4 rounded-full object-cover" />
-                  ) : (
-                    <UserIcon width={12} height={12} />
-                  )}
-                  <span>{name}</span>
-                  {char && takesReferences(offer.image_provider) && (
-                    <span className="text-[11px] opacity-75">({char.images.length})</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {takesReferences(offer.image_provider) && characterIds.length > 0 && (
-            <p className="text-[11px] text-muted">
-              Reference photos and an automatic likeness lock are prepended when generating—just describe the framing, pose, lighting, and setting.
-            </p>
-          )}
-        </div>
-      )}
+      <CharacterToggles
+        items={offerCharIds.map((id, i) => {
+          const character = library?.find((c) => c.id === id);
+          return { id, name: character?.name ?? offer.character_names?.[i] ?? "Character", character };
+        })}
+        activeIds={characterIds}
+        references={takesReferences(offer.image_provider)}
+        disabled={busy}
+        onToggle={toggleCharacter}
+      />
       <PromptField offer={offer} prompt={prompt} disabled={busy} />
       {canChainAfter && (
         <div className="space-y-2 rounded-xl border border-border bg-surface/60 p-3">

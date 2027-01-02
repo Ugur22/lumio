@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { withOfferCharacters, withSize } from "../lib/illustrations";
 import { useNotifications } from "../store/notifications";
 import { sceneKey, useProposals } from "../store/proposals";
@@ -33,6 +33,8 @@ export function useProposalActions(chatId: string) {
       } catch (err) {
         failed = true;
         useProposals.setState((s) => ({ errors: { ...s.errors, [key]: (err as Error).message } }));
+        // A 409 on the price can mean that a character's photos changed elsewhere.
+        if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: charactersKey });
         await qc.invalidateQueries({ queryKey: chatKey(chatId) });
       }
       // TanStack Query notifies on a timer; without this wait one render shows the old chat as no longer working.
@@ -48,15 +50,16 @@ export function useProposalActions(chatId: string) {
 
   return {
     busy: working || replying,
-    generate: (offers: ProposedImage[]) =>
+    // `onSaved` runs only for a call that went through: not for one that failed, nor for a click while another is running.
+    generate: (offers: ProposedImage[], chosen?: string[], onSaved?: (chat: Chat) => void) =>
       run("generating", offers.map((o) => ({
         key: o.id,
-        call: () => {
+        call: async () => {
           const { edits, sizes, characters } = useProposals.getState();
           const library = qc.getQueryData<Character[]>(charactersKey);
-          const pickedChars = characters[o.id];
+          const pickedChars = chosen ?? characters[o.id];
           const { size, price } = withOfferCharacters(o, sizes[o.id], pickedChars, library);
-          return api.generateImage(
+          const chat = await api.generateImage(
             chatId,
             o.id,
             price,
@@ -64,9 +67,19 @@ export function useProposalActions(chatId: string) {
             size === o.size ? undefined : size,
             pickedChars,
           );
+          onSaved?.(chat);
+          return chat;
         },
       }))),
-    skip: (offer: ProposedImage) => run("skipping", [{ key: offer.id, call: () => api.skipImage(chatId, offer.id) }]),
+    skip: (offer: ProposedImage, onSaved?: (chat: Chat) => void) =>
+      run("skipping", [{
+        key: offer.id,
+        call: async () => {
+          const chat = await api.skipImage(chatId, offer.id);
+          onSaved?.(chat);
+          return chat;
+        },
+      }]),
     brainstorm: (seq: number, id: string, body: Omit<BrainstormAnswerBody, "seq" | "id" | "stepwise">, settled?: () => void) =>
       run("writing", [{
         key: id,

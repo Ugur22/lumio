@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Turn } from "../components/Turn";
 import type { TrialFailure } from "../lib/trial";
+import { useCharacterPicks } from "../store/characterPicks";
 import { DRAFT_KEY, useStream } from "../store/stream";
 import { json, mockFetch } from "../test/helpers";
 import { useStreamingSend } from "./useStreamingSend";
@@ -15,6 +16,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   useStream.getState().clearAll();
+  useCharacterPicks.getState().clearAll();
 });
 
 function setup(onTrialRefused?: (failure: TrialFailure) => void, blocked = false) {
@@ -246,6 +248,81 @@ describe("useStreamingSend concurrent chats", () => {
     await waitFor(() => expect(pending("c2")).toBeNull());
     expect(saved).toHaveBeenCalledTimes(1);
     expect(saved).toHaveBeenCalledWith(expect.objectContaining({ id: "c2" }));
+  });
+});
+
+describe("useStreamingSend and the picked characters", () => {
+  const DRAFT = "draft:1";
+  const state = () => useCharacterPicks.getState();
+  const pick = (key: string, id: string) => act(() => state().toggle(key, id));
+  const plain = { role: "assistant", content: "Hi", brainstorm: null };
+  const asks = (id = "s") => ({ role: "assistant", content: "", brainstorm: { id, steps: [], offer_id: null } });
+  const done = (...messages: unknown[]) =>
+    new Response(sse("done", { ...doneChat, messages }), { headers: { "Content-Type": "text/event-stream" } });
+
+  // The reply waits until `finish` is called, so picks can change while it is on its way.
+  function sending(chatId: string | null, characterIds = ["ada"]) {
+    let finish: (r: Response) => void = () => undefined;
+    const reply = new Promise<Response>((resolve) => { finish = resolve; });
+    const fetch = mockFetch((url, init) => {
+      if (url.endsWith("/messages")) return reply;
+      return init?.method === "DELETE" ? new Response(null, { status: 204 }) : json(doneChat);
+    });
+    const { hook } = setup();
+    act(() => hook.result.current.send(chatId, "draw her", [], false, true, () => undefined, undefined, false, false, { draftKey: DRAFT, characterIds }));
+    return { fetch, finish: (r: Response) => act(async () => finish(r)) };
+  }
+
+  it("brings them back when the reply starts questions, with one picked meanwhile", async () => {
+    pick("c1", "ada");
+    const { finish } = sending("c1");
+    expect(state().picks).toEqual({});
+    pick("c1", "ben");
+    await finish(done(asks()));
+    await waitFor(() => expect(state().picks).toEqual({ c1: ["ada", "ben"] }));
+  });
+
+  it("drops them when the reply asks nothing and no card waits", async () => {
+    pick("c1", "ada");
+    const { finish } = sending("c1");
+    await finish(done(plain));
+    await waitFor(() => expect(state().sent).toEqual({}));
+    expect(state()).toMatchObject({ picks: {}, kept: {} });
+  });
+
+  it("keeps them for the card when another message goes out during the questions, and not for later questions", async () => {
+    pick("c1", "ada");
+    await sending("c1").finish(done(asks(), plain));
+    await waitFor(() => expect(state().kept).toEqual({ c1: ["ada"] }));
+    expect(state().picks).toEqual({});
+    await sending("c1", []).finish(done(asks(), plain, asks("s2")));
+    await waitFor(() => expect(state().kept).toEqual({}));
+    expect(state().picks).toEqual({});
+  });
+
+  it("moves them to a new chat's id", async () => {
+    pick(DRAFT, "ada");
+    const { fetch, finish } = sending(null);
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/c1/messages"))).toBe(true));
+    expect(state().sent).toEqual({ c1: ["ada"] });
+    await finish(done(asks()));
+    await waitFor(() => expect(state().picks).toEqual({ c1: ["ada"] }));
+  });
+
+  it.each([["c1", "c1"], [null, DRAFT]])("gives them back after a failed send (chat %s)", async (chatId, key) => {
+    pick(key, "ada");
+    await sending(chatId).finish(json({ detail: "No." }, 500));
+    await waitFor(() => expect(state().picks).toEqual({ [key]: ["ada"] }));
+    expect(state().sent).toEqual({});
+  });
+
+  it("leaves them alone on a send that does not use them", async () => {
+    pick("c1", "ada");
+    const { finish } = sending("c1", []);
+    expect(state().picks).toEqual({ c1: ["ada"] });
+    await finish(done(plain));
+    await waitFor(() => expect(pending()).toBeNull());
+    expect(state().picks).toEqual({ c1: ["ada"] });
   });
 });
 
