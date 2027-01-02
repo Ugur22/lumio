@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
-import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chatKey } from "../hooks/useChats";
 import { useCharacterPicks } from "../store/characterPicks";
-import { answered, button, deferred, id, chatWith, offer, picture, posts, reset } from "../test/brainstorm";
-import { json, mockFetch, ownProfile, renderWithClient, stubMatchMedia } from "../test/helpers";
-import { LiveTurn } from "../test/LiveTurn";
+import { answered, button, deferred, id, chatWith, offer, picture, posts, renderTurn, reset } from "../test/brainstorm";
+import { json, mockFetch, ownProfile, stubMatchMedia } from "../test/helpers";
 import type { Character, FailedImage, ProposedImage } from "../types";
 
 const character = (id: string, name: string, photos: number): Character => ({
@@ -40,9 +37,7 @@ function open({ shown = priced, pinned = [], picked = [], library = () => json([
     if (init?.method === "POST") return generate?.() ?? json(after);
     return json(init?.method === "DELETE" ? after : chat);
   });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(chatKey("c"), chat);
-  renderWithClient(<LiveTurn />, client);
+  renderTurn(chat);
   return fetch;
 }
 
@@ -115,11 +110,11 @@ it("uses up the picks when the picture is skipped, but not when making it failed
 });
 
 it("uses picks kept from a message sent during the questions, and uses them up", async () => {
-  useCharacterPicks.setState({ kept: { c: [ada.id] } });
+  useCharacterPicks.setState({ heldForCard: { c: [ada.id] } });
   const fetch = open({ picked: [ben] });
   await userEvent.click(await enabled("Make the picture · about $0.044"));
   expect(await sent(fetch)).toMatchObject({ character_ids: [ada.id, ben.id] });
-  await waitFor(() => expect(useCharacterPicks.getState()).toMatchObject({ picks: {}, kept: {} }));
+  await waitFor(() => expect(useCharacterPicks.getState()).toMatchObject({ picks: {}, heldForCard: {} }));
 });
 
 it("leaves an older card alone: its price, its characters, and the picks when it is made", async () => {
@@ -187,5 +182,5 @@ it("keeps the characters through a refused picture and its retry, which is offer
   await userEvent.click(await screen.findByRole("button", { name: "Retry with suggestion" }));
   expect(await enabled("Make the picture · about $0.028")).toBeTruthy();
   expect(posts(fetch)[1]!.url).toContain("propose=true");
-  expect(useCharacterPicks.getState()).toMatchObject({ picks: { c: [ada.id, ben.id] }, unticked: { [id]: [ben.id] } });
+  expect(useCharacterPicks.getState()).toMatchObject({ picks: { c: [ada.id, ben.id] }, untickedByCard: { [id]: [ben.id] } });
 });

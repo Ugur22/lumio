@@ -10,15 +10,14 @@ import { ImageIcon } from "./icons";
 import { Button, ConfirmDialog } from "./ui";
 
 // `bare` drops the box, for when the question card already provides one.
-export function FailedImageCard({ chatId, failure, bare = false }: { chatId: string; failure: FailedImage; bare?: boolean }) {
+export function FailedImageCard({ chatId, failure, bare = false, alwaysConfirmRetry = false }: { chatId: string; failure: FailedImage; bare?: boolean; alwaysConfirmRetry?: boolean }) {
   const qc = useQueryClient();
   const profiles = useProfiles();
   const profile = profiles.data?.profiles.find((p) => p.id === failure.profile_id);
   const actions = useProfileActions();
   const [confirm, setConfirm] = useState(false);
   const retry = useMutation({
-    // The question card adds its characters to an offer, so there a retry always makes one first.
-    mutationFn: () => api.retryImage(chatId, failure.id, bare || (profile?.image_confirm ?? true)),
+    mutationFn: () => api.retryImage(chatId, failure.id, alwaysConfirmRetry || (profile?.image_confirm ?? true)),
     onSuccess: (chat) => {
       const prevChat = qc.getQueryData<Chat>(chatKey(chat.id));
       veilNewGeneratedMedia(prevChat, chat);

@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { profilesKey } from "./useProfiles";
 import { trialKey } from "./useTrial";
+import { forgetChat } from "../lib/forgetChat";
 import { trialFailure } from "../lib/trial";
 import type { VideoAttachment } from "../lib/videoUploads";
-import { useCharacterPicks } from "../store/characterPicks";
 import { whenIdle } from "../store/proposals";
 import { veilNewGeneratedMedia } from "../store/spoilers";
 import type { Chat, ChatModelBody, ChatSummary, ContextInfo, IllustrationFailure, ImageUpload, SourceRef } from "../types";
@@ -162,7 +162,7 @@ export function useDeleteChat() {
   return useMutation({
     mutationFn: (id: string) => api.deleteChat(id),
     onSuccess: (_, id) => {
-      useCharacterPicks.getState().dropChat(id);
+      forgetChat(id);
       qc.removeQueries({ queryKey: chatKey(id) });
       qc.removeQueries({ queryKey: visualsKey(id) });
       void qc.invalidateQueries({ queryKey: archivedChatsKey });

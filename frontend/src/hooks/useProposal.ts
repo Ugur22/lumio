@@ -1,25 +1,31 @@
 import { withOfferCharacters } from "../lib/illustrations";
+import { toggleId } from "../lib/toggleId";
 import { useProposals } from "../store/proposals";
 import type { Chat, ProposedImage } from "../types";
 import { useCharacters } from "./useCharacters";
 import { useProposalActions } from "./useProposalActions";
 
-// One priced offer, shared by the standalone card and the question card. `chosen` are the characters the question card
-// adds to an offer that was made without any.
-export function useProposal(chatId: string, offer: ProposedImage, chosen?: string[], onSaved?: (chat: Chat) => void) {
+export interface CharacterOverride {
+  chosen?: string[];
+  toggle: (id: string) => void;
+  onSaved: (chat: Chat) => void;
+}
+
+// One priced offer, shared by the standalone card and the question card.
+export function useProposal(chatId: string, offer: ProposedImage, override?: CharacterOverride) {
   const actions = useProposalActions(chatId);
   const working = useProposals((s) => s.working[offer.id]);
   const error = useProposals((s) => s.errors[offer.id]);
   const prompt = useProposals((s) => s.edits[offer.id]) ?? offer.prompt;
   const pickedSize = useProposals((s) => s.sizes[offer.id]);
-  const pickedChars = useProposals((s) => s.characters[offer.id]);
-  const hasOfferChars = (offer.character_ids?.length ?? 0) > 0 || chosen !== undefined;
+  const toggledChars = useProposals((s) => s.characters[offer.id]);
+  const hasOfferChars = (offer.character_ids?.length ?? 0) > 0 || override?.chosen !== undefined;
   const { data: library } = useCharacters(hasOfferChars);
-  const { size, price, characterIds, totalRefs } = withOfferCharacters(offer, pickedSize, chosen ?? pickedChars, library);
+  const pickedChars = override ? override.chosen : toggledChars;
+  const { size, price, characterIds, totalRefs } = withOfferCharacters(offer, pickedSize, pickedChars, library);
 
-  const toggleCharacter = (id: string) => {
-    const current = pickedChars ?? offer.character_ids ?? [];
-    const next = current.includes(id) ? current.filter((c) => c !== id) : [...current, id];
+  const toggleOffered = (id: string) => {
+    const next = toggleId(toggledChars ?? offer.character_ids ?? [], id);
     useProposals.setState((s) => ({ characters: { ...s.characters, [offer.id]: next } }));
   };
 
@@ -32,10 +38,10 @@ export function useProposal(chatId: string, offer: ProposedImage, chosen?: strin
     price,
     characterIds,
     totalRefs,
-    toggleCharacter,
-    generate: () => actions.generate([offer], chosen, onSaved),
+    toggleCharacter: override?.toggle ?? toggleOffered,
+    generate: () => actions.generate([offer], override?.chosen, override?.onSaved),
     generatePair: (seq: number, afterPrompt: string, autoRunAfter: boolean) =>
       actions.generatePair(seq, offer, afterPrompt, autoRunAfter),
-    skip: () => actions.skip(offer, onSaved),
+    skip: () => actions.skip(offer, override?.onSaved),
   };
 }

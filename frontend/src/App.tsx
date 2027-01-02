@@ -36,8 +36,8 @@ import { canTranscribe, effectiveProfile, takesReferences } from "./lib/provider
 import { effectiveVideoProvider, isVideoEnabled, supportsVideoReferences } from "./lib/videos";
 import { referenceClipLimits } from "./lib/videoUploads";
 import { pinChatToBottom } from "./lib/scrollMemory";
+import { forgetChat } from "./lib/forgetChat";
 import { isManaged, sendBlocked } from "./lib/trial";
-import { useCharacterPicks } from "./store/characterPicks";
 import { readyLabelFor, useNotifications } from "./store/notifications";
 import { isActiveStream, useStream } from "./store/stream";
 import type { ChatModelBody, ChatSummary } from "./types";
@@ -121,7 +121,7 @@ export function App() {
       setPendingModel(null);
       charWs.clearDraftPins();
     }
-    if (currentId === null && !isActiveStream(store.streams[draftKey])) { store.drop(draftKey); useCharacterPicks.getState().dropChat(draftKey); }
+    if (currentId === null && !isActiveStream(store.streams[draftKey])) forgetChat(draftKey);
     if (id === null) setDraftKey(`draft:${++draftSeq.current}`);
     setCurrentId(id);
     setMenuOpen(false);
@@ -179,8 +179,7 @@ export function App() {
             setCurrentId(null);
             setDraftKey(draft);
           } else {
-            useStream.getState().drop(draft);
-            useCharacterPicks.getState().dropChat(draft);
+            forgetChat(draft);
           }
         },
       },
@@ -208,7 +207,6 @@ export function App() {
     useNotifications.getState().clearChat(c.id);
     remove.mutate(c.id, {
       onSuccess: () => {
-        useStream.getState().drop(c.id);
         if (c.id === currentId) select(null);
       },
     });

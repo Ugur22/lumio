@@ -64,7 +64,7 @@ export function ProposedImageCard({ chatId, seq, offer }: { chatId: string; seq?
           return { id, name: character?.name ?? offer.character_names?.[i] ?? "Character", character };
         })}
         activeIds={characterIds}
-        references={takesReferences(offer.image_provider)}
+        providerTakesPhotos={takesReferences(offer.image_provider)}
         disabled={busy}
         onToggle={toggleCharacter}
       />
